@@ -1,0 +1,33 @@
+metric learning (może jak dużo klas, wstępnie ograniczmy się do 50)
+yolo (bounding box) 2 models, 2 stage pipeline
+data set - brick link studio + blender scripting + scrapped data from web (as validation set)
+bff (backend for frontend) + model microservice + external api
+pretrained network + fine tuning (restnet, efficient net)
+react native (microserwis in python which serves predictions, asks external api to assign set id)
+
+dataset -> mecabricks into .obj into synthetic pipeline
+
+DATASET:
+1. Bricklink studio: program pozwalający załadować dowolny zestaw klocków lego
+na podstawie ID. 
+
+2. Randomize (camera, lightning, background, material, clutter)
+BLENDER PROC I THINK
+for each LEGO set: 
+    for N renders:
+        randomize camera (take from paper, both light and lamp locations)
+        randomize HDRI (high dynamic range image, 360 real-world like lightning environment)
+        randomize floor (materials, wooden like)
+        randomize exposure
+        randomize blur
+        randomize clutter
+        render image
+pokaż tutaj pojedynczy render (np. dla sokoła milenium 10 przykładów)
+(cycles blender, eevee) - silnik, zawierający raytracing aby robić zdjęcia bardziej rzeczywiste
+
+BlenderProc ZAJEBISTE SIE WYDAJE, dużo prostszy scripting i guess
+
+3. web scrapping rzeczywistych obrazków dla zbioru walidacyjnego
+
+Zalety: 
+- automatyczne zbieranie danych i adnotacji (brak konieczności ręcznego przeszukiwania internetu);
