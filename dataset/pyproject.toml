@@ -8,3 +8,8 @@ dependencies = [
     "blenderproc>=2.8.0",
     "bpy>=5.1.2",
 ]
+
+[dependency-groups]
+dev = [
+    "fake-bpy-module-5-0>=20260128",
+]
