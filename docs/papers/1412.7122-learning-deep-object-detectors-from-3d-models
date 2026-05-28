@@ -1,0 +1,46 @@
+1. Synthetic data
+- "reduces amount of human supervision over traditional bounding box labeling
+  methods"
+- może słabo działać dla mało dokładnych modeli, ale wydaje mi się, że tutaj to
+  nie problem, bo modele są wyjątkowo szczegółowe + mają wyraziste kształty,
+  które sprawiają, że łatwo je od siebie odróżnić 
+- generowanie dokładnego renderu jest trudne, wymaga wielu szczegółów, tzn.
+  kszatłt, pozycja, kolor, odbicia, tło, kamera itp. W przypadku learningu może
+  nie być aż tak istotne, ponieważ potem sieć i tak będzie przyjmować obrazki
+  max 224x224
+- hmm, tutaj fixują viewpoint do 3, 4 miejsc
+- losowy widok -> losowa rotacja -> losowa tekstura, color i obrazek na tło
+- w sumie tutaj robili tylko CAD modele, troche inny case, bo one miały
+  prostszą geometrie, były mniej szczegółowe
+
+2. Dobieranie tła
+- dla HOG-based classifiera szare tła działały elegancko ?
+- 3 typy: szare tło, rgb image, grayscale image
+
+3. CNN
+- "fine-tuning all hidden layers resulted in performance improvements"
+- fine-tuning jest kluczowy dla dobrych wyników jak mówią, żeby model był w
+  stanie uchwycić variance pomiędzy klasami
+
+4. Results
+- mean average precision jako miara (chyba IoU używają idk)
+- sieć PASC-FT invariant to the color and texture, podobne wyniki niezależnie
+  od konfiguracji tekstury + tła
+- dla IMGNET najlepszy config ot RR-RR i RG-RR (adding realistic context helps
+  the classifier)
+- RG-RR zawsze radzi sobie bardzo dobrze, odpowiedni kolor tekstury na obiekcie
+  jest kluczowy
+- "results indicate that for both networks adding side view to fron view gives a
+  boost, but improvements from adding the third view is marginal"
+- "we conclude that for both networks, the representation groups together
+  multiple views of an object"
+- większy wpływ ma tekstura, color i pozycja, a mniejszy jego trójwymiarowy
+  kształt (i tak potem mapujemy do przestrzeni 2D), gdy nie ma dostępnych lub
+  jest mało oznaczonych danych rzeczywistych i tak korzystne jest symulowanie
+  tych czynników
+
+Legend:
+RR - realisitc
+RG - realisting grayscale
+W - white background
+UG - uniform gray texture

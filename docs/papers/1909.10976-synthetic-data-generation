@@ -1,0 +1,20 @@
+DOBRA BIBLIOGRAFIA, DOBRE PRZYKŁADY GENEROWANIA DANYCH SYNTETYCZNYCH 
+1. Abstract
+- dobre wyniki klasyfikacji (95.8% acc) dla 100k syntetycznych zdjęć, 60 klas
+  (problem troche nieadekwatny do rozwiązywanego przeze mnie zadania)
+
+2. 3D modeling + render-based image synthesis
+- dobre rozwiązanie dla obiektów, które można uznać za niezmienne, tzn. mające
+  małozróżnicowany wygląd i tekstury w obrębie jednej klasy. można je uchwycić
+  na podstawie niewielkiej liczby fizycznych próbke bez ryzyka nadmiernego
+  dopasowania do pojedynczych egzemplarzy (str 2)
+- 3d modeling -> image rendering -> network training -> testing and evaluation
+  (dobry pipeline, fajny schemat), można opisać to w tym dokumencie wstępnym
+- kręcenie kamerą i pozycją światła (main światło + hdri), można generować path
+  tracing z użyciem Cycless
+- transparent background, duża wariancja teł różne tła generowane automatycznie 
+- output: 300x300 RGB image (łącznie wygenerowali 80k obrazków)
+- ciężko przygotowywać modele dla bardzo dużo produktów (średnio dla jednego to
+  15 min roboty, w sumie u mnie będzie szybciej bo istnieje mecabricks <3)
+
+ogólnie chyba najlepsze dotychczas, fajne rysunki które można podjebać
