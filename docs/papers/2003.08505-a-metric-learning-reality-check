@@ -1,0 +1,35 @@
+20003.08505  A METRIC LEARNING REALITY CHECK
+1. Funkcje straty
+- triplet loss mining (mining bardzo ważny, aby wykrywać reprezentatywne
+  przykłady), można robić przed wybraniem batcha (offline) lub po wybraniu
+  batcha (online), też są różne sposoby miningu 
+- classification loss (użycie klasycznej straty klasyfikacyjnej, zamiast
+  "metrycznych" lossów), 
+  image -> backbone -> embedding -> linear layer -> softmax 
+- cross-entropy daje stabliniejsze gradienty, szybszy trening i lepsze wykorzystanie batcha
+- dużo znanych strat, które zostały pierwotnie opracowane na rzecz algorytmów
+  rozpoznających twarze, niby można ich użyć, ale w tym papierze
+  zbenchmarkowano, że nie dają jakiś konkretnie lepszych wyników (chociaż
+  triplet-loss jest trudniejszy do zaimplementowania, trzeba się męczyć z
+  miningiem)
+
+2. Ulepszanie modelu 
+- najprostszą drogą modelu do zwiększenia jego możliwości jest podmiana
+  pretrained backbonea 
+- networks are typically pretrained on ImageNet and then finetuned on smaller
+  datasets
+- augmentacje -> typically following transfromations: "resize the image to 256 x
+  256, randomly crop to 227 x 227, and do a horizontal flip with 50% chance"
+  
+3. Metryki
+- Recall@K, Normalized Mutual Information (NMI), F1 score
+
+4. Parametry trenowania
+- są podane na stronie 8 artykuły, które używają do treningu (loss, optimizer,
+  batch_size, architecture etc.)
+- concatenated embeddings (512-dim) > separated (128-dim)
+
+5. Wyniki
+- triplet loss niekoniecznie jest zły, dużo papierów przecenia improvement
+  stosowania innych funkcji straty
+- optimal triplet margin (0.1), dystans miedzy anchor-positive a anchor-negative

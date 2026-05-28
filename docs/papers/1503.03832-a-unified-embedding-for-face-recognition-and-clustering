@@ -1,0 +1,18 @@
+1. Triplet seelction
+- największa możliwa odległość (argmax) między anchorem a hard-positive, najmniejsza
+  możliwa (argmin) między anchorem a hard-negative (str 3)
+- jak w innych artykułach, można robić offline co "n" kroków, albo online w
+  kontekście danego mini-batcha, jak robimy online lepiej dać duży batch-size (str 3)
+- batch musi zawierać wiele przykładów tej samej klasy, jak i wiele przykładów
+  z pozostałych, żeby "online triplet mining" miał z czego wybierać, ogólnie
+  cały opis jak dobrze dobierać mini-batche offline tutaj jest
+- pewnie triplet mining będzie trzeba zawęzić dla lokalnego przetwarzania,
+  mniejsze batche, trzeba uważać na koniec VRAMu
+
+2. Wyniki: (str 7)
+- im wyższa jakość zdjęć tym lepsze accuracy
+- rozmiar embeddingu niekoniecznie ma znaczenie, porównywalne wyniki dla 64, 128, 512
+-  w sumie podobnie działa dla obrazków o różnych wymiarowościach (wiadomo dla
+   256x256 najepiej, ale różnica względem 160x160 to tylko 0.7 p.%) (network
+   was trained on 220x220 images)
+- najwiekszy boost ma wielkość i jakość zbioru danych
