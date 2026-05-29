@@ -1,4 +1,4 @@
-20003.08505  A METRIC LEARNING REALITY CHECK
+20003.08505 A METRIC LEARNING REALITY CHECK
 1. Funkcje straty
 - triplet loss mining (mining bardzo ważny, aby wykrywać reprezentatywne
   przykłady), można robić przed wybraniem batcha (offline) lub po wybraniu

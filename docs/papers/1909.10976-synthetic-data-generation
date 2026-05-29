@@ -1,4 +1,4 @@
-DOBRA BIBLIOGRAFIA, DOBRE PRZYKŁADY GENEROWANIA DANYCH SYNTETYCZNYCH 
+1909.10976 SYNTHETIC DATASET GENERATION FOR OBJECT-TO-MODEL DEEP LEARNING IN INDUSTRIAL APPLICATIONS
 1. Abstract
 - dobre wyniki klasyfikacji (95.8% acc) dla 100k syntetycznych zdjęć, 60 klas
   (problem troche nieadekwatny do rozwiązywanego przeze mnie zadania)
@@ -17,4 +17,5 @@ DOBRA BIBLIOGRAFIA, DOBRE PRZYKŁADY GENEROWANIA DANYCH SYNTETYCZNYCH
 - ciężko przygotowywać modele dla bardzo dużo produktów (średnio dla jednego to
   15 min roboty, w sumie u mnie będzie szybciej bo istnieje mecabricks <3)
 
-ogólnie chyba najlepsze dotychczas, fajne rysunki które można podjebać
+ogólnie chyba najlepsze dotychczas, fajne rysunki które można podjebać,
+dobra bibliografia, dobre przykłady generowania syntetycznych danych
