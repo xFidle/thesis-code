@@ -35,10 +35,15 @@
   boost, but improvements from adding the third view is marginal"
 - "we conclude that for both networks, the representation groups together
   multiple views of an object"
-- większy wpływ ma tekstura, color i pozycja, a mniejszy jego trójwymiarowy
-  kształt (i tak potem mapujemy do przestrzeni 2D), gdy nie ma dostępnych lub
-  jest mało oznaczonych danych rzeczywistych i tak korzystne jest symulowanie
-  tych czynników
+- realne tło + sza
+- Dla detekcji obiektów CNN jest znacznie bardziej wrażliwy na różnorodność
+  kształtów i geometrii 3D niż na tekstury obiektu lub wygląd tła; po
+  fine-tuningu do detekcji sieć staje się w dużej mierze niezmiennicza na
+  teksturę i kontekst.
+
+- shape (geometria, kontury, układ części) >> texture (kolor, tekstura)
+- największy wpływ ma różnorodność kształtów 3d, po zmieniejszeniu liczby model
+  CAD o połowę, wynik spadł o: 28.9% mAP -> 23.5% mAP
 
 Legend:
 RR - realisitc

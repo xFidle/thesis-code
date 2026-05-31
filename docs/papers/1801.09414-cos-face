@@ -1,0 +1,17 @@
+1801.09414 COSFACE: LARGE MARGIN COSINE LOSS FOR DEEP FACE RECOGNITION
+1. Introduction
+- główna idea - metric learningu: "maximize inter-class variance and minimize
+  intra-class variance"
+- mining triplets is extremly time consuming
+- angular space (przestrzeń kątowa) - po normalizacji znaczenie ma nie długość
+  wektora, lecz kąt między embeddingiem a wektroem klasy, wtedy klasyfikacja
+  odbywa się w tzw. angular space, ponieważ decyzja zależy od kątów, a nie
+  odległości euklidesowych
+- CosFace dodatkowo wyumusza, aby próbka była nie tylko najbliżej swojej klasy,
+  ale żeby miała dodatkowy margines kątowy względem innych klas
+- LMCL - large margin cosine loss
+- backbone (np. ResNet) -> CosFace classification layer -> logits
+  ucinamy główkę klasyfikacyjną i mamy embeddingi
+- "in the testing phase, the face features are extracted from ConvNEt to
+  perform either face verification or face identification"
+

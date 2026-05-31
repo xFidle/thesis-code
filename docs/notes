@@ -11,6 +11,12 @@ DATASET:
 1. Bricklink studio: program pozwalający załadować dowolny zestaw klocków lego
 na podstawie ID. 
 
+może użycie API? będzie szybsze, łatwiej wydzielić zbiór testowy + walidacyjny
+- bricklink API
+- brickset API
+- rebrickable API
+- może ebay?
+
 2. Randomize (camera, lightning, background, material, clutter)
 BLENDER PROC I THINK
 for each LEGO set: 

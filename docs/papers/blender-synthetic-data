@@ -1,0 +1,6 @@
+- [12-22] syntetycznie wygenerownae zbiory danych 
+- [28-32] prece, które skupiają się na generacji danych syntetycznych lub ich
+  wykorzysttaniu do treningu sieci neuronowych
+- eevee > cycles (dużo lepszy czas renderu, 1s vs 1 minuta na zdjęcie)
+- jedna scena, hdr jako tło, 3 źródła światła typu area
+- zbiór testowy/walidacyjny powinien być ręcznie przygotowany
