@@ -2,7 +2,7 @@ import bpy
 
 import sys
 import logging
-from bpy.types import CollectionObjects, Object
+from bpy.types import CollectionObjects
 from mathutils import Vector
 from pathlib import Path
 from dataclasses import dataclass
@@ -14,7 +14,7 @@ from common.config import Config
 setup_root_logger(LoggerConfig())
 logger = logging.getLogger(__name__)
 
-PIVOT_KEY = "EMPTY"
+PIVOT_KEY = "Empty"
 
 
 class ModelNotFoundException(Exception):
@@ -30,6 +30,11 @@ class EmptyModelException(Exception):
 class MissingPivotException(Exception):
     def __init__(self, model: str) -> None:
         super().__init__(f"Model {model} has no predefined 'Empty' node")
+
+
+class ModelNotLoadedException(Exception):
+    def __init__(self, model: str) -> None:
+        super().__init__(f"Model {model} is not loaded to the viewport")
 
 
 @dataclass
@@ -57,56 +62,72 @@ class BoundingBox:
         return BoundingBox(min=mn, max=mx)
 
 
+class LEGOModel:
+    def __init__(self, path: Path, load: bool = True) -> None:
+        self.path = path
+        self.name = path.stem
+        self.is_loaded = False
+        if load:
+            self._load_model()
+
+    def _load_model(self) -> None:
+        bpy.ops.import_mecabricks.zmbx(filepath=str(self.path))  # pyright: ignore
+        if self.name not in bpy.data.collections.keys():
+            raise ModelNotFoundException(self.name)
+
+        collection = bpy.data.collections[self.name].objects
+        if not collection:
+            raise EmptyModelException(self.name)
+
+        pivot = collection.get(PIVOT_KEY)
+        if pivot is None:
+            raise MissingPivotException(self.name)
+
+        bpy.context.view_layer.update()
+        bbox = BoundingBox.find(collection)
+
+        self.is_loaded = True
+        self.collection = collection
+        self.pivot = pivot
+        self.bbox = bbox
+
+    def preprocess(self, output: Path) -> None:
+        if not self.is_loaded:
+            raise ModelNotLoadedException(self.name)
+
+        self._normalize_model()
+        self._center_model()
+        self._save_model(output)
+
+    def _normalize_model(self, target_size=10.0) -> None:
+        d = self.bbox.max - self.bbox.min
+        size = max(d.x, d.y, d.z)
+        factor = target_size / size
+        center = (self.bbox.min + self.bbox.max) / 2
+        self.pivot.location = -center * factor
+        self.pivot.scale *= factor
+        logger.info(f"Model {self.name} rescaled with factor {factor:.4f}")
+
+    def _center_model(self) -> None:
+        centre = Vector((0, 0, 0))
+        self.pivot.location = Vector((0, 0, 0))
+        logger.info(f"Model {self.name} moved to {centre}")
+
+    def _save_model(self, output: Path) -> None:
+        bpy.ops.wm.save_as_mainfile(filepath=str(output), check_existing=True)
+        logger.info(f"Model {self.name} saved to file: {output}")
+
+    def destroy(self) -> None:
+        for obj in list(bpy.data.objects):
+            bpy.data.objects.remove(obj, do_unlink=True)
+        self.is_loaded = False
+        logger.info(f"Removed {self.name} from scene")
+
+
 def init_blender_env(addons: list[str]) -> None:
     for addon in addons:
         bpy.ops.preferences.addon_enable(module=addon)
         logger.info("Registered addon: %s", addon)
-
-
-def cleanup_scene() -> None:
-    for obj in list(bpy.data.objects):
-        bpy.data.objects.remove(obj, do_unlink=True)
-    logger.info("Removed all objects from scene")
-
-
-def preprocess(input: Path, output: Path) -> None:
-    model = input.name
-    str_input, str_output = str(input), str(output)
-    bpy.ops.import_mecabricks.zmbx(filepath=str_input)  # pyright: ignore
-
-    if model not in bpy.data.collections.keys():
-        raise ModelNotFoundException(model)
-
-    collection = bpy.data.collections[model].objects
-    if not collection:
-        raise EmptyModelException(model)
-
-    pivot = collection.get(PIVOT_KEY)
-    if pivot is None:
-        raise MissingPivotException(model)
-
-    bpy.context.view_layer.update()
-    bbox = BoundingBox.find(collection)
-
-    _normalize_model(pivot, bbox, model)
-    _center_model(pivot, model)
-
-    bpy.ops.wm.save_as_mainfile(filepath=str_output, check_existing=False)
-
-
-def _normalize_model(pivot: Object, bbox: BoundingBox, model: str, target_size: float = 5.0) -> None:
-    d = bbox.max - bbox.min
-    size = max(d.x, d.y, d.z)
-    factor = target_size / size
-    center = (bbox.min + bbox.max) / 2
-    pivot.location = -center * factor
-    pivot.scale *= factor
-    logger.info(f"Model {model} rescaled with factor {factor}")
-
-
-def _center_model(pivot: Object, model: str) -> None:
-    pivot.location = Vector((0, 0, 0))
-    logger.info(f"Model {model} moved to (0, 0, 0)")
 
 
 def main() -> None:
@@ -115,10 +136,14 @@ def main() -> None:
     for item in config.preprocess.input_dir.iterdir():
         if item.is_file() and item.suffix == ".zmbx":
             new_name = item.with_suffix(".blend").name
+            output = config.preprocess.output_dir / new_name
             try:
-                cleanup_scene()
-                preprocess(item, config.preprocess.output_dir / new_name)
-                logger.info(f"Preprocessed {item.name} -> {new_name}")
+                if output.exists():
+                    logger.warning(f"Model {item.stem} already processed, {output.name} exists")
+                    continue
+                model = LEGOModel(item, load=True)
+                model.preprocess(output)
+                model.destroy()
             except Exception as e:
                 logger.error(f"Preprocessing failed for {item.name}: {e}")
 
