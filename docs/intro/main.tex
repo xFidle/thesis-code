@@ -1,0 +1,217 @@
+\documentclass[12pt, a4paper]{article}
+\usepackage[polish]{babel}
+\usepackage{algorithm}
+\usepackage{algpseudocode}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{amsthm}
+\usepackage{array}
+\usepackage{csquotes}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage{fourier}
+\usepackage{graphicx}
+\usepackage{ifluatex}
+\usepackage{kantlipsum}
+\usepackage{lipsum}
+\usepackage{listings}
+\usepackage{longtable}
+\usepackage{multirow}
+\usepackage{setspace}
+\usepackage{scrextend}
+\usepackage{tablefootnote}
+\usepackage{tocloft}
+\usepackage{url}
+\usepackage{xspace}
+\usepackage{hyperref}
+
+\usepackage[
+	left=25mm,
+	right=25mm,
+	top=25mm,
+	bottom=25mm
+]{geometry}
+\usepackage[
+	backend=biber,
+	style=ieee
+]{biblatex}
+\usepackage[
+	font=small,
+	labelfont=bf,
+	labelsep=period
+]{caption}
+
+\graphicspath{{./images/}}
+\setstretch{1.15}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{4pt}
+\hypersetup{colorlinks, citecolor=black, filecolor=black, linkcolor=black, urlcolor=black}
+\addbibresource{refs.bib}
+
+\begin{document}
+
+\title{\textbf{[PDI]} \textendash{} Dokumentacja wstępna pracy inżynierskiej \\ \large
+	\textbf{Temat:} Aplikacja mobilna wspomagająca identyfikację zestawów klocków LEGO na
+	podstawie analizy obrazu. } \author{ Michał Szwejk }
+\maketitle
+
+\section{Zarys ogólny projektu}
+Celem pracy jest zaprojektowanie i implementacja systemu, który umożliwi
+użytkownikowi szybką identyfikację złożonych zestawów klocków przy wykorzystaniu
+wbudowanego w urządzenie aparatu. System będzie identyfikować konstrukcję po
+przez detekcję charakterystycznych elementów, a na ich podstawie zwracać numer
+seryjny oraz zdjęcie oryginalnego pudełka. Głownymi elementami systemu będą dwa
+moduły \textendash{} model uczenia głębokiego odpowiadający za rozpoznawanie
+zestawów oraz aplikacja mobilna umożliwiająca interakcje z użytkownikiem.
+
+\section{Zbiór danych}
+Niewątpliwie największym wyzwaniem w ramach realizacji projektu będzie
+przygotowanie zbioru danych treningowych składających się ze zdjęć złożonych
+zestawów klocków LEGO\@. Zbiór ten musi być na tyle reprezentatywny, aby umożliwić
+skuteczną realizację założonego zadania. Obecnie nie są dostępne publicznie
+żadne zbiory danych, które mogłyby stanowić bezpośrednią podstawę do trenowania
+modelu uczenia maszynowego. W związku z tym konieczne będzie samodzielne
+opracowanie takiego zbioru.
+
+\subsection{Dane syntetyczne}
+Jednym ze sposobów rozwiązania problemu niedostatecznej liczby danych jest
+generowanie syntetycznych obrazów. Podejście to znajduje zastosowanie
+w sytuacjach, gdy dostępny zbiór danych uczących jest ograniczony \textendash{}
+np.\ w zastosowaniach przemysłowych~\cite{wong2019synthetic}. Główną zaletą
+takiego podejścia jest automatyzacja procesu zbierania i adnotacji danych, co
+znacząco przyspiesza pracę w porównaniu z metodami manualnymi. Ponadto metoda ta
+umożliwia generowanie setek przykładów w warunkach domowych przy wykorzystaniu
+ogólnodostępnych układów GPU\@.
+
+Szczególnym typem generowania danych syntetycznych jest wykorzystanie renderów
+tworzonych na podstawie modeli 3D. Podejście to okazuje się szczególnie
+skuteczne w przypadku obiektów o względnie stałym charakterze, które w obrębie
+jednej klasy cechują się niewielką zmiennością geometrii i
+tekstur~\cite{wong2019synthetic}. W przypadku zestawów klocków LEGO to
+założenie jest spełnione, zatem rendery mogą stanowić podstawę zbioru uczącego.
+Dodatkowo modele są ogólnodostępne na wielu stronach
+(np.\ \href{https://www.ldraw.org/}{\textit{LDraw}},
+\href{https://www.mecabricks.com/}{\textit{Mecabricks}}), co znacząco ułatwia
+ich pozyskanie i dalsze wykorzystanie w procesie generowania danych. Narzędziem,
+które zostanie wykorzystane do importu modeli oraz automatyzacji procesu
+renderowania będzie oprogramowanie Blender~\cite{blender} wraz w frameworkiem
+BlenderProc~\cite{blenderproc}.
+
+W przypadku generowania danych syntetycznych ważniejsze jest, aby pokrywały one
+brakujące obszary w dystrybucji danych, a nie wiernie oodwzorowywały
+fotorealistyczny wygląd scen~\cite{friedman2023knowing}. Istotne wobec tego jest
+to, aby dany zestaw wyrenderować z różnych punktów widzenia kamery, ponieważ
+uchwycenie bogatej geometrii danego obiektu jest ważniejsze niż jego
+wyglądu~\cite{peng2015learning}. Mając na uwadze, że fotorealizm nie stanowi
+priorytetu, można wykorzystać słabszy silnik renderujący, \textit{EEVEE} zamisat
+\textit{CYCLES}, bez znaczącego wpływu na jakość później wytrenowanego
+modelu uczenia głębokiego~\cite{sieczka2020}. Mając na uwadze powyższe punkty,
+proponuję następujący algorytm generowania danych:
+
+\begin{algorithm}
+	\caption{Generacja zbioru danych}
+	\begin{algorithmic}[1]
+		\ForAll{LEGO SET $s \in S$}
+		\For{$i = 1$ to $N$}
+		\State{} $c \sim p_{\text{camera}}$
+		\Comment{Pozycja kamery}
+
+		\State{} $h \sim p_{\text{HDRI}}$
+		\Comment{Środowisko oświetleniowe HDRI}
+
+		\State{} $i \sim p_{\text{background}}$
+		\Comment{Tło, na którym znajduje się obiekt}
+
+		\State{} $f \sim p_{\text{floor}}$
+		\Comment{Material i tekstura powierzchni}
+
+		\State{} $b \sim p_{\text{blur}}$
+		\Comment{Stopień rozmycia tła}
+
+		\State{} Dostosuj scenę wykorzystując parametry $(c,h,i,f,b)$
+
+		\State{} $I \gets \textsc{Render}(s)$
+
+		\State{} Store image $I$
+		\EndFor{}
+		\EndFor{}
+	\end{algorithmic}
+\end{algorithm}
+
+\begin{figure}[ht]
+	\centering
+	\includegraphics[width=0.75\textwidth]{images/camera.png}
+	\caption{Pozycje kamery podczas generacji zdjęć~\cite{wong2019synthetic}}
+\end{figure}
+
+\begin{figure}
+	\centering
+	\includegraphics[width=0.5\textwidth]{images/grid.jpg}
+	\caption{Przykładowe rendery dla zestawu LEGO 7181; opracowanie własne}
+\end{figure}
+
+
+% \begin{figure}[h]
+% 	\begin{minipage}{0.45\textwidth}
+% 		This is your text on the left side. You can write as much as you want here and it will wrap naturally.
+% 	\end{minipage}
+% 	\hfill
+% 	\begin{minipage}{0.45\textwidth}
+% 		\centering
+% 		\includegraphics[width=\textwidth]{images/camera.png}
+% 		\caption{Pozycje kamery podczas generacji zdjęć; Źródło~\cite{wong2019synthetic}}
+% 	\end{minipage}
+% \end{figure}
+
+
+\subsection{Modele dyfuzyjne i zdjęcia katalogowe}
+
+\subsection{Zbiór waldiacyjny}
+Niezależnie wybranej metody generowania danych treningowych, zbiór walidacyjny,
+na którym ewaluowana będzie jakość modelu, składał się będzie wyłącznie z
+rzeczywsitych zdjęć. Takie obrazki mogą zostać łatwo pozyskane po przez
+scrapowanie stron z wystawionymi ogłoszeniami na rynku wtórnym (EBay,
+Allegro, Olx), a także na serwisach społecznościowych do gromadzenia i
+udostępniania zdjęć online (Flickr, Printerest).
+
+zbiór walidacyjny: web scraping manualny (żeby nie zbierać śmieci)
+zbiór treningowy: rendery (diagramy, opis dlaczego to może działać)
+
+pipeline przetwarzania
+few-shot fine-tuning potrafi daje mocny boost performance (brickognize paper)
+najlepsze wyniki dla RG-RR (kolor i background ma znaczenie)
+
+\section{Model uczenia głębokiego}
+Do rozwiązania problemu wykorzystana zostanie sieć konwolucyjna (CNN), która
+następnie zostanie odpowiednio dostrojona do zadanego zbioru danych.
+
+\subsection{Opracowanie modelu}
+yolo jako object detector do wstępnego croppingu, rozpoznaje tylko jedną klasę \textbf{LEGO SET}
+
+porównanie vit z klasycznymi architekturami (Dinov3, ConvNextv2 vs RestNet, VGG)
+trenowanie na danych syntetycznych + fine-tuning
+metric learning (w taki sposób rozwiązanie będzie rozszerzalne, kiedy na rynku
+pojawi się nowy zestaw), różne funkcje straty (klasyczny triplet loss,
+contrasive loss, cosface, arcface)
+
+\subsection{Wdrożenie modelu}
+\textit{onxx}, czyli zaladowanie modelu do przenosnej formy, a następnie wczytanie go na
+urzadzeniu mobilnym
+
+\subsection{Wymagania}
+dobre croppowanie YOLO
+jakis tam prog dokladnosci na zadanym zbiorze walidacyjnym (np\. recall@5 to
+70\%)
+nmi
+
+\section{Aplikacja mobilna}
+\subsection{Wykorzystanie kamery}
+tutaj rysunek jak YOLO wycina -> obrazek przycięty idzie do classifiera
+\subsection{Komunikacja z zewnętrznymi serwisami}
+bricklink api (price tracker, box image)
+\subsection{Wymagania}
+cos sie napierdoli xd
+
+\printbibliography{}
+
+\end{document}
