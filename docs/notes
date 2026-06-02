@@ -17,6 +17,9 @@ może użycie API? będzie szybsze, łatwiej wydzielić zbiór testowy + walidac
 - rebrickable API
 - może ebay?
 
+EBAY do walidacyjnego i guess,
+
+
 2. Randomize (camera, lightning, background, material, clutter)
 BLENDER PROC I THINK
 for each LEGO set: 
@@ -37,3 +40,9 @@ BlenderProc ZAJEBISTE SIE WYDAJE, dużo prostszy scripting i guess
 
 Zalety: 
 - automatyczne zbieranie danych i adnotacji (brak konieczności ręcznego przeszukiwania internetu);
+
+największym problemem nie jest fotorealizm, lecz odpowiednie odwzorowanie
+rozkładu przypadków występujących w rzeczywistym świecie, dobrze
+
+zaprojektowane dane syntetyczne mogą niemal całkowicie zastąpić dane
+rzeczywiste w zadaniach segmentacji twarzy,

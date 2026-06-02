@@ -1,3 +1,4 @@
+1503.03832 FACENET: A UNIFIED EMBEDDING FOOR FACE RECOGNITION AND CLUSTERING
 1. Triplet seelction
 - największa możliwa odległość (argmax) między anchorem a hard-positive, najmniejsza
   możliwa (argmin) między anchorem a hard-negative (str 3)

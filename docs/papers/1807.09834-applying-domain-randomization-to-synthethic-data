@@ -1,0 +1,14 @@
+- można stosować modele autogeneratywne takie jak GANy czy dyfuzyjne, aby
+  przybliżyć rendery do obrazków rzeczywistych, albo nauczyć model bardziej
+  generycznych patternów, które istnieją zarówno na renderach jak i
+  obrazkach zrobionych kamerą
+- zamiast przygotowywać rendery idealnie odwzorowujące rzeczywistość starają
+  się przygotować modele, które zachowują odporność niezależnie od
+  środowiska
+- pre-treninig albo fine-tuning na danych syntetycznych daje bardzo dobre
+  efekty, potrafi wzmocnić jakość modelu
+- ale w sumie tutaj robią tylko pre-training zamiast na ImageNecie, potem i
+  tak korzystają ze zdjęć rzeczywistych
+- 'as long as classifier trained on real datasets is used'
+- raczej inny problem, dużych modeli raczej nie dam rady sam pretrenować,
+  trzeba skorzystać z gotowców i robić fine-tuning

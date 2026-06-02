@@ -14,6 +14,7 @@
 - w sumie tutaj robili tylko CAD modele, troche inny case, bo one miały
   prostszą geometrie, były mniej szczegółowe
 
+
 2. Dobieranie tła
 - dla HOG-based classifiera szare tła działały elegancko ?
 - 3 typy: szare tło, rgb image, grayscale image
@@ -29,21 +30,24 @@
   od konfiguracji tekstury + tła
 - dla IMGNET najlepszy config ot RR-RR i RG-RR (adding realistic context helps
   the classifier)
-- RG-RR zawsze radzi sobie bardzo dobrze, odpowiedni kolor tekstury na obiekcie
-  jest kluczowy
+- RR-RR, W-RR, W-UG, RG-RR osiągają porównywalne wynik, color textura i
+  kontekst mogą nie mieć aż tak dużego znaczenia (RG-RR, RG-RR are the best) -> dla sieci PASC-FT
+- dla IMGNETu trend jest podobny, RR-RR and RG-RR radzą sobie najlepiej, model
+  jest troche bardziej zależny od tych czynników, dla pretrained modeli warto symulować low-level clues (tekstura,
+  oświetlenie, background etc.), bo model jest już nauczony, że takie dane
+  będą dostępne
 - "results indicate that for both networks adding side view to fron view gives a
   boost, but improvements from adding the third view is marginal"
 - "we conclude that for both networks, the representation groups together
   multiple views of an object"
-- realne tło + sza
-- Dla detekcji obiektów CNN jest znacznie bardziej wrażliwy na różnorodność
-  kształtów i geometrii 3D niż na tekstury obiektu lub wygląd tła; po
-  fine-tuningu do detekcji sieć staje się w dużej mierze niezmiennicza na
-  teksturę i kontekst.
-
 - shape (geometria, kontury, układ części) >> texture (kolor, tekstura)
 - największy wpływ ma różnorodność kształtów 3d, po zmieniejszeniu liczby model
   CAD o połowę, wynik spadł o: 28.9% mAP -> 23.5% mAP
+- autorzy pokazują, że dla fine-tuned DCNN do detekcji brak realistycznych
+  tekstur i tła powoduje zaskakująco mały spadek jakości, natomiast zachowanie
+  różnorodności kształtów 3D pozostaje istotne. Na tej podstawie można
+  wnioskować, że geometria obiektu jest ważniejszym źródłem informacji niż sam
+  wygląd powierzchni.
 
 Legend:
 RR - realisitc
