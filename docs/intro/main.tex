@@ -1,4 +1,7 @@
 \documentclass[12pt, a4paper]{article}
+\usepackage{silence}
+\WarningFilter{latex}{You have requested release}
+
 \usepackage[polish]{babel}
 \usepackage[T1]{fontenc}
 \usepackage{algorithm}
@@ -7,6 +10,7 @@
 \usepackage{amssymb}
 \usepackage{amsthm}
 \usepackage{array}
+\usepackage{booktabs}
 \usepackage{csquotes}
 \usepackage{enumitem}
 \usepackage{fancyhdr}
@@ -17,11 +21,13 @@
 \usepackage{lipsum}
 \usepackage{listings}
 \usepackage{longtable}
+\usepackage{makecell}
 \usepackage{microtype}
 \usepackage{multirow}
 \usepackage{setspace}
 \usepackage{scrextend}
 \usepackage{tablefootnote}
+\usepackage{tabularx}
 \usepackage{tocloft}
 \usepackage{url}
 \usepackage{xspace}
@@ -138,32 +144,31 @@ proponuję następujący algorytm generowania danych:
 	\end{algorithmic}
 \end{algorithm}
 
-
-
 \begin{figure}[ht]
 	\begin{minipage}[b]{0.45\textwidth}
 		\centering
 		\includegraphics[width=\textwidth]{images/camera.png}
 		\caption{Zachowanie kamery podczas generacji
-			zdjęć;~\cite{wong2019synthetic}}
+			zdjęć;~\cite{wong2019synthetic}}%
 		\label{fig:camera}
 	\end{minipage}
 	\hfill
 	\begin{minipage}[b]{0.45\textwidth}
 		\centering
 		\includegraphics[width=0.75\textwidth]{images/grid.jpg}
-		\caption{Przykładowe generacje dla zestawu LEGO 7181; opracowanie własne}
+		\caption{Przykładowe generacje dla zestawu LEGO 7181; opracowanie
+			własne}%
 		\label{fig:grid}
 	\end{minipage}
 \end{figure}
 
-Rysunek \ref{fig:camera} przedstawi sposób działania kamery w
+Rysunek~\ref{fig:camera} przedstawi sposób działania kamery w
 renderwoanych przykładach. Porusza się ona po elipsach wokół obiektu
 znajdującego się w centrum sceny, wykonując kolejne ujęcia.
 
-Z kolei na rysunku \ref{fig:grid} przedstawiono przykładowe generacje wynikające
+Z kolei na rysunku~\ref{fig:grid} przedstawiono przykładowe generacje wynikające
 z zastosowanego algorytmu. Jak można zauważyć, zmienne są zarówno tło, pozycja
-kamery, jak i warunki oświetleniowe wynikające z użycia map HDRI.
+kamery, jak i warunki oświetleniowe wynikające z użycia map HDRI\@.
 Należy jednak podkreślić, że wygenerowane przykłady nie są idealne, nie zawsze w
 pełni odpowiadają fotografiom wykonywanym przez użytkownika. W przypadku słabych
 wyników modelu uczenia maszynowego konieczne może okazać się usprawnienie
@@ -173,9 +178,6 @@ Istotnym zagrożeniem związanym z wykorzystaniem danych syntetycznych jest
 ryzyko, żen nie odzwierciedlają one w pełni rzeczywistego rozkładu danych. Źle
 przygotowane rendery nie zapewnią generalizacji, co znajdzie odzwierciedlenie w
 niskiej dokładności modelu~\cite{rybak}.
-
-\subsection{Modele dyfuzyjne i zdjęcia katalogowe}
-TODO
 
 \subsection{Zbiór waldiacyjny}
 Niezależnie od wybranej metody generowania danych treningowych, zbiór walidacyjny
@@ -187,7 +189,6 @@ udostępniania zdjęć online, takich jak Flickr czy Printerest. Do przeszukiwan
 sieci można podejść na dwa sposoby \textendash{} automatyczny i manualny. Ręczne
 zbiernie danych, choć bardziej czasochłonne, pozwala na dokładniejszą selekcję
 danych, dzięki czemu zbiór może zostać oczyszczony z nieistotnych przykładów.
-
 
 \section{Model uczenia głębokiego}
 \subsection{YOLO cropping}
@@ -216,68 +217,179 @@ jakis tam prog dokladnosci na zadanym zbiorze walidacyjnym (np.\ recall@5 to
 70\%)
 nmi
 
-\section{Aplikacja mobilna}
-\subsection{Schemat architektury}
-bricklink api (price tracker, box image)
+\newpage
 
-\subsection{Design aplikacji}
+\section{Aplikacja}
+\subsection{Architektura}
+
+System będzie składał się z czterech głównych komponentów: aplikacji mobilnej,
+serwera oraz dwóch modeli uczenia maszynowego. Pierwszy model, przechowywany
+lokalnie na urządzeniu użytkownika, będzie odpowiadać za detekcję obiektu i
+wyznaczanie ramki ograniczającej (ang.\ \textit{bounding box}). Drugi,
+działający po stronie serwera, będzie realizować identyfikację zestawu LEGO na
+podstawie przesłanego zdjęcia. Relacje pomiędzy komponentami przedstawiono na
+diagramie wdrożenia na rysunku~\ref{fig:arch}, natomiast technologie
+wykorzystane w poszczególnych modułach zestawiono w tabeli~\ref{tab:modules}.
+Dodatkowo tabela zawiera opisy definiujące funkcjonalności realizowane przez
+poszczególne elementy systemu. Istotnym elementem architektury jest również
+zewnętrzny serwis \hyperref[itm:bricklink]{\textbf{Bricklink}}, którego opis
+znajduje się w słowniku na końcu dokumentu.
+
 \begin{figure}[ht]
-	\begin{minipage}[b]{0.45\textwidth}
-		\centering
-		\fbox{\includegraphics[width=0.9\linewidth]{images/capture.png}}
-		\caption{}
-	\end{minipage}
-	\hfill
-	\begin{minipage}[b]{0.45\textwidth}
-		\centering
-		\fbox{\includegraphics[width=0.9\linewidth]{images/history.png}}
-		\caption{}
-	\end{minipage}
+	\centering
+	\includegraphics[width=1.0\textwidth]{images/architecture.png}
+	\caption{Diagram wdrożenia sytemu; opracowanie własne}%
+	\label{fig:arch}
 \end{figure}
+
+\begin{table}[ht]
+	\centering
+	\begin{tabularx}{\textwidth}{@{}
+		>{\arraybackslash\hsize=0.75\hsize}X
+		>{\arraybackslash\hsize=0.5\hsize}X
+		>{\hsize=1.75\hsize}X@{}}
+		\toprule
+
+		\textbf{Nazwa na diagramie}  &
+		\textbf{Technologie}         &
+		\textbf{Opis}                                                      \\
+
+		\midrule
+		\makecell[t]{<<service>>                                           \\ Application} &
+		\makecell[tl]{React Native                                         \\ TypeScript} &
+		Interfejs użytkownika oraz logika aplikacji
+		mobilnej. Umożliwia interkację z serwerem, a także
+		dodawanie i przesyłanie zdjęć, które
+		mają zostać poddane identyfikacji.                                 \\
+
+		\midrule
+		\makecell[t]{<<storage>>                                           \\History}&
+		\makecell[tl]{SQLite}        &
+		Baza danych przechowująca historię operacji
+		i aktywności użytkownika. Zapisuje dane
+		lokalnie na urządzeniu danego użytkownika, nie
+		komunikuje się z zewnętrznymi serwisami.                           \\
+
+		\midrule
+		\makecell[t]{<<service>>                                           \\Detection Model}&
+		\makecell[tl]{Python                                               \\ Pytorch \\ Torchvision}&
+		Model uczenia maszynowego odpowiedzialny za detekcję zestawu LEGO na
+		dostarczonym przez użytkownika zdjęciu. Znaleziony zestaw jest najpierw
+		wycinany z całego obrazka, a dopiero potem przekazywany do serwera \\
+
+		\midrule
+		\makecell[t]{<<server>>                                            \\Backend}&
+		\makecell[tl]{Python                                               \\FastAPI}&
+		Warstwa serwerowa udostępniająca REST API oraz obsługująca komunikację
+		między podstawowymi modułami systemu. Agreguje predykcję z modelu ML i
+		dołącza do niej zewnętrzne dane pozyskane z
+		\hyperref[itm:bricklink]{\textbf{Bricklink}} tworząc
+		\hyperref[itm:wynik]{\textbf{wynik identyfikacji}}.                \\
+
+		\midrule
+		\makecell[t]{<<storage>>                                           \\Images}&
+		\makecell[tl]{System plików} &
+		Baza danych zdjęć przesłanych przez użytkowników. Dane są zbierane przez
+		serwer, aby w przyszłości dotrenować model uczenia maszynowego i
+		zwiększyć jego dokładność.                                         \\
+
+		\midrule
+		\makecell[t]{<<service>>                                           \\Prediction Model} &
+		\makecell[tl]{Python                                               \\PyTorch\\Torchvision}&
+		Model uczenia maszynowego odpowiedzialny za przetwarzanie danych i
+		wykonywanie predykcji zestawów na podstawie dostarczonych obrazów. \\
+		\bottomrule
+	\end{tabularx}
+	\caption{Spis modułów systemu wraz w wykorzystanymi technologiami;
+		opracowanie własne.}
+	\label{tab:modules}
+\end{table}
+
 
 \subsection{Wymagania}
 \subsubsection{Systemowe}
 \begin{enumerate}
-	\item Aplikacja komunikuje się z serwisem serwującym predykcje modelu uczenia
-	      maszynowego, aby otrzymywać nowe predykcje dotyczące przesłanych przez
-	      użytkowników zdjęć;
-	\item Aplikacja komunikuje się z API
-	      \hyperref[itm:bricklink]{\textbf{Bricklink}}, aby uzyskać podstawowe
-	      informacje na temat zidentyfikowanego zetawu;
-	\item Aplikacja zapisuje wpisy w historii po przez dodwanie nowych rekordów do
-	      lokalnej bazy danych SQLite.
+	\item Model detekcji wykrywa zestaw LEGO na dostarczonym zdjęciu, a
+	      następnie zwraca ramkę ograniczającą (ang.\ \textit{bounding box}) w
+	      postaci (x, y, height, width);
+	\item Aplikacja mobilna przycina zdjęcie przesłane przez użytkownika zgodnie
+	      z wyznaczoną wcześniej ramką;
+	\item Aplikacja mobilna wysyła zapytanie do serwera aby otrzymywać predykcję
+	      dotyczącą dostarczonego zdjęcia;
+	\item Serwer wywołuje model uczenia maszynowego, przekazując mu zadane zdjęcie.
+	      W odpowiedzi otrzymuje ranking potencjalnych zestawów LEGO, gdzie każdej
+	      predykcji towarzyszy wartość prawdopodobieństwa określająca pewność modelu.
+	\item Serwer przechowuje lokalnie, w zmiennej środowiskowej klucz dostępu
+	      do API \hyperref[itm:bricklink]{\textbf{Bricklink}};
+	\item Serwer uwierzytelnia się w API \hyperref[itm:bricklink]{\textbf{Bricklink}},
+	      uzyskując token autoryzujący zgodnie ze standardem OAuth;
+	\item Serwer komunikuje się z API
+	      \hyperref[itm:bricklink]{\textbf{Bricklink}}, aby uzyskać dodatkowe
+	      informacje na temat zidentyifkowanego zestawu, tzn.\ średnią cenę z
+	      ostatnich 30 dni oraz zdjęcie katalogowe;
+	\item Aplikacja mobilna zapisuje \hyperref[itm:wynik]{\textbf{wyniki
+			      identyfikacji}} jako wpisy w historii poprzez dodawanie nowych rekordów
+	      do lokalnej bazy danych SQLite.
 	\item Po zatwierdzeniu przez użytkownika \hyperref[itm:wynik]{\textbf{wyniku
-			      identyfikacji}} aplikacja przesyła przesłane zdjęcie oraz przypisaną
-	      mu klasę do serwisu modelu uczenia maszynowego;
-	\item Serwis uczenia maszynowego przechowuje lokalnie zdjęcia przesłane przez
-	      użytkowników.
+			      identyfikacji}} aplikacja przesyła do serwera numer wybranego
+	      zestawu, umożliwiając przypisanie zdjęciu odpowiedniej klasy.
+	\item Serwer przechowuje lokalnie zdjęcia przesłane przez użytkowników wraz
+	      z odpowiadającymi im numerami zestawów;
+	\item Model predykcyjny co $N$ (dokładna wartość nie jest znana na
+	      etapie planowania architektury \textendash{} zależy od aktywności
+	      użytkowników) nowo dostarczonych zdjęć będzie dotrenowywany;
 \end{enumerate}
 
 \subsubsection{Funkcjonalne}
 \begin{enumerate}
-	\item Aplikacja umożliwia identyfikację złożonych zestawów klocków LEGO na
+	\item Aplikacja mobilna umożliwia identyfikację złożonych zestawów klocków LEGO na
 	      podstawie obrazu przechwyconego w czasie rzeczywistym;
-	\item W przypadku przechwytywania obrazu, aplikacja w czasie rzeczywistym
-	      pokazuje ramkę ograniczającą (ang.\ \textit{boudning box}) odpowiadającą
-	      wykrytemu zestawowi;
-	\item Aplikacja umożliwia identyfikację złożonych zestawów klocków LEGO na
-	      podstawie przesłanych plików graficznych w formacie JPG lub PNG;
-	\item Aplikacja prezentuje użytkownikowi 10 najbardziej prawdopodobnych
+	\item W przypadku przechwytywania obrazu aplikacja mobilna w czasie
+	      rzeczywistym pokazuje ramkę ograniczającą odpowiadającą wykrytemu
+	      zestawowi;
+	\item Aplikacja mobilna umożliwia identyfikację złożonych zestawów klocków LEGO na
+	      podstawie przesłanych plików graficznych w formacie JPG lub PNG\@;
+	\item Aplikacja mobilna prezentuje użytkownikowi 10 najbardziej prawdopodobnych
 	      \hyperref[itm:wynik]{\textbf{wyników identyfikacji}} dla zadanego obrazu wraz z
 	      wartościami współczynnika pewności, które są szacowane przez model
 	      uczenia maszynowego;
-	\item Aplikacja umożliwia użytkownikowi wybór jednego z
+	\item Aplikacja mobilna umożliwia użytkownikowi wybór jednego z
 	      \hyperref[itm:wynik]{\textbf{wyników identyfikacji}}
 	      zaproponowanych przez model uczenia maszynowego;
-	\item W sekcji historii aplikacja zapisuje każdy
+	\item W sekcji historii aplikacja mobilna zapisuje każdy
 	      \hyperref[itm:wynik]{\textbf{wynik identyfikacji}} zakończony wyborem
 	      użytkownika;
-	\item Aplikacja umożliwia przeglądanie wcześniejszych
+	\item Aplikacja mobilna umożliwia przeglądanie wcześniejszych
 	      \hyperref[itm:wynik]{\textbf{wyników identyfikacji}}, które zostały
 	      zapisane w historii.
 \end{enumerate}
 
-\subsubsection{Słownik}
+\subsection{Wygląd aplikacji}
+Na rysunkach~\ref{fig:main} i~\ref{fig:history} pokazano docelowy wygląd
+aplikacji mobilnej. Rysunek~\ref{fig:main} pokazuje ekran główny aplikacji
+zachęcający użytkownika do zeskanowania zestawu LEGO poprzez wykonanie lub
+przekazanie zdjecia. Z kolei rysunek~\ref{fig:history} prezentuje ekran
+historii skanowań, na którym w przejrzysty sposób wyświetlane są poprzednie
+\hyperref[itm:wynik]{\textbf{wyniki identyfikacji}}.
+
+\begin{figure}[ht]
+	\begin{minipage}[b]{0.45\textwidth}
+		\centering
+		\fbox{\includegraphics[width=0.95\linewidth]{images/capture.png}}
+		\caption{Ekran główny aplikacji; opracowanie własne}%
+		\label{fig:main}
+	\end{minipage}
+	\hfill
+	\begin{minipage}[b]{0.45\textwidth}
+		\centering
+		\fbox{\includegraphics[width=0.95\linewidth]{images/history.png}}
+		\caption{Ekran historii identyfikacji; opracowanie własne}%
+		\label{fig:history}
+	\end{minipage}
+\end{figure}
+
+
+\subsection{Słownik}
 \begin{description}
 	\item[\label{itm:wynik} Wynik identyfikacji] \hfill \\
 	      Etykieta klasy (numer zestawu) wraz z przypsianą jej wartością
@@ -287,8 +399,12 @@ bricklink api (price tracker, box image)
 	      30 dni;
 	\item[\label{itm:bricklink} \href{https://www.bricklink.com/v2/main.page}{Bricklink}] \hfill \\
 	      Ogólnodostępny serwis internetowy umożliwiający uzyskanie
-	      szczegółowych informacji na temat zestawów klocków LEGO.
+	      szczegółowych informacji na temat zestawów klocków LEGO\@.
+	      Informacjami, które można wyłuskać z serwisu na temat poszczególnego
+	      zestawu są miedzy innymi: cena zdjęcie katalogowe, seria, lista
+	      minifigurek, lista klocków.
 \end{description}
+
 
 \newpage
 \printbibliography{}
