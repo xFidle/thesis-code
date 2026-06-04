@@ -74,9 +74,9 @@ niniejszego systemu była strona
 \href{https://bricks.stackexchange.com}{\textbf{bricks.stackexchange}}, na
 której kolekcjonerzy klocków LEGO regularnie zwracają się do innych użytkowników
 z prośbą o identyfikację nieznanego zestawu. Proces ten bywa czasochłonny
-\textendash{} oczekiwanie na odpowiedź od innego kolekcjonera może wiele czasu.
-Stwarza to naturalną motywację do jego automatyzacji przy wykorzystaniu metod
-uczenia maszynowego.
+\textendash{} oczekiwanie na odpowiedź od innego kolekcjonera może trwać wiele
+czasu. Stwarza to naturalną motywację do jego automatyzacji przy wykorzystaniu
+metod uczenia maszynowego.
 
 \section{Zbiór danych}
 Niewątpliwie największym wyzwaniem w ramach realizacji projektu będzie
@@ -262,14 +262,16 @@ obrazów niezwiązane z konkretnym zadaniem klasyfikacyjnym.
 \begin{figure}[ht]
 	\centering
 	\begin{minipage}{0.475\textwidth}
-		Jako iż wyżej wymienione modele potrafią wyłuskiwać cechy z dowolnych obrazków,
-		mogą zostać wykorzystane jako podstawa transfer-learningu \textendash{} techniki,
-		polegającej na wykorzystaniu wiedzy zdobytej przez model podczas rozwiązywania
-		jednego problemu i zastosowaniu jej do nowego, ale pokrewnego zadania. Zamiast
-		tworzyć i trenować model od zera, wykorzystuje się gotowe, wytrenowane sieci.
-		Reprezentacje generowane przez sieć bazową przechodzą dodatkowo przez niewielką
-		sieć w pełni połączoną, nazywaną głową projekcyjną (ang.\ \textit{projection
-			head}), która pozwala odwzorować cechy w docelową przestrzeń metryczną.
+		Jako iż wyżej wymienione modele potrafią wyłuskiwać cechy z dowolnych
+		obrazków, mogą zostać wykorzystane jako podstawa transfer-learningu
+		\textendash{} techniki, polegającej na wykorzystaniu wiedzy zdobytej
+		przez model podczas rozwiązywania jednego problemu i zastosowaniu jej do
+		nowego, ale pokrewnego zadania. Zamiast tworzyć i trenować model od
+		zera, wykorzystuje się gotowe, wytrenowane sieci. Reprezentacje
+		generowane przez sieć bazową powinny przechodzić dodatkowo przez
+		niewielką sieć w pełni połączoną, nazywaną głową projekcyjną (ang.\
+		\textit{projection head}), która pozwala odwzorować cechy w docelową
+		przestrzeń powiązaną z nowym zadaniem.
 	\end{minipage}
 	\hfill
 	\begin{minipage}{0.475\textwidth}
@@ -283,13 +285,13 @@ obrazów niezwiązane z konkretnym zadaniem klasyfikacyjnym.
 W celu odpowiedniego ukształtowania tejże przestrzeni zamiast klasycznego
 podejścia klasyfikacyjnego w systemie zastosowany zostanie \textbf{metric
 	learning}~\cite{musgrave2020metric}. Zadaniem tej techniki jest nauczenie modelu
-osadzenia obrazów w innej przestrzeni, takiej, w której podobne obiekty leżą
+osadzenia obrazów w taki sposób, że podobne obiekty leżą
 blisko siebie a różne \textendash{} daleko. Na rysunku~\ref{fig:metric-learning}
 przedstawiono jak w kolejnych iteracjach trenowania modelu kształtuje się
 tworzona przestrzeń.
 
 
-Podstawową funkcją straty, która pozwala modelować pożądaną zależność tej
+Podstawową funkcją straty, która pozwala modelować pożądaną właściwość tej
 prestrzeni jest tzw.\ \textit{triplet loss} (którego wizualizacja działania
 została przedstawiona na rysunku~\ref{fig:triplet}) operujący na trójkach
 przykładów:
