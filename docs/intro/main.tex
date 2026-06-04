@@ -184,6 +184,17 @@ ryzyko, żen nie odzwierciedlają one w pełni rzeczywistego rozkładu danych. �
 przygotowane rendery nie zapewnią generalizacji, co znajdzie odzwierciedlenie w
 niskiej dokładności modelu~\cite{rybak}.
 
+W przypadku niezadowalających wyników uzyskanych podczas trenowania modelu na
+danych opartych na renderach 3D przewidziane są dwie alternatywne ścieżki.
+Pierwszą z nich jest ręczne zbieranie danych, wtedy jednak zakres projektu
+musiałby zostać ograniczony, ponieważ ręczne przygotowanie danych jest
+czasochłonne. Drugą zaś wykorzystanie zdjęć katalogowych modeli jako punktu
+wyjścia i ich agresywne augmentacje przy użyciu modeli
+dyfuzyjnych~\cite{ho2020denoising}. Modele te odpowiednio uwarunkowane za pomocą
+promptów tekstowych traktowanych jako zmienne optymalizacyjne są w stanie
+syntetyzować duże ilości realistycznych i zróżnicowanych
+obrazów~\cite{yeo2024controlled}.
+
 \subsection{Zbiór waldiacyjny}
 Niezależnie od wybranej metody generowania danych treningowych, zbiór walidacyjny
 wykorzystywany do oceny jakości modelu będzie składał się wyłącznie z
@@ -195,36 +206,52 @@ sieci można podejść na dwa sposoby \textendash{} automatyczny i manualny. Rę
 zbiernie danych, choć bardziej czasochłonne, pozwala na dokładniejszą selekcję
 danych, dzięki czemu zbiór może zostać oczyszczony z nieistotnych przykładów.
 
-\section{Model uczenia głębokiego}
-\subsection{YOLO cropping}
-TODO
+\section{Modele uczenia maszynowego}
+Proces przetwarzania dostarczonego zdjęcia będzie odbywał się dwuetapowo. W
+pierwszym etapie zostanie wykorzystanie model
+detekcji~\textbf{\ref{sec:detection-model}}, którego zadaniem będzie wykrycie
+złożonego zestawu klocków LEGO na dostarczonym zdjęciu. Następnie, w drugim
+etapie, wykryty obiekt zostanie przekazany do modelu
+predykcyjnego~\textbf{\ref{sec:prediction-model}}, który zwróci $k$ najbliższych
+dopasowań dla zadanego obiektu. Przepływ pracy pomiędzy modelami uczenia
+maszynowego został przedstawiony na rysunku~\ref{fig:model-workflow}, a
+szczegółowy opis każdego z modeli w dalszych sekcjach dokumentu.
 
-\subsection{backbone + metric learning}
-TODO
-porównanie vit z klasycznymi architekturami (Dinov3, ConvNextv2 vs RestNet, VGG)
-trenowanie na danych syntetycznych + fine-tuning
-metric learning (w taki sposób rozwiązanie będzie rozszerzalne, kiedy na rynku
-pojawi się nowy zestaw), różne funkcje straty (klasyczny triplet loss,
-contrasive loss, cosface, arcface)
+\begin{figure}[t]
+	\centering
+	\includegraphics[width=\textwidth]{model-workflow.png}
+	\caption{Przepływ pracy w modelach uczenia maszynowego; opracowanie własne}%
+	\label{fig:model-workflow}
+\end{figure}
 
-pipeline przetwarzania
-few-shot fine-tuning potrafi daje mocny boost performance (brickognize paper)
-najlepsze wyniki dla RG-RR (kolor i background ma znaczenie)
+\subsection{Model detekcji}%
+\label{sec:detection-model}
+Detektor obiektów, który zostanie wykorzystany w systemie będzie bazował na
+architekturze YOLO~\cite{redmon2016you}, a dokładniej na najnowszym modelu
+YOLO26\@. W odróznieniu od detektorów dwuetapowych (takich jak Faster
+R-CNN~\cite{ren2015faster}), YOLO przetwarza cały obraz jednorazowo, dzięki
+czemu osiąga znacznie wyżsszy czas inferencji, co czyni go sczególnie
+odpowiednim do zastosowań mobilnych. Ponadto dzięki niewielkiemu rozmiarowi \textendash{}
+model w wersji nano liczy zaledwie $2.4$M parametrów \textendash{} model może
+działać lokalnie na urządzeniu użytkownika. Dodatkową zaletą modelu jest fakt,
+że został on już wstępnie przetrenowany na ogólnodostępnym zbiorze danych
+COCO~\cite{lin2014microsoft}, co sprawia, że fine-tuning do nowej klasy wymaga
+jedynie ułamka danych, które byłyby potrzebne przy trenowaniu modelu od zera.
 
-\subsection{Wdrożenie modelu}
-TODO
-\textit{onxx}, czyli zaladowanie modelu do przenosnej formy, a następnie wczytanie go na
-urzadzeniu mobilnym
+W przedstawionym systemie systemie model YOLO pełni rolę detektora
+jednoklasowego, którego jedynym zadaniem jest wykrycie zestawu LEGO na
+dostarczonym zdjęciu i zwrócenie ramki ograniczającej (ang.\ \textit{bounding
+	box}). Tak sformułowane zadanie upraszcza problem detekcji, ponieważ
+uniezależnia detektor od konkretengo zestawu oraz pozwala skupić kolejny etap
+przetwarzania wyłącznie na znaczącym fragmencie obrazu.
 
-\subsection{Wymagania}
-dobre croppowanie YOLO
-jakis tam prog dokladnosci na zadanym zbiorze walidacyjnym (np.\ recall@5 to
-70\%)
-nmi
+\subsection{Model predykcyjny}%
+\label{sec:prediction-model}
+
 
 \newpage
 
-\section{Aplikacja}
+\section{Opis systemu}
 \subsection{Architektura}
 
 System będzie składał się z czterech głównych komponentów: aplikacji mobilnej,
@@ -259,56 +286,59 @@ słowniku na końcu dokumentu.
 
 		\textbf{Nazwa na diagramie}  &
 		\textbf{Technologie}         &
-		\textbf{Opis}                                                      \\
+		\textbf{Opis}                                       \\
 
 		\midrule
-		\makecell[t]{<<service>>                                           \\ Application} &
-		\makecell[tl]{React Native                                         \\ TypeScript} &
+		\makecell[t]{<<service>>                            \\ Application} &
+		\makecell[tl]{React Native                          \\ TypeScript} &
 		Interfejs użytkownika oraz logika aplikacji
 		mobilnej. Umożliwia interkację z serwerem, a także
 		dodawanie i przesyłanie zdjęć, które
-		mają zostać poddane identyfikacji.                                 \\
+		mają zostać poddane identyfikacji.                  \\
 
 		\midrule
-		\makecell[t]{<<storage>>                                           \\History}&
+		\makecell[t]{<<storage>>                            \\History}&
 		\makecell[tl]{SQLite}        &
 		Baza danych przechowująca historię operacji
 		i aktywności użytkownika. Zapisuje dane
 		lokalnie na urządzeniu danego użytkownika, nie
-		komunikuje się z zewnętrznymi serwisami.                           \\
+		komunikuje się z zewnętrznymi serwisami.            \\
 
 		\midrule
-		\makecell[t]{<<service>>                                           \\Detection Model}&
-		\makecell[tl]{Python                                               \\ Pytorch \\ Torchvision}&
+		\makecell[t]{<<service>>                            \\Detection model}&
+		\makecell[tl]{Python                                \\ Pytorch \\ Torchvision}&
 		Model uczenia maszynowego odpowiedzialny za detekcję zestawu LEGO na
-		dostarczonym przez użytkownika zdjęciu. Znaleziony zestaw jest najpierw
-		wycinany z całego obrazka, a dopiero potem przekazywany do serwera \\
+		dostarczonym przez użytkownika
+		zdjęciu~\textbf{\ref{sec:detection-model}}. Znaleziony zestaw jest
+		najpierw wycinany z całego obrazka, a dopiero potem przekazywany do
+		serwera.                                            \\
 
 		\midrule
-		\makecell[t]{<<server>>                                            \\Backend}&
-		\makecell[tl]{Python                                               \\FastAPI}&
+		\makecell[t]{<<server>>                             \\Backend}&
+		\makecell[tl]{Python                                \\FastAPI}&
 		Warstwa serwerowa udostępniająca REST API oraz obsługująca komunikację
 		między podstawowymi modułami systemu. Agreguje predykcję z modelu ML i
 		dołącza do niej zewnętrzne dane pozyskane z
 		\hyperref[itm:bricklink]{\textbf{Bricklink}} tworząc
-		\hyperref[itm:wynik]{\textbf{wynik identyfikacji}}.                \\
+		\hyperref[itm:wynik]{\textbf{wynik identyfikacji}}. \\
 
 		\midrule
-		\makecell[t]{<<storage>>                                           \\Images}&
+		\makecell[t]{<<storage>>                            \\Images}&
 		\makecell[tl]{System plików} &
 		Baza danych zdjęć przesłanych przez użytkowników. Dane są zbierane przez
 		serwer, aby w przyszłości dotrenować model uczenia maszynowego i
-		zwiększyć jego dokładność.                                         \\
+		zwiększyć jego dokładność.                          \\
 
 		\midrule
-		\makecell[t]{<<service>>                                           \\Prediction Model} &
-		\makecell[tl]{Python                                               \\PyTorch\\Torchvision}&
+		\makecell[t]{<<service>>                            \\Prediction model} &
+		\makecell[tl]{Python                                \\PyTorch\\Torchvision}&
 		Model uczenia maszynowego odpowiedzialny za przetwarzanie danych i
-		wykonywanie predykcji zestawów na podstawie dostarczonych obrazów. \\
+		wykonywanie predykcji zestawów na podstawie dostarczonych
+		obrazów~\textbf{\ref{sec:prediction-model}}         \\
 		\bottomrule
 	\end{tabularx}
 	\caption{Spis modułów systemu wraz w wykorzystanymi technologiami;
-		opracowanie własne.}
+		opracowanie własne.}%
 	\label{tab:modules}
 \end{table}
 
