@@ -220,7 +220,7 @@ szczegółowy opis każdego z modeli w dalszych sekcjach dokumentu.
 \begin{figure}[t]
 	\centering
 	\includegraphics[width=\textwidth]{model-workflow.png}
-	\caption{Przepływ pracy w modelach uczenia maszynowego; opracowanie własne}%
+	\caption{Przepływ pracy w przygotowanych modelach uczenia maszynowego; opracowanie własne}%
 	\label{fig:model-workflow}
 \end{figure}
 
@@ -247,6 +247,112 @@ przetwarzania wyłącznie na znaczącym fragmencie obrazu.
 
 \subsection{Model predykcyjny}%
 \label{sec:prediction-model}
+\subsubsection{Sieć bazowa}
+
+Jako architekturę stanowiącą podstawę modelu predykcyjnego mogą zostać
+wykorzystane sieci neuronowe bazujące na transformerach wizyjnych (ViT) albo
+głębokich sieciach konwolucyjnych (CNN). Odpowiednio najnowocześniejszymi,
+ogólnodostępnymi przedstawicielami tych rodzin są modele
+DINOv3~\cite{simeoni2025dinov3} i ConvNeXt-V2~\cite{woo2023convnext}.
+Modele te są wstępnie dokładnie przetrenowane na milionach zdjęć pochodzących z
+internetu, co sprawia, że potrafią definiować ogólne reprezentacje wizualne
+obrazów niezwiązane z konkretnym zadaniem klasyfikacyjnym.
+
+\subsubsection{Transfer learning}
+\begin{figure}[ht]
+	\centering
+	\begin{minipage}{0.475\textwidth}
+		Jako iż wyżej wymienione modele potrafią wyłuskiwać cechy z dowolnych obrazków,
+		mogą zostać wykorzystane jako podstawa transfer-learningu \textendash{} techniki,
+		polegającej na wykorzystaniu wiedzy zdobytej przez model podczas rozwiązywania
+		jednego problemu i zastosowaniu jej do nowego, ale pokrewnego zadania. Zamiast
+		tworzyć i trenować model od zera, wykorzystuje się gotowe, wytrenowane sieci.
+		Reprezentacje generowane przez sieć bazową przechodzą dodatkowo przez niewielką
+		sieć w pełni połączoną, nazywaną głową projekcyjną (ang.\ \textit{projection
+			head}), która pozwala odwzorować cechy w docelową przestrzeń metryczną.
+	\end{minipage}
+	\hfill
+	\begin{minipage}{0.475\textwidth}
+		\centering
+		\includegraphics[width=\textwidth]{triplet-loss.png}
+		\caption{Zasada działania funkcji straty triplet loss~\cite{triplet}}%
+		\label{fig:triplet}
+	\end{minipage}
+\end{figure}
+
+W celu odpowiedniego ukształtowania tejże przestrzeni zamiast klasycznego
+podejścia klasyfikacyjnego w systemie zastosowany zostanie \textbf{metric
+	learning}~\cite{musgrave2020metric}. Zadaniem tej techniki jest nauczenie modelu
+osadzenia obrazów w innej przestrzeni, takiej, w której podobne obiekty leżą
+blisko siebie a różne \textendash{} daleko. Na rysunku~\ref{fig:metric-learning}
+przedstawiono jak w kolejnych iteracjach trenowania modelu kształtuje się
+tworzona przestrzeń.
+
+
+Podstawową funkcją straty, która pozwala modelować pożądaną zależność tej
+prestrzeni jest tzw.\ \textit{triplet loss} (którego wizualizacja działania
+została przedstawiona na rysunku~\ref{fig:triplet}) operujący na trójkach
+przykładów:
+\[ \mathcal{L} = \max \left( d(a,p) - d(a, n) + \text{margin}, 0 \right) \]
+gdzie:
+\begin{itemize}
+	\item $a$ \textendash{} kotwica (ang.\ \textit{anchor}), przykład
+	      referencyjny;
+	\item $p$ \textendash{} pozytyw (ang.\ \textit{positive}), przykład tej
+	      samej klasy co kotwica;
+	\item $n$ \textendash{} negatyw (ang.\ \textit{negative}), przykład klasy
+	      innej niż kotwica,
+	\item $d$ \textendash{} miara odległości między przykładami, najczęściej
+	      euklidesowa.
+\end{itemize}
+
+\begin{figure}[ht]
+	\centering
+	\includegraphics[width=\textwidth]{metric-learning.png}
+	\caption{Przedstawienie zasady działania metric
+		learningu;~\cite{wang2019metric}}%
+	\label{fig:metric-learning}
+\end{figure}
+
+Prezentowane podejście jest szczególnie uzasadnione w kontekście zadanego
+systemu przede wszystkim dlatego, że zbiór klas nie jest zamknięty \textendash{}
+LEGO reguralnie wprowadza na rynek nowe zestawy, a ich uwzględnienie w
+klasycznym klasyfikatorze wymagałoby każdorazowego treningu całego modelu.
+Stosując podejście bazujące na odpowiednim rozłożeniu przykładów w przestrzeni,
+do bazy danych wystarczy dodać nowy embedding przedstawiający obraz referencyjny
+powiązany z danym zestawem. Dodatkowo zadanie identyfikacji jest semantycznie
+zbliżone do wyszukiwania podobnych produktów, do czego metric learning jest
+naturalnie przystosowany.
+
+
+% Na rysunku~\ref{fig:metric-learning} pokazano jak w kolejnych iteracjach trenowania
+% modelu kształtuje się tworzona przestrzeń.
+%
+%
+% Podejście bazujące na metric-learningu jest szczególnie uzasadnione w kontkeście
+% proponowanego systemu, ponieważ
+%
+%
+% - Dinov3 sieć bazująca na transformerach (VIT) vs ConvNextV2 sieć bazująca na CNN
+% - porównianie tych dwóch architektur
+% - trenowanie na danych syntetycznych
+% - metric learning bo: klasy nie są stałe (w każdej chwili może wyjść nowy
+% zestaw, który fajnie jakby był uwzględniany przez model), nautralne zastoswanie
+% do systemów typu 'znajdź podobny produkt', metric learning pomaga lepiej
+% separować klasy w przypadku fine-grained recognition, zwykły classifer często
+% rozmywa różnice
+%
+%
+% rozwiązanie będzie rozszerzalne, kiedy na rynku pojawi się nowy zestaw), podobne
+% zestawy blisko siebie w przestrzeni embeddingów,
+% różne funkcje straty (klasyczny triplet loss,
+% contrasive loss, cosface, arcface)
+%
+% cała sieć pretrained na renderach, potem few-shot fine tuning na zdjęciach rzeczywistych
+%
+% pipeline przetwarzania
+% few-shot fine-tuning potrafi daje mocny boost performance (brickognize paper)
+% najlepsze wyniki dla RG-RR (kolor i background ma znaczenie)
 
 
 \newpage
