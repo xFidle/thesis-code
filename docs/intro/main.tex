@@ -69,9 +69,14 @@ Celem pracy jest zaprojektowanie i implementacja systemu, który umożliwi
 użytkownikowi szybką identyfikację złożonych zestawów klocków przy wykorzystaniu
 wbudowanego w urządzenie aparatu. System będzie identyfikować konstrukcję po
 przez detekcję charakterystycznych elementów, a na ich podstawie zwracać numer
-seryjny oraz zdjęcie oryginalnego pudełka. Głownymi elementami systemu będą dwa
-moduły \textendash{} model uczenia głębokiego odpowiadający za rozpoznawanie
-zestawów oraz aplikacja mobilna umożliwiająca interakcje z użytkownikiem.
+seryjny oraz zdjęcie oryginalnego pudełka.  Inspiracją do opracowania
+niniejszego systemu była strona
+\href{https://bricks.stackexchange.com}{\textbf{bricks.stackexchange}}, na
+której kolekcjonerzy klocków LEGO regularnie zwracają się do innych użytkowników
+z prośbą o identyfikację nieznanego zestawu. Proces ten bywa czasochłonny
+\textendash{} oczekiwanie na odpowiedź od innego kolekcjonera może wiele czasu.
+Stwarza to naturalną motywację do jego automatyzacji przy wykorzystaniu metod
+uczenia maszynowego.
 
 \section{Zbiór danych}
 Niewątpliwie największym wyzwaniem w ramach realizacji projektu będzie
@@ -223,17 +228,19 @@ nmi
 \subsection{Architektura}
 
 System będzie składał się z czterech głównych komponentów: aplikacji mobilnej,
-serwera oraz dwóch modeli uczenia maszynowego. Pierwszy model, przechowywany
-lokalnie na urządzeniu użytkownika, będzie odpowiadać za detekcję obiektu i
-wyznaczanie ramki ograniczającej (ang.\ \textit{bounding box}). Drugi,
-działający po stronie serwera, będzie realizować identyfikację zestawu LEGO na
-podstawie przesłanego zdjęcia. Relacje pomiędzy komponentami przedstawiono na
-diagramie wdrożenia na rysunku~\ref{fig:arch}, natomiast technologie
-wykorzystane w poszczególnych modułach zestawiono w tabeli~\ref{tab:modules}.
-Dodatkowo tabela zawiera opisy definiujące funkcjonalności realizowane przez
-poszczególne elementy systemu. Istotnym elementem architektury jest również
-zewnętrzny serwis \hyperref[itm:bricklink]{\textbf{Bricklink}}, którego opis
-znajduje się w słowniku na końcu dokumentu.
+serwera oraz dwóch modeli uczenia maszynowego. Pierwszy
+model~\textbf{\ref{sec:detection-model}}, przechowywany lokalnie na urządzeniu
+użytkownika, będzie odpowiadać za detekcję obiektu i wyznaczanie ramki
+ograniczającej (ang.\ \textit{bounding box}).
+Drugi~\textbf{\ref{sec:prediction-model}}, działający po stronie serwera, będzie
+realizować identyfikację zestawu LEGO na podstawie przesłanego zdjęcia. Relacje
+pomiędzy komponentami przedstawiono na diagramie wdrożenia na
+rysunku~\ref{fig:arch}, natomiast technologie wykorzystane w poszczególnych
+modułach zestawiono w tabeli~\ref{tab:modules}. Dodatkowo tabela zawiera opisy
+definiujące funkcjonalności realizowane przez poszczególne elementy systemu.
+Istotnym elementem architektury jest również zewnętrzny serwis
+\hyperref[itm:bricklink]{\textbf{Bricklink}}, którego opis znajduje się w
+słowniku na końcu dokumentu.
 
 \begin{figure}[ht]
 	\centering
