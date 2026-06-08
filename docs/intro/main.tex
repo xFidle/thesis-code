@@ -67,9 +67,9 @@
 \section{Zarys ogólny projektu}
 Celem pracy jest zaprojektowanie i implementacja systemu, który umożliwi
 użytkownikowi szybką identyfikację złożonych zestawów klocków przy wykorzystaniu
-wbudowanego w urządzenie aparatu. System będzie identyfikować konstrukcję po
-przez detekcję charakterystycznych elementów, a na ich podstawie zwracać numer
-seryjny oraz zdjęcie oryginalnego pudełka.  Inspiracją do opracowania
+wbudowanego w urządzenie aparatu. System będzie identyfikować konstrukcję
+poprzez detekcję charakterystycznych elementów, a na ich podstawie zwracać numer
+seryjny oraz zdjęcie oryginalnego pudełka. Inspiracją do opracowania
 niniejszego systemu była strona
 \href{https://bricks.stackexchange.com}{\textbf{bricks.stackexchange}}, na
 której kolekcjonerzy klocków LEGO regularnie zwracają się do innych użytkowników
@@ -87,7 +87,7 @@ skuteczną realizację założonego zadania. Obecnie nie są dostępne publiczni
 modelu uczenia maszynowego. W związku z tym konieczne będzie samodzielne
 opracowanie takiego zbioru.
 
-Ze względu na fakt, że obecnie dostępnych jest około 20 tyś.\ zestawów klocków
+Ze względu na fakt, że obecnie dostępnych jest około 20 tys.\ zestawów klocków
 LEGO, samodzielne przygotowanie zbioru danych pokrywającego wszystkie przykłady
 jest niemożliwe w czasie przeznaczonym na opracowanie pracy inżynierskiej. Wobec
 tego proponuję ograniczenie zadania rozpoznawania do jednej serii \textendash{}
@@ -117,16 +117,16 @@ Dodatkowo modele są ogólnodostępne na wielu stronach
 \href{https://www.mecabricks.com/}{\textbf{Mecabricks}}), co znacząco ułatwia
 ich pozyskanie i dalsze wykorzystanie w procesie generowania danych. Narzędziem,
 które zostanie wykorzystane do importu modeli oraz automatyzacji procesu
-renderowania będzie oprogramowanie Blender~\cite{blender} wraz w frameworkiem
+renderowania będzie oprogramowanie Blender~\cite{blender} wraz z frameworkiem
 BlenderProc~\cite{blenderproc}.
 
 W przypadku generowania danych syntetycznych ważniejsze jest, aby pokrywały one
-brakujące obszary w dystrybucji danych, a nie wiernie oodwzorowywały
+brakujące obszary w dystrybucji danych, a nie wiernie odwzorowywały
 fotorealistyczny wygląd scen~\cite{friedman2023knowing}. Istotne wobec tego jest
 to, aby dany zestaw wyrenderować z różnych punktów widzenia kamery, ponieważ
 uchwycenie bogatej geometrii danego obiektu jest ważniejsze niż jego
-wyglądu~\cite{peng2015learning}. Zakładając, że fotorealizm nie stanowi
-priorytetu, można wykorzystać słabszy silnik renderujący, \textit{EEVEE} zamisat
+wygląd~\cite{peng2015learning}. Zakładając, że fotorealizm nie stanowi
+priorytetu, można wykorzystać słabszy silnik renderujący, \textit{EEVEE} zamiast
 \textit{CYCLES}, bez znaczącego wpływu na jakość później wytrenowanego
 modelu uczenia głębokiego~\cite{sieczka2020}. Mając na uwadze powyższe punkty,
 proponuję następujący algorytm generowania danych:
@@ -176,8 +176,8 @@ proponuję następujący algorytm generowania danych:
 	\end{minipage}
 \end{figure}
 
-Rysunek~\ref{fig:camera} przedstawi sposób działania kamery w
-renderwoanych przykładach. Porusza się ona po elipsach wokół obiektu
+Rysunek~\ref{fig:camera} przedstawia sposób działania kamery w
+renderowanych przykładach. Porusza się ona po elipsach wokół obiektu
 znajdującego się w centrum sceny, wykonując kolejne ujęcia.
 
 Z kolei na rysunku~\ref{fig:grid} przedstawiono przykładowe generacje wynikające
@@ -204,26 +204,26 @@ promptów tekstowych traktowanych jako zmienne optymalizacyjne są w stanie
 syntetyzować duże ilości realistycznych i zróżnicowanych
 obrazów~\cite{yeo2024controlled}.
 
-\subsection{Zbiór waldiacyjny}
+\subsection{Zbiór walidacyjny}
 Niezależnie od wybranej metody generowania danych treningowych, zbiór walidacyjny
 wykorzystywany do oceny jakości modelu będzie składał się wyłącznie z
-rzeczywsitych zdjęć. Takie obrazki mogą zostać łatwo pozyskane po przez
+rzeczywistych zdjęć. Takie obrazki mogą zostać łatwo pozyskane poprzez
 scrapowanie serwisów z ogłoszeniami na rynku wtórnym, takich jak eBay,
 Allegro czy OLX, a także z platform społecznościowych służących do gromadzenia i
-udostępniania zdjęć online, takich jak Flickr czy Printerest. Do przeszukiwania materiałów w
+udostępniania zdjęć online, takich jak Flickr czy Pinterest. Do przeszukiwania materiałów w
 sieci można podejść na dwa sposoby \textendash{} automatyczny i manualny. Ręczne
-zbiernie danych, choć bardziej czasochłonne, pozwala na dokładniejszą selekcję
+zbieranie danych, choć bardziej czasochłonne, pozwala na dokładniejszą selekcję
 danych, dzięki czemu zbiór może zostać oczyszczony z nieistotnych przykładów.
 
 \section{Modele uczenia maszynowego}
 Proces przetwarzania dostarczonego zdjęcia będzie odbywał się dwuetapowo. W
-pierwszym etapie zostanie wykorzystanie model
+pierwszym etapie zostanie wykorzystany model
 detekcji~\textbf{\ref{sec:detection-model}}, którego zadaniem będzie wykrycie
 złożonego zestawu klocków LEGO na dostarczonym zdjęciu. Następnie, w drugim
 etapie, wykryty obiekt zostanie przekazany do modelu
 predykcyjnego~\textbf{\ref{sec:prediction-model}}, który zwróci $k$ najbliższych
 dopasowań dla zadanego obiektu. Zwracane jest $k$ potencjalnych kandydatów,
-ponieważ ten sam statek często wytępuje w wielu różnych, na pierwszy
+ponieważ ten sam statek często występuje w wielu różnych, na pierwszy
 rzut oka nierozróżnialnych, wariantach (np.\ Sokół Milenium na kilka różnych
 wydań).
 
@@ -242,9 +242,9 @@ szczegółowy opis każdego z modeli w dalszych sekcjach dokumentu.
 \label{sec:detection-model}
 Detektor obiektów, który zostanie wykorzystany w systemie będzie bazował na
 architekturze YOLO~\cite{redmon2016you}, a dokładniej na najnowszym modelu
-YOLO26\@. W odróznieniu od detektorów dwuetapowych (takich jak Faster
+YOLO26\@. W odróżnieniu od detektorów dwuetapowych (takich jak Faster
 R-CNN~\cite{ren2015faster}), YOLO przetwarza cały obraz jednorazowo, dzięki
-czemu osiąga znacznie wyżsszy czas inferencji, co czyni go sczególnie
+czemu osiąga znacznie wyższy czas inferencji, co czyni go szczególnie
 odpowiednim do zastosowań mobilnych. Ponadto dzięki niewielkiemu rozmiarowi \textendash{}
 model w wersji nano liczy zaledwie $2.4$M parametrów \textendash{} model może
 działać lokalnie na urządzeniu użytkownika. Dodatkową zaletą modelu jest fakt,
@@ -252,11 +252,11 @@ działać lokalnie na urządzeniu użytkownika. Dodatkową zaletą modelu jest f
 COCO~\cite{lin2014microsoft}, co sprawia, że fine-tuning do nowej klasy wymaga
 jedynie ułamka danych, które byłyby potrzebne przy trenowaniu modelu od zera.
 
-W przedstawionym systemie systemie model YOLO pełni rolę detektora
+W przedstawionym systemie model YOLO pełni rolę detektora
 jednoklasowego, którego jedynym zadaniem jest wykrycie zestawu LEGO na
 dostarczonym zdjęciu i zwrócenie ramki ograniczającej (ang.\ \textit{bounding
 	box}). Tak sformułowane zadanie upraszcza problem detekcji, ponieważ
-uniezależnia detektor od konkretengo zestawu oraz pozwala skupić kolejny etap
+uniezależnia detektor od konkretnego zestawu oraz pozwala skupić kolejny etap
 przetwarzania wyłącznie na znaczącym fragmencie obrazu.
 
 \subsection{Model predykcyjny}%
@@ -306,7 +306,7 @@ tworzona przestrzeń.
 
 
 Podstawową funkcją straty, która pozwala modelować pożądaną właściwość tej
-prestrzeni jest tzw.\ \textit{triplet loss} (którego wizualizacja działania
+przestrzeni jest tzw.\ \textit{triplet loss} (którego wizualizacja działania
 została przedstawiona na rysunku~\ref{fig:triplet}) operujący na trójkach
 przykładów:
 \[ \mathcal{L} = \max \left( d(a,p) - d(a, n) + \text{margin}, 0 \right) \]
@@ -325,14 +325,14 @@ gdzie:
 Największą trudnością w odpowiednim trenowaniu modelu opartego na wyżej
 wymienionej stracie jest \textit{triplet mining}, czyli metoda dobierania trójki
 przykładów, która maksymalizuje ilość informacji, którą model otrzymuje w
-procesie uczenia. Polega ona na dobierniu \textit{hard negative} (przykładu
+procesie uczenia. Polega ona na dobieraniu \textit{hard negative} (przykładu
 negatywnego znajdującego się możliwie najbliżej od kotwicy) oraz \textit{hard
 	positive} (przykładu pozytywnego znajdującego się możliwie najdalej od kotwicy).
 Wybór trójki spełniającej wskazane kryteria może odbywać się offline lub online.
 W metodzie offline, dobór przykładów odbywa się przed konstrukcją minipakietu
 (ang.\ batch), tak aby zawierał on jak najwięcej informatywnych przykładów. Wadą
 tego rozwiązania jest konieczność przeszukiwania całego zbioru treningowego, w
-celu znalazienia przykładów najlepiej pasujących do zadanej kotwicy. Z kolei
+celu znalezienia przykładów najlepiej pasujących do zadanej kotwicy. Z kolei
 podejście online opiera się na losowo wygenerowanym minipakiecie, w obrębie
 którego w każdej iteracji wybierane są odpowiednie przykłady treningowe. Dzięki
 temu proces konstruowania trójek jest szybszy, jednakże znalezione trójki mogą
@@ -350,7 +350,7 @@ być mniej wartościowe z perspektywy modelu.~\cite{musgrave2020metric}
 
 Prezentowane podejście jest szczególnie uzasadnione w kontekście zadanego
 systemu przede wszystkim dlatego, że zbiór klas nie jest zamknięty \textendash{}
-LEGO reguralnie wprowadza na rynek nowe zestawy, a ich uwzględnienie w
+LEGO regularnie wprowadza na rynek nowe zestawy, a ich uwzględnienie w
 klasycznym klasyfikatorze wymagałoby każdorazowego treningu całego modelu.
 Stosując podejście bazujące na odpowiednim rozłożeniu przykładów w przestrzeni,
 do bazy danych wystarczy dodać nowy embedding przedstawiający obraz referencyjny
@@ -381,7 +381,7 @@ słowniku na końcu dokumentu.
 \begin{figure}[ht]
 	\centering
 	\includegraphics[width=1.0\textwidth]{images/architecture.png}
-	\caption{Diagram wdrożenia sytemu; opracowanie własne}%
+	\caption{Diagram wdrożenia systemu; opracowanie własne}%
 	\label{fig:arch}
 \end{figure}
 
@@ -401,7 +401,7 @@ słowniku na końcu dokumentu.
 		\makecell[t]{<<service>>                            \\ Application} &
 		\makecell[tl]{React Native                          \\ TypeScript} &
 		Interfejs użytkownika oraz logika aplikacji
-		mobilnej. Umożliwia interkację z serwerem, a także
+		mobilnej. Umożliwia interakcję z serwerem, a także
 		dodawanie i przesyłanie zdjęć, które
 		mają zostać poddane identyfikacji.                  \\
 
@@ -446,7 +446,7 @@ słowniku na końcu dokumentu.
 		obrazów~\textbf{\ref{sec:prediction-model}}         \\
 		\bottomrule
 	\end{tabularx}
-	\caption{Spis modułów systemu wraz w wykorzystanymi technologiami;
+	\caption{Spis modułów systemu wraz z wykorzystanymi technologiami;
 		opracowanie własne.}%
 	\label{tab:modules}
 \end{table}
@@ -471,7 +471,7 @@ słowniku na końcu dokumentu.
 	      uzyskując token autoryzujący zgodnie ze standardem OAuth;
 	\item Serwer komunikuje się z API
 	      \hyperref[itm:bricklink]{\textbf{Bricklink}}, aby uzyskać dodatkowe
-	      informacje na temat zidentyifkowanego zestawu, tzn.\ średnią cenę z
+	      informacje na temat zidentyfikowanego zestawu, tzn.\ średnią cenę z
 	      ostatnich 30 dni oraz zdjęcie katalogowe;
 	\item Aplikacja mobilna zapisuje \hyperref[itm:wynik]{\textbf{wyniki
 			      identyfikacji}} jako wpisy w historii poprzez dodawanie nowych rekordów
@@ -514,7 +514,7 @@ słowniku na końcu dokumentu.
 Na rysunkach~\ref{fig:main} i~\ref{fig:history} pokazano docelowy wygląd
 aplikacji mobilnej. Rysunek~\ref{fig:main} pokazuje ekran główny aplikacji
 zachęcający użytkownika do zeskanowania zestawu LEGO poprzez wykonanie lub
-przekazanie zdjecia. Z kolei rysunek~\ref{fig:history} prezentuje ekran
+przekazanie zdjęcia. Z kolei rysunek~\ref{fig:history} prezentuje ekran
 historii skanowań, na którym w przejrzysty sposób wyświetlane są poprzednie
 \hyperref[itm:wynik]{\textbf{wyniki identyfikacji}}.
 
@@ -538,7 +538,7 @@ historii skanowań, na którym w przejrzysty sposób wyświetlane są poprzednie
 \subsection{Słownik}
 \begin{description}
 	\item[\label{itm:wynik} Wynik identyfikacji] \hfill \\
-	      Etykieta klasy (numer zestawu) wraz z przypsianą jej wartością
+	      Etykieta klasy (numer zestawu) wraz z przypisaną jej wartością
 	      współczynnika pewności. Obie wartości zwracane są przez model uczenia
 	      maszynowego. Ponadto zawiera dodatkowe dane: odnośnik do strony
 	      zestawu w Bricklink, zdjęcie pudełka a także średnią cenę z ostatnich
@@ -547,7 +547,7 @@ historii skanowań, na którym w przejrzysty sposób wyświetlane są poprzednie
 	      Ogólnodostępny serwis internetowy umożliwiający uzyskanie
 	      szczegółowych informacji na temat zestawów klocków LEGO\@.
 	      Informacjami, które można wyłuskać z serwisu na temat poszczególnego
-	      zestawu są miedzy innymi: cena zdjęcie katalogowe, seria, lista
+	      zestawu są między innymi: cena, zdjęcie katalogowe, seria, lista
 	      minifigurek, lista klocków.
 \end{description}
 
