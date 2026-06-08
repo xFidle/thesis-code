@@ -87,6 +87,15 @@ skuteczną realizację założonego zadania. Obecnie nie są dostępne publiczni
 modelu uczenia maszynowego. W związku z tym konieczne będzie samodzielne
 opracowanie takiego zbioru.
 
+Ze względu na fakt, że obecnie dostępnych jest około 20 tyś.\ zestawów klocków
+LEGO, samodzielne przygotowanie zbioru danych pokrywającego wszystkie przykłady
+jest niemożliwe w czasie przeznaczonym na opracowanie pracy inżynierskiej. Wobec
+tego proponuję ograniczenie zadania rozpoznawania do jednej serii \textendash{}
+statków kosmicznych z LEGO \textit{Star Wars}. Wybrano akurat ten podzbiór,
+ponieważ jest on szczególnie pożądany przez kolekcjonerów. Znalezienie
+materiałów dotyczących (np.\ zdjęć, modeli 3D) tych zestawów jest znacznie prostsze
+w porównaniu do innych, niszowych serii.
+
 \subsection{Dane syntetyczne}
 Jednym ze sposobów rozwiązania problemu niedostatecznej liczby danych jest
 generowanie syntetycznych obrazów. Podejście to znajduje zastosowanie
@@ -104,8 +113,8 @@ jednej klasy cechują się niewielką zmiennością geometrii i
 tekstur~\cite{wong2019synthetic}. W przypadku zestawów klocków LEGO to
 założenie jest spełnione, zatem rendery mogą stanowić podstawę zbioru uczącego.
 Dodatkowo modele są ogólnodostępne na wielu stronach
-(np.\ \href{https://www.ldraw.org/}{\textit{LDraw}},
-\href{https://www.mecabricks.com/}{\textit{Mecabricks}}), co znacząco ułatwia
+(np.\ \href{https://www.ldraw.org/}{\textbf{LDraw}},
+\href{https://www.mecabricks.com/}{\textbf{Mecabricks}}), co znacząco ułatwia
 ich pozyskanie i dalsze wykorzystanie w procesie generowania danych. Narzędziem,
 które zostanie wykorzystane do importu modeli oraz automatyzacji procesu
 renderowania będzie oprogramowanie Blender~\cite{blender} wraz w frameworkiem
@@ -116,7 +125,7 @@ brakujące obszary w dystrybucji danych, a nie wiernie oodwzorowywały
 fotorealistyczny wygląd scen~\cite{friedman2023knowing}. Istotne wobec tego jest
 to, aby dany zestaw wyrenderować z różnych punktów widzenia kamery, ponieważ
 uchwycenie bogatej geometrii danego obiektu jest ważniejsze niż jego
-wyglądu~\cite{peng2015learning}. Mając na uwadze, że fotorealizm nie stanowi
+wyglądu~\cite{peng2015learning}. Zakładając, że fotorealizm nie stanowi
 priorytetu, można wykorzystać słabszy silnik renderujący, \textit{EEVEE} zamisat
 \textit{CYCLES}, bez znaczącego wpływu na jakość później wytrenowanego
 modelu uczenia głębokiego~\cite{sieczka2020}. Mając na uwadze powyższe punkty,
@@ -180,7 +189,7 @@ wyników modelu uczenia maszynowego konieczne może okazać się usprawnienie
 algorytmu poprzez wprowadzenie predefiniowanej sceny albo bezpośrednich źródeł światła.
 
 Istotnym zagrożeniem związanym z wykorzystaniem danych syntetycznych jest
-ryzyko, żen nie odzwierciedlają one w pełni rzeczywistego rozkładu danych. Źle
+ryzyko, że nie odzwierciedlają one w pełni rzeczywistego rozkładu danych. Źle
 przygotowane rendery nie zapewnią generalizacji, co znajdzie odzwierciedlenie w
 niskiej dokładności modelu~\cite{rybak}.
 
@@ -213,7 +222,12 @@ detekcji~\textbf{\ref{sec:detection-model}}, którego zadaniem będzie wykrycie
 złożonego zestawu klocków LEGO na dostarczonym zdjęciu. Następnie, w drugim
 etapie, wykryty obiekt zostanie przekazany do modelu
 predykcyjnego~\textbf{\ref{sec:prediction-model}}, który zwróci $k$ najbliższych
-dopasowań dla zadanego obiektu. Przepływ pracy pomiędzy modelami uczenia
+dopasowań dla zadanego obiektu. Zwracane jest $k$ potencjalnych kandydatów,
+ponieważ ten sam statek często wytępuje w wielu różnych, na pierwszy
+rzut oka nierozróżnialnych, wariantach (np.\ Sokół Milenium na kilka różnych
+wydań).
+
+Przepływ pracy pomiędzy modelami uczenia
 maszynowego został przedstawiony na rysunku~\ref{fig:model-workflow}, a
 szczegółowy opis każdego z modeli w dalszych sekcjach dokumentu.
 
@@ -308,6 +322,22 @@ gdzie:
 	      euklidesowa.
 \end{itemize}
 
+Największą trudnością w odpowiednim trenowaniu modelu opartego na wyżej
+wymienionej stracie jest \textit{triplet mining}, czyli metoda dobierania trójki
+przykładów, która maksymalizuje ilość informacji, którą model otrzymuje w
+procesie uczenia. Polega ona na dobierniu \textit{hard negative} (przykładu
+negatywnego znajdującego się możliwie najbliżej od kotwicy) oraz \textit{hard
+	positive} (przykładu pozytywnego znajdującego się możliwie najdalej od kotwicy).
+Wybór trójki spełniającej wskazane kryteria może odbywać się offline lub online.
+W metodzie offline, dobór przykładów odbywa się przed konstrukcją minipakietu
+(ang.\ batch), tak aby zawierał on jak najwięcej informatywnych przykładów. Wadą
+tego rozwiązania jest konieczność przeszukiwania całego zbioru treningowego, w
+celu znalazienia przykładów najlepiej pasujących do zadanej kotwicy. Z kolei
+podejście online opiera się na losowo wygenerowanym minipakiecie, w obrębie
+którego w każdej iteracji wybierane są odpowiednie przykłady treningowe. Dzięki
+temu proces konstruowania trójek jest szybszy, jednakże znalezione trójki mogą
+być mniej wartościowe z perspektywy modelu.~\cite{musgrave2020metric}
+
 \begin{figure}[ht]
 	\centering
 	\includegraphics[width=\textwidth]{metric-learning.png}
@@ -315,6 +345,8 @@ gdzie:
 		learningu;~\cite{wang2019metric}}%
 	\label{fig:metric-learning}
 \end{figure}
+
+
 
 Prezentowane podejście jest szczególnie uzasadnione w kontekście zadanego
 systemu przede wszystkim dlatego, że zbiór klas nie jest zamknięty \textendash{}
@@ -325,37 +357,6 @@ do bazy danych wystarczy dodać nowy embedding przedstawiający obraz referencyj
 powiązany z danym zestawem. Dodatkowo zadanie identyfikacji jest semantycznie
 zbliżone do wyszukiwania podobnych produktów, do czego metric learning jest
 naturalnie przystosowany.
-
-
-% Na rysunku~\ref{fig:metric-learning} pokazano jak w kolejnych iteracjach trenowania
-% modelu kształtuje się tworzona przestrzeń.
-%
-%
-% Podejście bazujące na metric-learningu jest szczególnie uzasadnione w kontkeście
-% proponowanego systemu, ponieważ
-%
-%
-% - Dinov3 sieć bazująca na transformerach (VIT) vs ConvNextV2 sieć bazująca na CNN
-% - porównianie tych dwóch architektur
-% - trenowanie na danych syntetycznych
-% - metric learning bo: klasy nie są stałe (w każdej chwili może wyjść nowy
-% zestaw, który fajnie jakby był uwzględniany przez model), nautralne zastoswanie
-% do systemów typu 'znajdź podobny produkt', metric learning pomaga lepiej
-% separować klasy w przypadku fine-grained recognition, zwykły classifer często
-% rozmywa różnice
-%
-%
-% rozwiązanie będzie rozszerzalne, kiedy na rynku pojawi się nowy zestaw), podobne
-% zestawy blisko siebie w przestrzeni embeddingów,
-% różne funkcje straty (klasyczny triplet loss,
-% contrasive loss, cosface, arcface)
-%
-% cała sieć pretrained na renderach, potem few-shot fine tuning na zdjęciach rzeczywistych
-%
-% pipeline przetwarzania
-% few-shot fine-tuning potrafi daje mocny boost performance (brickognize paper)
-% najlepsze wyniki dla RG-RR (kolor i background ma znaczenie)
-
 
 \newpage
 
