@@ -65,71 +65,52 @@
 \maketitle
 
 \section{Zarys ogólny projektu}
-Celem pracy jest zaprojektowanie i implementacja systemu, który umożliwi
-użytkownikowi szybką identyfikację złożonych zestawów klocków przy wykorzystaniu
-wbudowanego w urządzenie aparatu. System będzie identyfikować konstrukcję
-poprzez detekcję charakterystycznych elementów, a na ich podstawie zwracać numer
-seryjny oraz zdjęcie oryginalnego pudełka. Inspiracją do opracowania
-niniejszego systemu była strona
-\href{https://bricks.stackexchange.com}{\textbf{bricks.stackexchange}}, na
-której kolekcjonerzy klocków LEGO regularnie zwracają się do innych użytkowników
-z prośbą o identyfikację nieznanego zestawu. Proces ten bywa czasochłonny
-\textendash{} oczekiwanie na odpowiedź od innego kolekcjonera może trwać wiele
-czasu. Stwarza to naturalną motywację do jego automatyzacji przy wykorzystaniu
-metod uczenia maszynowego.
+Celem pracy jest zaprojektowanie i implementacja systemu, który umożliwi użytkownikowi szybką identyfikację złożonych
+zestawów klocków przy wykorzystaniu wbudowanego w urządzenie aparatu. System będzie identyfikować konstrukcję poprzez
+detekcję charakterystycznych elementów, a na ich podstawie zwracać numer seryjny oraz zdjęcie oryginalnego pudełka.
+Inspiracją do opracowania niniejszego systemu była strona
+\href{https://bricks.stackexchange.com}{\textbf{bricks.stackexchange}}, na której kolekcjonerzy klocków LEGO regularnie
+zwracają się do innych użytkowników z prośbą o identyfikację nieznanego zestawu. Proces ten bywa czasochłonny
+\textendash{} oczekiwanie na odpowiedź od innego kolekcjonera może trwać wiele czasu. Stwarza to naturalną motywację do
+jego automatyzacji przy wykorzystaniu metod uczenia maszynowego.
 
 \section{Zbiór danych}
-Niewątpliwie największym wyzwaniem w ramach realizacji projektu będzie
-przygotowanie zbioru danych treningowych składających się ze zdjęć złożonych
-zestawów klocków LEGO\@. Zbiór ten musi być na tyle reprezentatywny, aby umożliwić
-skuteczną realizację założonego zadania. Obecnie nie są dostępne publicznie
-żadne zbiory danych, które mogłyby stanowić bezpośrednią podstawę do trenowania
-modelu uczenia maszynowego. W związku z tym konieczne będzie samodzielne
+Niewątpliwie największym wyzwaniem w ramach realizacji projektu będzie przygotowanie zbioru danych treningowych
+składających się ze zdjęć złożonych zestawów klocków LEGO\@. Zbiór ten musi być na tyle reprezentatywny, aby umożliwić
+skuteczną realizację założonego zadania. Obecnie nie są dostępne publicznie żadne zbiory danych, które mogłyby stanowić
+bezpośrednią podstawę do trenowania modelu uczenia maszynowego. W związku z tym konieczne będzie samodzielne
 opracowanie takiego zbioru.
 
-Ze względu na fakt, że obecnie dostępnych jest około 20 tys.\ zestawów klocków
-LEGO, samodzielne przygotowanie zbioru danych pokrywającego wszystkie przykłady
-jest niemożliwe w czasie przeznaczonym na opracowanie pracy inżynierskiej. Wobec
-tego proponuję ograniczenie zadania rozpoznawania do jednej serii \textendash{}
-statków kosmicznych z LEGO \textit{Star Wars}. Wybrano akurat ten podzbiór,
-ponieważ jest on szczególnie pożądany przez kolekcjonerów. Znalezienie
-materiałów dotyczących (np.\ zdjęć, modeli 3D) tych zestawów jest znacznie prostsze
-w porównaniu do innych, niszowych serii.
+Ze względu na fakt, że obecnie dostępnych jest około 20 tys.\ zestawów klocków LEGO, samodzielne przygotowanie zbioru
+danych pokrywającego wszystkie przykłady jest niemożliwe w czasie przeznaczonym na opracowanie pracy inżynierskiej.
+Wobec tego proponuję ograniczenie zadania rozpoznawania do jednej serii \textendash{} statków kosmicznych z LEGO
+\textit{Star Wars}. Wybrano akurat ten podzbiór, ponieważ jest on szczególnie pożądany przez kolekcjonerów. Znalezienie
+materiałów dotyczących (np.\ zdjęć, modeli 3D) tych zestawów jest znacznie prostsze w porównaniu do innych, niszowych
+serii.
 
 \subsection{Dane syntetyczne}
-Jednym ze sposobów rozwiązania problemu niedostatecznej liczby danych jest
-generowanie syntetycznych obrazów. Podejście to znajduje zastosowanie
-w sytuacjach, gdy dostępny zbiór danych uczących jest ograniczony \textendash{}
-np.\ w zastosowaniach przemysłowych~\cite{wong2019synthetic}. Główną zaletą
-takiego podejścia jest automatyzacja procesu zbierania i adnotacji danych, co
-znacząco przyspiesza pracę w porównaniu z metodami manualnymi. Ponadto metoda ta
-umożliwia generowanie setek przykładów w warunkach domowych przy wykorzystaniu
-ogólnodostępnych układów GPU\@.
+Jednym ze sposobów rozwiązania problemu niedostatecznej liczby danych jest generowanie syntetycznych obrazów. Podejście
+to znajduje zastosowanie w sytuacjach, gdy dostępny zbiór danych uczących jest ograniczony \textendash{} np.\ w
+zastosowaniach przemysłowych~\cite{wong2019synthetic}. Główną zaletą takiego podejścia jest automatyzacja procesu
+zbierania i adnotacji danych, co znacząco przyspiesza pracę w porównaniu z metodami manualnymi. Ponadto metoda ta
+umożliwia generowanie setek przykładów w warunkach domowych przy wykorzystaniu ogólnodostępnych układów GPU\@.
 
-Szczególnym typem generowania danych syntetycznych jest wykorzystanie renderów
-tworzonych na podstawie modeli 3D. Podejście to okazuje się szczególnie
-skuteczne w przypadku obiektów o względnie stałym charakterze, które w obrębie
-jednej klasy cechują się niewielką zmiennością geometrii i
-tekstur~\cite{wong2019synthetic}. W przypadku zestawów klocków LEGO to
-założenie jest spełnione, zatem rendery mogą stanowić podstawę zbioru uczącego.
-Dodatkowo modele są ogólnodostępne na wielu stronach
-(np.\ \href{https://www.ldraw.org/}{\textbf{LDraw}},
-\href{https://www.mecabricks.com/}{\textbf{Mecabricks}}), co znacząco ułatwia
-ich pozyskanie i dalsze wykorzystanie w procesie generowania danych. Narzędziem,
-które zostanie wykorzystane do importu modeli oraz automatyzacji procesu
-renderowania będzie oprogramowanie Blender~\cite{blender} wraz z frameworkiem
-BlenderProc~\cite{blenderproc}.
+Szczególnym typem generowania danych syntetycznych jest wykorzystanie renderów tworzonych na podstawie modeli 3D.
+Podejście to okazuje się szczególnie skuteczne w przypadku obiektów o względnie stałym charakterze, które w obrębie
+jednej klasy cechują się niewielką zmiennością geometrii i tekstur~\cite{wong2019synthetic}. W przypadku zestawów
+klocków LEGO to założenie jest spełnione, zatem rendery mogą stanowić podstawę zbioru uczącego. Dodatkowo modele są
+ogólnodostępne na wielu stronach (np.\ \href{https://www.ldraw.org/}{\textbf{LDraw}},
+\href{https://www.mecabricks.com/}{\textbf{Mecabricks}}), co znacząco ułatwia ich pozyskanie i dalsze wykorzystanie w
+procesie generowania danych. Narzędziem, które zostanie wykorzystane do importu modeli oraz automatyzacji procesu
+renderowania będzie oprogramowanie Blender~\cite{blender} wraz z frameworkiem BlenderProc~\cite{blenderproc}.
 
-W przypadku generowania danych syntetycznych ważniejsze jest, aby pokrywały one
-brakujące obszary w dystrybucji danych, a nie wiernie odwzorowywały
-fotorealistyczny wygląd scen~\cite{friedman2023knowing}. Istotne wobec tego jest
-to, aby dany zestaw wyrenderować z różnych punktów widzenia kamery, ponieważ
-uchwycenie bogatej geometrii danego obiektu jest ważniejsze niż jego
-wygląd~\cite{peng2015learning}. Zakładając, że fotorealizm nie stanowi
-priorytetu, można wykorzystać słabszy silnik renderujący, \textit{EEVEE} zamiast
-\textit{CYCLES}, bez znaczącego wpływu na jakość później wytrenowanego
-modelu uczenia głębokiego~\cite{sieczka2020}. Mając na uwadze powyższe punkty,
-proponuję następujący algorytm generowania danych:
+W przypadku generowania danych syntetycznych ważniejsze jest, aby pokrywały one brakujące obszary w dystrybucji danych,
+a nie wiernie odwzorowywały fotorealistyczny wygląd scen~\cite{friedman2023knowing}. Istotne wobec tego jest to, aby
+dany zestaw wyrenderować z różnych punktów widzenia kamery, ponieważ uchwycenie bogatej geometrii danego obiektu jest
+ważniejsze niż jego wygląd~\cite{peng2015learning}. Zakładając, że fotorealizm nie stanowi priorytetu, można
+wykorzystać słabszy silnik renderujący, \textit{EEVEE} zamiast \textit{CYCLES}, bez znaczącego wpływu na jakość później
+wytrenowanego modelu uczenia głębokiego~\cite{sieczka2020}. Mając na uwadze powyższe punkty, proponuję następujący
+algorytm generowania danych:
 
 \begin{algorithm}
 	\caption{Generacja zbioru danych}
@@ -176,59 +157,45 @@ proponuję następujący algorytm generowania danych:
 	\end{minipage}
 \end{figure}
 
-Rysunek~\ref{fig:camera} przedstawia sposób działania kamery w
-renderowanych przykładach. Porusza się ona po elipsach wokół obiektu
-znajdującego się w centrum sceny, wykonując kolejne ujęcia.
+Rysunek~\ref{fig:camera} przedstawia sposób działania kamery w renderowanych przykładach. Porusza się ona po elipsach
+wokół obiektu znajdującego się w centrum sceny, wykonując kolejne ujęcia.
 
-Z kolei na rysunku~\ref{fig:grid} przedstawiono przykładowe generacje wynikające
-z zastosowanego algorytmu. Jak można zauważyć, zmienne są zarówno tło, pozycja
-kamery, jak i warunki oświetleniowe wynikające z użycia map HDRI\@.
-Należy jednak podkreślić, że wygenerowane przykłady nie są idealne, nie zawsze w
-pełni odpowiadają fotografiom wykonywanym przez użytkownika. W przypadku słabych
-wyników modelu uczenia maszynowego konieczne może okazać się usprawnienie
+Z kolei na rysunku~\ref{fig:grid} przedstawiono przykładowe generacje wynikające z zastosowanego algorytmu. Jak można
+zauważyć, zmienne są zarówno tło, pozycja kamery, jak i warunki oświetleniowe wynikające z użycia map HDRI\@. Należy
+jednak podkreślić, że wygenerowane przykłady nie są idealne, nie zawsze w pełni odpowiadają fotografiom wykonywanym
+przez użytkownika. W przypadku słabych wyników modelu uczenia maszynowego konieczne może okazać się usprawnienie
 algorytmu poprzez wprowadzenie predefiniowanej sceny albo bezpośrednich źródeł światła.
 
-Istotnym zagrożeniem związanym z wykorzystaniem danych syntetycznych jest
-ryzyko, że nie odzwierciedlają one w pełni rzeczywistego rozkładu danych. Źle
-przygotowane rendery nie zapewnią generalizacji, co znajdzie odzwierciedlenie w
+Istotnym zagrożeniem związanym z wykorzystaniem danych syntetycznych jest ryzyko, że nie odzwierciedlają one w pełni
+rzeczywistego rozkładu danych. Źle przygotowane rendery nie zapewnią generalizacji, co znajdzie odzwierciedlenie w
 niskiej dokładności modelu~\cite{rybak}.
 
-W przypadku niezadowalających wyników uzyskanych podczas trenowania modelu na
-danych opartych na renderach 3D przewidziane są dwie alternatywne ścieżki.
-Pierwszą z nich jest ręczne zbieranie danych, wtedy jednak zakres projektu
-musiałby zostać ograniczony, ponieważ ręczne przygotowanie danych jest
-czasochłonne. Drugą zaś wykorzystanie zdjęć katalogowych modeli jako punktu
-wyjścia i ich agresywne augmentacje przy użyciu modeli
-dyfuzyjnych~\cite{ho2020denoising}. Modele te odpowiednio uwarunkowane za pomocą
-promptów tekstowych traktowanych jako zmienne optymalizacyjne są w stanie
-syntetyzować duże ilości realistycznych i zróżnicowanych
+W przypadku niezadowalających wyników uzyskanych podczas trenowania modelu na danych opartych na renderach 3D
+przewidziane są dwie alternatywne ścieżki. Pierwszą z nich jest ręczne zbieranie danych, wtedy jednak zakres projektu
+musiałby zostać ograniczony, ponieważ ręczne przygotowanie danych jest czasochłonne. Drugą zaś wykorzystanie zdjęć
+katalogowych modeli jako punktu wyjścia i ich agresywne augmentacje przy użyciu modeli
+dyfuzyjnych~\cite{ho2020denoising}. Modele te odpowiednio uwarunkowane za pomocą promptów tekstowych traktowanych jako
+zmienne optymalizacyjne są w stanie syntetyzować duże ilości realistycznych i zróżnicowanych
 obrazów~\cite{yeo2024controlled}.
 
 \subsection{Zbiór walidacyjny}
-Niezależnie od wybranej metody generowania danych treningowych, zbiór walidacyjny
-wykorzystywany do oceny jakości modelu będzie składał się wyłącznie z
-rzeczywistych zdjęć. Takie obrazki mogą zostać łatwo pozyskane poprzez
-scrapowanie serwisów z ogłoszeniami na rynku wtórnym, takich jak eBay,
-Allegro czy OLX, a także z platform społecznościowych służących do gromadzenia i
-udostępniania zdjęć online, takich jak Flickr czy Pinterest. Do przeszukiwania materiałów w
-sieci można podejść na dwa sposoby \textendash{} automatyczny i manualny. Ręczne
-zbieranie danych, choć bardziej czasochłonne, pozwala na dokładniejszą selekcję
-danych, dzięki czemu zbiór może zostać oczyszczony z nieistotnych przykładów.
+Niezależnie od wybranej metody generowania danych treningowych, zbiór walidacyjny wykorzystywany do oceny jakości
+modelu będzie składał się wyłącznie z rzeczywistych zdjęć. Takie obrazki mogą zostać łatwo pozyskane poprzez
+scrapowanie serwisów z ogłoszeniami na rynku wtórnym, takich jak eBay, Allegro czy OLX, a także z platform
+społecznościowych służących do gromadzenia i udostępniania zdjęć online, takich jak Flickr czy Pinterest. Do
+przeszukiwania materiałów w sieci można podejść na dwa sposoby \textendash{} automatyczny i manualny. Ręczne zbieranie
+danych, choć bardziej czasochłonne, pozwala na dokładniejszą selekcję danych, dzięki czemu zbiór może zostać
+oczyszczony z nieistotnych przykładów.
 
 \section{Modele uczenia maszynowego}
-Proces przetwarzania dostarczonego zdjęcia będzie odbywał się dwuetapowo. W
-pierwszym etapie zostanie wykorzystany model
-detekcji~\textbf{\ref{sec:detection-model}}, którego zadaniem będzie wykrycie
-złożonego zestawu klocków LEGO na dostarczonym zdjęciu. Następnie, w drugim
-etapie, wykryty obiekt zostanie przekazany do modelu
-predykcyjnego~\textbf{\ref{sec:prediction-model}}, który zwróci $k$ najbliższych
-dopasowań dla zadanego obiektu. Zwracane jest $k$ potencjalnych kandydatów,
-ponieważ ten sam statek często występuje w wielu różnych, na pierwszy
-rzut oka nierozróżnialnych, wariantach (np.\ Sokół Milenium na kilka różnych
-wydań).
+Proces przetwarzania dostarczonego zdjęcia będzie odbywał się dwuetapowo. W pierwszym etapie zostanie wykorzystany
+model detekcji~\textbf{\ref{sec:detection-model}}, którego zadaniem będzie wykrycie złożonego zestawu klocków LEGO na
+dostarczonym zdjęciu. Następnie, w drugim etapie, wykryty obiekt zostanie przekazany do modelu
+predykcyjnego~\textbf{\ref{sec:prediction-model}}, który zwróci $k$ najbliższych dopasowań dla zadanego obiektu.
+Zwracane jest $k$ potencjalnych kandydatów, ponieważ ten sam statek często występuje w wielu różnych, na pierwszy rzut
+oka nierozróżnialnych, wariantach (np.\ Sokół Milenium na kilka różnych wydań).
 
-Przepływ pracy pomiędzy modelami uczenia
-maszynowego został przedstawiony na rysunku~\ref{fig:model-workflow}, a
+Przepływ pracy pomiędzy modelami uczenia maszynowego został przedstawiony na rysunku~\ref{fig:model-workflow}, a
 szczegółowy opis każdego z modeli w dalszych sekcjach dokumentu.
 
 \begin{figure}[t]
@@ -252,25 +219,21 @@ działać lokalnie na urządzeniu użytkownika. Dodatkową zaletą modelu jest f
 COCO~\cite{lin2014microsoft}, co sprawia, że fine-tuning do nowej klasy wymaga
 jedynie ułamka danych, które byłyby potrzebne przy trenowaniu modelu od zera.
 
-W przedstawionym systemie model YOLO pełni rolę detektora
-jednoklasowego, którego jedynym zadaniem jest wykrycie zestawu LEGO na
-dostarczonym zdjęciu i zwrócenie ramki ograniczającej (ang.\ \textit{bounding
-	box}). Tak sformułowane zadanie upraszcza problem detekcji, ponieważ
-uniezależnia detektor od konkretnego zestawu oraz pozwala skupić kolejny etap
-przetwarzania wyłącznie na znaczącym fragmencie obrazu.
+W przedstawionym systemie model YOLO pełni rolę detektora jednoklasowego, którego jedynym zadaniem jest wykrycie
+zestawu LEGO na dostarczonym zdjęciu i zwrócenie ramki ograniczającej (ang.\ \textit{bounding box}). Tak sformułowane
+zadanie upraszcza problem detekcji, ponieważ uniezależnia detektor od konkretnego zestawu oraz pozwala skupić kolejny
+etap przetwarzania wyłącznie na znaczącym fragmencie obrazu.
 
 \subsection{Model predykcyjny}%
 \label{sec:prediction-model}
 \subsubsection{Sieć bazowa}
 
-Jako architekturę stanowiącą podstawę modelu predykcyjnego mogą zostać
-wykorzystane sieci neuronowe bazujące na transformerach wizyjnych (ViT) albo
-głębokich sieciach konwolucyjnych (CNN). Odpowiednio najnowocześniejszymi,
-ogólnodostępnymi przedstawicielami tych rodzin są modele
-DINOv3~\cite{simeoni2025dinov3} i ConvNeXt-V2~\cite{woo2023convnext}.
-Modele te są wstępnie dokładnie przetrenowane na milionach zdjęć pochodzących z
-internetu, co sprawia, że potrafią definiować ogólne reprezentacje wizualne
-obrazów niezwiązane z konkretnym zadaniem klasyfikacyjnym.
+Jako architekturę stanowiącą podstawę modelu predykcyjnego mogą zostać wykorzystane sieci neuronowe bazujące na
+transformerach wizyjnych (ViT) albo głębokich sieciach konwolucyjnych (CNN). Odpowiednio najnowocześniejszymi,
+ogólnodostępnymi przedstawicielami tych rodzin są modele DINOv3~\cite{simeoni2025dinov3} i
+ConvNeXt-V2~\cite{woo2023convnext}. Modele te są wstępnie dokładnie przetrenowane na milionach zdjęć pochodzących z
+internetu, co sprawia, że potrafią definiować ogólne reprezentacje wizualne obrazów niezwiązane z konkretnym zadaniem
+klasyfikacyjnym.
 
 \subsubsection{Transfer learning}
 \begin{figure}[ht]
@@ -296,19 +259,14 @@ obrazów niezwiązane z konkretnym zadaniem klasyfikacyjnym.
 	\end{minipage}
 \end{figure}
 
-W celu odpowiedniego ukształtowania tejże przestrzeni zamiast klasycznego
-podejścia klasyfikacyjnego w systemie zastosowany zostanie \textbf{metric
-	learning}~\cite{musgrave2020metric}. Zadaniem tej techniki jest nauczenie modelu
-osadzenia obrazów w taki sposób, że podobne obiekty leżą
-blisko siebie a różne \textendash{} daleko. Na rysunku~\ref{fig:metric-learning}
-przedstawiono jak w kolejnych iteracjach trenowania modelu kształtuje się
-tworzona przestrzeń.
+W celu odpowiedniego ukształtowania tejże przestrzeni zamiast klasycznego podejścia klasyfikacyjnego w systemie
+zastosowany zostanie \textbf{metric learning}~\cite{musgrave2020metric}. Zadaniem tej techniki jest nauczenie modelu
+osadzenia obrazów w taki sposób, że podobne obiekty leżą blisko siebie a różne \textendash{} daleko. Na
+rysunku~\ref{fig:metric-learning} przedstawiono jak w kolejnych iteracjach trenowania modelu kształtuje się tworzona
+przestrzeń.
 
-
-Podstawową funkcją straty, która pozwala modelować pożądaną właściwość tej
-przestrzeni jest tzw.\ \textit{triplet loss} (którego wizualizacja działania
-została przedstawiona na rysunku~\ref{fig:triplet}) operujący na trójkach
-przykładów:
+Podstawową funkcją straty, która pozwala modelować pożądaną właściwość tej przestrzeni jest tzw.\ \textit{triplet loss}
+(którego wizualizacja działania została przedstawiona na rysunku~\ref{fig:triplet}) operujący na trójkach przykładów:
 \[ \mathcal{L} = \max \left( d(a,p) - d(a, n) + \text{margin}, 0 \right) \]
 gdzie:
 \begin{itemize}
@@ -322,21 +280,17 @@ gdzie:
 	      euklidesowa.
 \end{itemize}
 
-Największą trudnością w odpowiednim trenowaniu modelu opartego na wyżej
-wymienionej stracie jest \textit{triplet mining}, czyli metoda dobierania trójki
-przykładów, która maksymalizuje ilość informacji, którą model otrzymuje w
-procesie uczenia. Polega ona na dobieraniu \textit{hard negative} (przykładu
-negatywnego znajdującego się możliwie najbliżej od kotwicy) oraz \textit{hard
-	positive} (przykładu pozytywnego znajdującego się możliwie najdalej od kotwicy).
-Wybór trójki spełniającej wskazane kryteria może odbywać się offline lub online.
-W metodzie offline, dobór przykładów odbywa się przed konstrukcją minipakietu
-(ang.\ batch), tak aby zawierał on jak najwięcej informatywnych przykładów. Wadą
-tego rozwiązania jest konieczność przeszukiwania całego zbioru treningowego, w
-celu znalezienia przykładów najlepiej pasujących do zadanej kotwicy. Z kolei
-podejście online opiera się na losowo wygenerowanym minipakiecie, w obrębie
-którego w każdej iteracji wybierane są odpowiednie przykłady treningowe. Dzięki
-temu proces konstruowania trójek jest szybszy, jednakże znalezione trójki mogą
-być mniej wartościowe z perspektywy modelu.~\cite{musgrave2020metric}
+Największą trudnością w odpowiednim trenowaniu modelu opartego na wyżej wymienionej stracie jest \textit{triplet
+	mining}, czyli metoda dobierania trójki przykładów, która maksymalizuje ilość informacji, którą model otrzymuje w
+procesie uczenia. Polega ona na dobieraniu \textit{hard negative} (przykładu negatywnego znajdującego się możliwie
+najbliżej od kotwicy) oraz \textit{hard positive} (przykładu pozytywnego znajdującego się możliwie najdalej od
+kotwicy). Wybór trójki spełniającej wskazane kryteria może odbywać się offline lub online. W metodzie offline, dobór
+przykładów odbywa się przed konstrukcją minipakietu (ang.\ batch), tak aby zawierał on jak najwięcej informatywnych
+przykładów. Wadą tego rozwiązania jest konieczność przeszukiwania całego zbioru treningowego, w celu znalezienia
+przykładów najlepiej pasujących do zadanej kotwicy. Z kolei podejście online opiera się na losowo wygenerowanym
+minipakiecie, w obrębie którego w każdej iteracji wybierane są odpowiednie przykłady treningowe. Dzięki temu proces
+konstruowania trójek jest szybszy, jednakże znalezione trójki mogą być mniej wartościowe z perspektywy
+modelu.~\cite{musgrave2020metric}
 
 \begin{figure}[ht]
 	\centering
@@ -346,37 +300,27 @@ być mniej wartościowe z perspektywy modelu.~\cite{musgrave2020metric}
 	\label{fig:metric-learning}
 \end{figure}
 
-
-
-Prezentowane podejście jest szczególnie uzasadnione w kontekście zadanego
-systemu przede wszystkim dlatego, że zbiór klas nie jest zamknięty \textendash{}
-LEGO regularnie wprowadza na rynek nowe zestawy, a ich uwzględnienie w
-klasycznym klasyfikatorze wymagałoby każdorazowego treningu całego modelu.
-Stosując podejście bazujące na odpowiednim rozłożeniu przykładów w przestrzeni,
-do bazy danych wystarczy dodać nowy embedding przedstawiający obraz referencyjny
-powiązany z danym zestawem. Dodatkowo zadanie identyfikacji jest semantycznie
-zbliżone do wyszukiwania podobnych produktów, do czego metric learning jest
-naturalnie przystosowany.
+Prezentowane podejście jest szczególnie uzasadnione w kontekście zadanego systemu przede wszystkim dlatego, że zbiór
+klas nie jest zamknięty \textendash{} LEGO regularnie wprowadza na rynek nowe zestawy, a ich uwzględnienie w klasycznym
+klasyfikatorze wymagałoby każdorazowego treningu całego modelu. Stosując podejście bazujące na odpowiednim rozłożeniu
+przykładów w przestrzeni, do bazy danych wystarczy dodać nowy embedding przedstawiający obraz referencyjny powiązany z
+danym zestawem. Dodatkowo zadanie identyfikacji jest semantycznie zbliżone do wyszukiwania podobnych produktów, do
+czego metric learning jest naturalnie przystosowany.
 
 \newpage
 
 \section{Opis systemu}
 \subsection{Architektura}
 
-System będzie składał się z czterech głównych komponentów: aplikacji mobilnej,
-serwera oraz dwóch modeli uczenia maszynowego. Pierwszy
-model~\textbf{\ref{sec:detection-model}}, przechowywany lokalnie na urządzeniu
-użytkownika, będzie odpowiadać za detekcję obiektu i wyznaczanie ramki
-ograniczającej (ang.\ \textit{bounding box}).
-Drugi~\textbf{\ref{sec:prediction-model}}, działający po stronie serwera, będzie
-realizować identyfikację zestawu LEGO na podstawie przesłanego zdjęcia. Relacje
-pomiędzy komponentami przedstawiono na diagramie wdrożenia na
-rysunku~\ref{fig:arch}, natomiast technologie wykorzystane w poszczególnych
-modułach zestawiono w tabeli~\ref{tab:modules}. Dodatkowo tabela zawiera opisy
-definiujące funkcjonalności realizowane przez poszczególne elementy systemu.
-Istotnym elementem architektury jest również zewnętrzny serwis
-\hyperref[itm:bricklink]{\textbf{Bricklink}}, którego opis znajduje się w
-słowniku na końcu dokumentu.
+System będzie składał się z czterech głównych komponentów: aplikacji mobilnej, serwera oraz dwóch modeli uczenia
+maszynowego. Pierwszy model~\textbf{\ref{sec:detection-model}}, przechowywany lokalnie na urządzeniu użytkownika,
+będzie odpowiadać za detekcję obiektu i wyznaczanie ramki ograniczającej (ang.\ \textit{bounding box}).
+Drugi~\textbf{\ref{sec:prediction-model}}, działający po stronie serwera, będzie realizować identyfikację zestawu LEGO
+na podstawie przesłanego zdjęcia. Relacje pomiędzy komponentami przedstawiono na diagramie wdrożenia na
+rysunku~\ref{fig:arch}, natomiast technologie wykorzystane w poszczególnych modułach zestawiono w
+tabeli~\ref{tab:modules}. Dodatkowo tabela zawiera opisy definiujące funkcjonalności realizowane przez poszczególne
+elementy systemu. Istotnym elementem architektury jest również zewnętrzny serwis
+\hyperref[itm:bricklink]{\textbf{Bricklink}}, którego opis znajduje się w słowniku na końcu dokumentu.
 
 \begin{figure}[ht]
 	\centering
@@ -388,62 +332,62 @@ słowniku na końcu dokumentu.
 \begin{table}[ht]
 	\centering
 	\begin{tabularx}{\textwidth}{@{}
-		>{\arraybackslash\hsize=0.75\hsize}X
-		>{\arraybackslash\hsize=0.5\hsize}X
-		>{\hsize=1.75\hsize}X@{}}
+			>{\arraybackslash\hsize=0.75\hsize}X
+			>{\arraybackslash\hsize=0.5\hsize}X
+			>{\hsize=1.75\hsize}X@{}}
 		\toprule
 
-		\textbf{Nazwa na diagramie}  &
-		\textbf{Technologie}         &
-		\textbf{Opis}                                       \\
+		\textbf{Nazwa na diagramie}                                                    &
+		\textbf{Technologie}                                                           &
+		\textbf{Opis}                                                                    \\
 
 		\midrule
-		\makecell[t]{<<service>>                            \\ Application} &
-		\makecell[tl]{React Native                          \\ TypeScript} &
+		\makecell[t]{<<service>>                            \\ Application}            &
+		\makecell[tl]{React Native                          \\ TypeScript}             &
 		Interfejs użytkownika oraz logika aplikacji
 		mobilnej. Umożliwia interakcję z serwerem, a także
 		dodawanie i przesyłanie zdjęć, które
-		mają zostać poddane identyfikacji.                  \\
+		mają zostać poddane identyfikacji.                                               \\
 
 		\midrule
-		\makecell[t]{<<storage>>                            \\History}&
-		\makecell[tl]{SQLite}        &
+		\makecell[t]{<<storage>>                            \\History}                 &
+		\makecell[tl]{SQLite}                                                          &
 		Baza danych przechowująca historię operacji
 		i aktywności użytkownika. Zapisuje dane
 		lokalnie na urządzeniu danego użytkownika, nie
-		komunikuje się z zewnętrznymi serwisami.            \\
+		komunikuje się z zewnętrznymi serwisami.                                         \\
 
 		\midrule
-		\makecell[t]{<<service>>                            \\Detection model}&
-		\makecell[tl]{Python                                \\ Pytorch \\ Torchvision}&
+		\makecell[t]{<<service>>                            \\Detection model}         &
+		\makecell[tl]{Python                                \\ Pytorch \\ Torchvision} &
 		Model uczenia maszynowego odpowiedzialny za detekcję zestawu LEGO na
 		dostarczonym przez użytkownika
 		zdjęciu~\textbf{\ref{sec:detection-model}}. Znaleziony zestaw jest
 		najpierw wycinany z całego obrazka, a dopiero potem przekazywany do
-		serwera.                                            \\
+		serwera.                                                                         \\
 
 		\midrule
-		\makecell[t]{<<server>>                             \\Backend}&
-		\makecell[tl]{Python                                \\FastAPI}&
+		\makecell[t]{<<server>>                             \\Backend}                 &
+		\makecell[tl]{Python                                \\FastAPI}                 &
 		Warstwa serwerowa udostępniająca REST API oraz obsługująca komunikację
 		między podstawowymi modułami systemu. Agreguje predykcję z modelu ML i
 		dołącza do niej zewnętrzne dane pozyskane z
 		\hyperref[itm:bricklink]{\textbf{Bricklink}} tworząc
-		\hyperref[itm:wynik]{\textbf{wynik identyfikacji}}. \\
+		\hyperref[itm:wynik]{\textbf{wynik identyfikacji}}.                              \\
 
 		\midrule
-		\makecell[t]{<<storage>>                            \\Images}&
-		\makecell[tl]{System plików} &
+		\makecell[t]{<<storage>>                            \\Images}                  &
+		\makecell[tl]{System plików}                                                   &
 		Baza danych zdjęć przesłanych przez użytkowników. Dane są zbierane przez
 		serwer, aby w przyszłości dotrenować model uczenia maszynowego i
-		zwiększyć jego dokładność.                          \\
+		zwiększyć jego dokładność.                                                       \\
 
 		\midrule
-		\makecell[t]{<<service>>                            \\Prediction model} &
-		\makecell[tl]{Python                                \\PyTorch\\Torchvision}&
+		\makecell[t]{<<service>>                            \\Prediction model}        &
+		\makecell[tl]{Python                                \\PyTorch\\Torchvision}    &
 		Model uczenia maszynowego odpowiedzialny za przetwarzanie danych i
 		wykonywanie predykcji zestawów na podstawie dostarczonych
-		obrazów~\textbf{\ref{sec:prediction-model}}         \\
+		obrazów~\textbf{\ref{sec:prediction-model}}                                      \\
 		\bottomrule
 	\end{tabularx}
 	\caption{Spis modułów systemu wraz z wykorzystanymi technologiami;
@@ -451,72 +395,54 @@ słowniku na końcu dokumentu.
 	\label{tab:modules}
 \end{table}
 
-
 \subsection{Wymagania}
 \subsubsection{Systemowe}
 \begin{enumerate}
-	\item Model detekcji wykrywa zestaw LEGO na dostarczonym zdjęciu, a
-	      następnie zwraca ramkę ograniczającą (ang.\ \textit{bounding box}) w
-	      postaci (x, y, height, width);
-	\item Aplikacja mobilna przycina zdjęcie przesłane przez użytkownika zgodnie
-	      z wyznaczoną wcześniej ramką;
-	\item Aplikacja mobilna wysyła zapytanie do serwera aby otrzymywać predykcję
-	      dotyczącą dostarczonego zdjęcia;
-	\item Serwer wywołuje model uczenia maszynowego, przekazując mu zadane zdjęcie.
-	      W odpowiedzi otrzymuje ranking potencjalnych zestawów LEGO, gdzie każdej
-	      predykcji towarzyszy wartość prawdopodobieństwa określająca pewność modelu.
-	\item Serwer przechowuje lokalnie, w zmiennej środowiskowej klucz dostępu
-	      do API \hyperref[itm:bricklink]{\textbf{Bricklink}};
-	\item Serwer uwierzytelnia się w API \hyperref[itm:bricklink]{\textbf{Bricklink}},
-	      uzyskując token autoryzujący zgodnie ze standardem OAuth;
-	\item Serwer komunikuje się z API
-	      \hyperref[itm:bricklink]{\textbf{Bricklink}}, aby uzyskać dodatkowe
-	      informacje na temat zidentyfikowanego zestawu, tzn.\ średnią cenę z
-	      ostatnich 30 dni oraz zdjęcie katalogowe;
-	\item Aplikacja mobilna zapisuje \hyperref[itm:wynik]{\textbf{wyniki
-			      identyfikacji}} jako wpisy w historii poprzez dodawanie nowych rekordów
-	      do lokalnej bazy danych SQLite.
-	\item Po zatwierdzeniu przez użytkownika \hyperref[itm:wynik]{\textbf{wyniku
-			      identyfikacji}} aplikacja przesyła do serwera numer wybranego
-	      zestawu, umożliwiając przypisanie zdjęciu odpowiedniej klasy.
-	\item Serwer przechowuje lokalnie zdjęcia przesłane przez użytkowników wraz
-	      z odpowiadającymi im numerami zestawów;
-	\item Model predykcyjny co $N$ (dokładna wartość nie jest znana na
-	      etapie planowania architektury \textendash{} zależy od aktywności
-	      użytkowników) nowo dostarczonych zdjęć będzie dotrenowywany;
+	\item Model detekcji wykrywa zestaw LEGO na dostarczonym zdjęciu, a następnie zwraca ramkę ograniczającą (ang.\
+	      \textit{bounding box}) w postaci (x, y, height, width);
+	\item Aplikacja mobilna przycina zdjęcie przesłane przez użytkownika zgodnie z wyznaczoną wcześniej ramką;
+	\item Aplikacja mobilna wysyła zapytanie do serwera aby otrzymywać predykcję dotyczącą dostarczonego zdjęcia;
+	\item Serwer wywołuje model uczenia maszynowego, przekazując mu zadane zdjęcie. W odpowiedzi otrzymuje ranking potencjalnych
+	      zestawów LEGO, gdzie każdej predykcji towarzyszy wartość prawdopodobieństwa określająca pewność modelu.
+	\item Serwer przechowuje lokalnie, w zmiennej środowiskowej klucz dostępu do API
+	      \hyperref[itm:bricklink]{\textbf{Bricklink}};
+	\item Serwer uwierzytelnia się w API \hyperref[itm:bricklink]{\textbf{Bricklink}}, uzyskując token autoryzujący zgodnie ze
+	      standardem OAuth;
+	\item Serwer komunikuje się z API \hyperref[itm:bricklink]{\textbf{Bricklink}}, aby uzyskać dodatkowe informacje na temat
+	      zidentyfikowanego zestawu, tzn.\ średnią cenę z ostatnich 30 dni oraz zdjęcie katalogowe;
+	\item Aplikacja mobilna zapisuje \hyperref[itm:wynik]{\textbf{wyniki identyfikacji}} jako wpisy w historii poprzez dodawanie
+	      nowych rekordów do lokalnej bazy danych SQLite.
+	\item Po zatwierdzeniu przez użytkownika \hyperref[itm:wynik]{\textbf{wyniku identyfikacji}} aplikacja przesyła do serwera
+	      numer wybranego zestawu, umożliwiając przypisanie zdjęciu odpowiedniej klasy.
+	\item Serwer przechowuje lokalnie zdjęcia przesłane przez użytkowników wraz z odpowiadającymi im numerami zestawów;
+	\item Model predykcyjny co $N$ (dokładna wartość nie jest znana na etapie planowania architektury \textendash{} zależy od
+	      aktywności użytkowników) nowo dostarczonych zdjęć będzie dotrenowywany;
 \end{enumerate}
 
 \subsubsection{Funkcjonalne}
 \begin{enumerate}
-	\item Aplikacja mobilna umożliwia identyfikację złożonych zestawów klocków LEGO na
-	      podstawie obrazu przechwyconego w czasie rzeczywistym;
-	\item W przypadku przechwytywania obrazu aplikacja mobilna w czasie
-	      rzeczywistym pokazuje ramkę ograniczającą odpowiadającą wykrytemu
-	      zestawowi;
-	\item Aplikacja mobilna umożliwia identyfikację złożonych zestawów klocków LEGO na
-	      podstawie przesłanych plików graficznych w formacie JPG lub PNG\@;
-	\item Aplikacja mobilna prezentuje użytkownikowi 10 najbardziej prawdopodobnych
-	      \hyperref[itm:wynik]{\textbf{wyników identyfikacji}} dla zadanego obrazu wraz z
-	      wartościami współczynnika pewności, które są szacowane przez model
-	      uczenia maszynowego;
-	\item Aplikacja mobilna umożliwia użytkownikowi wybór jednego z
-	      \hyperref[itm:wynik]{\textbf{wyników identyfikacji}}
+	\item Aplikacja mobilna umożliwia identyfikację złożonych zestawów klocków LEGO na podstawie obrazu przechwyconego w czasie
+	      rzeczywistym;
+	\item W przypadku przechwytywania obrazu aplikacja mobilna w czasie rzeczywistym pokazuje ramkę ograniczającą odpowiadającą
+	      wykrytemu zestawowi;
+	\item Aplikacja mobilna umożliwia identyfikację złożonych zestawów klocków LEGO na podstawie przesłanych plików graficznych w
+	      formacie JPG lub PNG\@;
+	\item Aplikacja mobilna prezentuje użytkownikowi 10 najbardziej prawdopodobnych \hyperref[itm:wynik]{\textbf{wyników
+			      identyfikacji}} dla zadanego obrazu wraz z wartościami współczynnika pewności, które są szacowane przez model uczenia
+	      maszynowego;
+	\item Aplikacja mobilna umożliwia użytkownikowi wybór jednego z \hyperref[itm:wynik]{\textbf{wyników identyfikacji}}
 	      zaproponowanych przez model uczenia maszynowego;
-	\item W sekcji historii aplikacja mobilna zapisuje każdy
-	      \hyperref[itm:wynik]{\textbf{wynik identyfikacji}} zakończony wyborem
-	      użytkownika;
-	\item Aplikacja mobilna umożliwia przeglądanie wcześniejszych
-	      \hyperref[itm:wynik]{\textbf{wyników identyfikacji}}, które zostały
-	      zapisane w historii.
+	\item W sekcji historii aplikacja mobilna zapisuje każdy \hyperref[itm:wynik]{\textbf{wynik identyfikacji}} zakończony
+	      wyborem użytkownika;
+	\item Aplikacja mobilna umożliwia przeglądanie wcześniejszych \hyperref[itm:wynik]{\textbf{wyników identyfikacji}}, które
+	      zostały zapisane w historii.
 \end{enumerate}
 
 \subsection{Wygląd aplikacji}
-Na rysunkach~\ref{fig:main} i~\ref{fig:history} pokazano docelowy wygląd
-aplikacji mobilnej. Rysunek~\ref{fig:main} pokazuje ekran główny aplikacji
-zachęcający użytkownika do zeskanowania zestawu LEGO poprzez wykonanie lub
-przekazanie zdjęcia. Z kolei rysunek~\ref{fig:history} prezentuje ekran
-historii skanowań, na którym w przejrzysty sposób wyświetlane są poprzednie
-\hyperref[itm:wynik]{\textbf{wyniki identyfikacji}}.
+Na rysunkach~\ref{fig:main} i~\ref{fig:history} pokazano docelowy wygląd aplikacji mobilnej. Rysunek~\ref{fig:main}
+pokazuje ekran główny aplikacji zachęcający użytkownika do zeskanowania zestawu LEGO poprzez wykonanie lub przekazanie
+zdjęcia. Z kolei rysunek~\ref{fig:history} prezentuje ekran historii skanowań, na którym w przejrzysty sposób
+wyświetlane są poprzednie \hyperref[itm:wynik]{\textbf{wyniki identyfikacji}}.
 
 \begin{figure}[ht]
 	\begin{minipage}[b]{0.45\textwidth}
@@ -534,7 +460,6 @@ historii skanowań, na którym w przejrzysty sposób wyświetlane są poprzednie
 	\end{minipage}
 \end{figure}
 
-
 \subsection{Słownik}
 \begin{description}
 	\item[\label{itm:wynik} Wynik identyfikacji] \hfill \\
@@ -550,7 +475,6 @@ historii skanowań, na którym w przejrzysty sposób wyświetlane są poprzednie
 	      zestawu są między innymi: cena, zdjęcie katalogowe, seria, lista
 	      minifigurek, lista klocków.
 \end{description}
-
 
 \newpage
 \printbibliography{}
