@@ -11,7 +11,7 @@ from typing import Any, ClassVar
 import requests
 from bs4 import BeautifulSoup, Tag
 
-import common.logger  # noqa: F401
+import scripts.common.logger  # noqa: F401
 
 _SOURCES: dict[str, type[Source]] = {}
 _ALL = "ALL"
@@ -124,12 +124,17 @@ def main() -> None:
         for source in _selected(args.sources):
             try:
                 set_numbers = source().scrape(session)
+                logger.info(f"Scraped {len(set_numbers)} set numbers from {source.url!r}")
+
                 output_dir = Path(args.output)
                 output_dir.mkdir(exist_ok=True, parents=True)
-                with open(output_dir / source.name, "w") as file:
-                    file.write("\n".join(set_numbers))
+                filename = output_dir / source.name.lower()
+                with open(filename, "w") as file_handle:
+                    file_handle.write("\n".join(set_numbers))
+                logger.info(f"Saved results to {filename}")
+
             except Exception as e:
-                logger.error(f"Failed to extract sets from {source.url}: {e}")
+                logger.error(f"Failed to extract set numbers from {source.url}: {e}")
 
 
 if __name__ == "__main__":

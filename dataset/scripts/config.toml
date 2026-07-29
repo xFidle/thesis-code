@@ -1,5 +1,5 @@
 [preprocess]
-input_dir = "models/zmbx"
+input_dir = "data/zbmx"
 output_dir = "models/blend"
 
 [blender]

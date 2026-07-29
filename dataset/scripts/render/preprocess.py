@@ -1,15 +1,15 @@
-import bpy
-
-import sys
 import logging
+import sys
+from dataclasses import dataclass
+from pathlib import Path
+
+import bpy
 from bpy.types import CollectionObjects
 from mathutils import Vector
-from pathlib import Path
-from dataclasses import dataclass
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from common.logger import LoggerConfig, setup_root_logger
 from common.config import Config
+from common.logger import LoggerConfig, setup_root_logger
 
 setup_root_logger(LoggerConfig())
 logger = logging.getLogger(__name__)

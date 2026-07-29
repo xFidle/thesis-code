@@ -1,12 +1,8 @@
+from __future__ import annotations
+
 import tomllib
 from dataclasses import dataclass, field
 from pathlib import Path
-
-
-@dataclass
-class BlenderConfig:
-    base_scene: Path
-    addons: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -16,12 +12,19 @@ class PreprocessConfig:
 
 
 @dataclass
+@dataclass
+class BlenderConfig:
+    base_scene: Path
+    addons: list[str] = field(default_factory=list)
+
+
+@dataclass
 class Config:
     blender: BlenderConfig
     preprocess: PreprocessConfig
 
     @classmethod
-    def load(cls, config_path: str = "config.toml") -> "Config":
+    def load(cls, config_path: str = "config.toml") -> Config:
         with open(config_path, "rb") as file_handle:
             data = tomllib.load(file_handle)
         blender_data = data["blender"]
