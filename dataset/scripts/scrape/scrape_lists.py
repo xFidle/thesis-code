@@ -3,29 +3,21 @@ from __future__ import annotations
 import argparse
 import logging
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from socket import timeout
 from typing import Any, ClassVar
 
 import requests
 from bs4 import BeautifulSoup, Tag
 
 import scripts.common.logger  # noqa: F401
+from scripts.scrape.exception import ResourceNotFoundError
 
 _SOURCES: dict[str, type[Source]] = {}
 _ALL = "ALL"
 
 logger = logging.getLogger(__name__)
-
-
-class ResourceNotFound(Exception):
-    # TODO: fix error
-    def __init__(self, parent_tag: Tag, elem: str, url: str) -> None:
-        super().__init__(f"Resource {'->'.join(self._path(parent_tag) + [elem])} not found in {url} body")
-
-    def _path(self, tag: Tag) -> list[str]:
-        return [t.name for t in reversed(list(tag.parents)) if t.name != "[document]"]
 
 
 class SourceName(StrEnum):
@@ -35,20 +27,20 @@ class SourceName(StrEnum):
 
 
 class Source(ABC):
-    name: ClassVar[SourceName]
-    url: ClassVar[str]
+    NAME: ClassVar[SourceName]
+    URL: ClassVar[str]
 
     def __init_subclass__(cls, **kw: dict[str, Any]) -> None:
         super().__init_subclass__(**kw)
-        _SOURCES[cls.name] = cls
+        _SOURCES[cls.NAME] = cls
 
     @abstractmethod
     def scrape(self, session: requests.Session) -> list[str]: ...
 
 
 class LDRSource(Source):
-    name = SourceName.LDR
-    url = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
+    NAME = SourceName.LDR
+    URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
 
     def scrape(self, session: requests.Session) -> list[str]:
         # TODO:
@@ -57,8 +49,8 @@ class LDRSource(Source):
 
 
 class LDDSource(Source):
-    name = SourceName.LDD
-    url = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
+    NAME = SourceName.LDD
+    URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
 
     def scrape(self, session: requests.Session) -> list[str]:
         # TODO:
@@ -67,33 +59,37 @@ class LDDSource(Source):
 
 
 class STONEWARSSource(Source):
-    name = SourceName.STONE_WARS
-    url = "https://stonewars.com/star-wars/all-sets/"
-    table_id = "table_1"
-    column = "Setnr."
+    NAME = SourceName.STONE_WARS
+    URL = "https://stonewars.com/star-wars/all-sets/"
+
+    class CoreIdentifiers:
+        TABLE_ID = "table_1"
+        COLUMN = "Setnr."
 
     def scrape(self, session: requests.Session) -> list[str]:
-        # TODO: examine what could be improved, better error handling
-        response = session.get(self.url)
+        response = session.get(self.URL)
         response.raise_for_status()
 
         soup = BeautifulSoup(response.text, "lxml")
 
-        table = soup.find("table", id=self.table_id)
+        table_selector = f"table#{self.CoreIdentifiers.TABLE_ID}"
+        table = soup.select_one(table_selector)
         if table is None:
-            raise ResourceNotFound(soup, self.table_id, self.url)
+            raise ResourceNotFoundError(soup, table_selector)
 
         headers = [th.get_text(strip=True) for th in table.select("thead th")]
-        if self.column not in headers:
-            raise ResourceNotFound(soup, self.column, self.url)
+        column_selector = self.CoreIdentifiers.COLUMN
+        if column_selector not in headers:
+            raise ResourceNotFoundError(table, column_selector)
 
-        index = headers.index(self.column)
-
+        index = headers.index(column_selector)
         set_numbers: list[str] = []
         for row in table.select("tbody tr"):
             cells = row.select("td")
-            set_number = cells[index].get_text(strip=True)
-            set_numbers.append(set_number)
+            if index >= len(cells):
+                logger.warning(f"Skipping row with {len(cells)} cells, expected at least {index + 1}")
+                continue
+            set_numbers.append(cells[index].get_text(strip=True))
         return set_numbers
 
 
@@ -124,17 +120,17 @@ def main() -> None:
         for source in _selected(args.sources):
             try:
                 set_numbers = source().scrape(session)
-                logger.info(f"Scraped {len(set_numbers)} set numbers from {source.url!r}")
+                logger.info(f"Scraped {len(set_numbers)} set numbers from {source.URL!r}")
 
                 output_dir = Path(args.output)
                 output_dir.mkdir(exist_ok=True, parents=True)
-                filename = output_dir / source.name.lower()
+                filename = output_dir / source.NAME.lower()
                 with open(filename, "w") as file_handle:
                     file_handle.write("\n".join(set_numbers))
                 logger.info(f"Saved results to {filename}")
 
             except Exception as e:
-                logger.error(f"Failed to extract set numbers from {source.url}: {e}")
+                logger.error(f"Failed to extract set numbers from {source.URL}: {e}")
 
 
 if __name__ == "__main__":

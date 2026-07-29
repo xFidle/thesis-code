@@ -10,7 +10,7 @@ COLORS = {"WARNING": YELLOW, "INFO": GREEN, "DEBUG": BLUE, "CRITICAL": RED, "ERR
 @dataclass
 class LoggerConfig:
     level: str = logging.getLevelName(logging.INFO)
-    format_string: str = "%(levelname)s [%(asctime)s]: %(filename)s:%(funcName)s - %(message)s"
+    format_string: str = "%(levelname)s [%(asctime)s] (%(module)s:%(funcName)s:%(lineno)d): %(message)s"
 
 
 class ColoredFormatter(logging.Formatter):
