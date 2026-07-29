@@ -130,7 +130,7 @@ def main() -> None:
                 logger.info(f"Saved results to {filename}")
 
             except Exception as e:
-                logger.error(f"Failed to extract set numbers from {source.URL}: {e}")
+                logger.error(f"Failed to extract set numbers from {source.URL!r}: {e}")
 
 
 if __name__ == "__main__":
