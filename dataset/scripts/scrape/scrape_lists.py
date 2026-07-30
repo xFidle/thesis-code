@@ -52,10 +52,102 @@ class LDDSource(Source):
     NAME = SourceName.LDD
     URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
 
-    def scrape(self, session: requests.Session) -> list[str]:
-        # TODO:
-        print("LDD")
-        return []
+    class CoreIdentifiers:
+        COMMENT_IDS = ["comment-722512_wrap", "comment-722523_wrap", "comment-722547_wrap", "comment-727293_wrap"]
+        HEADER_PATTERN = "Star Wars"
+
+    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
+        response = session.get(self.URL)
+        response.raise_for_status()
+
+        soup = BeautifulSoup(response.text, "lxml")
+
+        comments = self._extract_comments(soup)
+        paragraphs = self._extract_paragraphs(comments)
+        anchors = self._extract_anchors(paragraphs)
+        results = self._extract_results(anchors)
+
+        return results
+
+    def _extract_comments(self, soup: BeautifulSoup) -> Iterator[Tag]:
+        for id in self.CoreIdentifiers.COMMENT_IDS:
+            commment_selector = f"div#{id}"
+            comment = soup.select_one(commment_selector)
+            if comment is None:
+                raise ResourceNotFoundError(soup, commment_selector)
+            yield comment
+
+    def _extract_paragraphs(self, comments: Iterator[Tag]) -> Iterator[Tag]:
+        header_pattern = self.CoreIdentifiers.HEADER_PATTERN
+        for comment in comments:
+            ps = comment.select("p")
+            for paragraph in ps:
+                sibling = paragraph.find_next_sibling()
+                if sibling is None or sibling.name != "strong":
+                    continue
+                header = sibling.get_text(strip=True)
+                if header_pattern not in header:
+                    continue
+
+                logger.info(f"Encountered valid paragraph with header {header!r}")
+                yield paragraph
+
+    def _extract_anchors(self, paragraphs: Iterator[Tag]) -> Iterator[Tag]:
+        for paragrpah in paragraphs:
+            sibling = paragrpah.find_next_sibling()
+            assert sibling is not None
+
+            header = sibling.get_text(strip=True)
+            assert header is not None
+
+            anchors = paragrpah.select("a[href]")
+            logger.info(f"Found {len(anchors)} sets under paragraph {header!r}")
+            for anchor in anchors:
+                yield anchor
+
+    def _extract_results(self, anchors: Iterator[Tag]) -> list[ScrapeResult]:
+        results: list[ScrapeResult] = []
+        for anchor in anchors:
+            try:
+                id = self._find_set_id(anchor)
+                name = self._find_set_name(anchor)
+                url = self._find_set_url(anchor)
+                result = ScrapeResult(id=id, name=name, url=url)
+                results.append(result)
+            except ExtractionError as e:
+                logger.error(f"Failed to extract result field from anchor: {e}")
+
+        return results
+
+    def _find_set_id(self, anchor: Tag) -> str:
+        set_number_pattern = r"^\d+(?:-\d+)?$"
+
+        id = anchor.get_text(strip=True)
+        if not re.match(set_number_pattern, id):
+            raise ExtractionError(f"Anchor text {id!r} is not a set number")
+
+        return id
+
+    def _find_set_name(self, anchor: Tag) -> str:
+        set_name_pattern = r"^-\s*(.+?)\s*-\s*by\s*$"
+        anchor_text = anchor.get_text(strip=True)
+
+        sibling = anchor.find_next_sibling()
+        if sibling is None:
+            raise ExtractionError(f"Anchor {anchor_text!r} is not followed by a name")
+
+        name = sibling.get_text()
+        match = re.match(set_name_pattern, name)
+        if match is None:
+            raise ExtractionError(
+                f"Set name {name!r} under anchor {anchor!r} does not match the '- <name> - by' format"
+            )
+
+        return match.group(1)
+
+    def _find_set_url(self, anchor: Tag) -> str:
+        assert "href" in anchor
+        return str(anchor.get("href"))
 
 
 class STONEWARSSource(Source):
