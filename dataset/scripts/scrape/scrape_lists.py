@@ -26,6 +26,13 @@ class SourceName(StrEnum):
     STONE_WARS = "STONE_WARS"
 
 
+@dataclass
+class ScrapeResult:
+    id: str
+    name: str
+    url: str | None = None
+
+
 class Source(ABC):
     NAME: ClassVar[SourceName]
     URL: ClassVar[str]
@@ -35,14 +42,14 @@ class Source(ABC):
         _SOURCES[cls.NAME] = cls
 
     @abstractmethod
-    def scrape(self, session: requests.Session) -> list[str]: ...
+    def scrape(self, session: requests.Session) -> list[ScrapeResult]: ...
 
 
 class LDRSource(Source):
     NAME = SourceName.LDR
     URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
 
-    def scrape(self, session: requests.Session) -> list[str]:
+    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
         # TODO:
         print("LDR")
         return []
@@ -156,9 +163,10 @@ class STONEWARSSource(Source):
 
     class CoreIdentifiers:
         TABLE_ID = "table_1"
-        COLUMN = "Setnr."
+        SETNR_COLUMN = "Setnr."
+        NAME_COLUMN = "Name"
 
-    def scrape(self, session: requests.Session) -> list[str]:
+    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
         response = session.get(self.URL)
         response.raise_for_status()
 
@@ -170,19 +178,34 @@ class STONEWARSSource(Source):
             raise ResourceNotFoundError(soup, table_selector)
 
         headers = [th.get_text(strip=True) for th in table.select("thead th")]
-        column_selector = self.CoreIdentifiers.COLUMN
-        if column_selector not in headers:
-            raise ResourceNotFoundError(table, column_selector)
+        setnr_column = self.CoreIdentifiers.SETNR_COLUMN
+        if setnr_column not in headers:
+            raise ResourceNotFoundError(table, setnr_column)
 
-        index = headers.index(column_selector)
-        set_numbers: list[str] = []
-        for row in table.select("tbody tr"):
+        name_column = self.CoreIdentifiers.NAME_COLUMN
+        if name_column not in headers:
+            raise ResourceNotFoundError(table, name_column)
+
+        setnr_index = headers.index(setnr_column)
+        name_index = headers.index(name_column)
+
+        results: list[ScrapeResult] = []
+        malformed = 0
+        table_rows = table.select("tbody tr")
+        for row in table_rows:
             cells = row.select("td")
-            if index >= len(cells):
-                logger.warning(f"Skipping row with {len(cells)} cells, expected at least {index + 1}")
+            max_index = max(setnr_index, name_index)
+            if max_index >= len(cells):
+                malformed += 1
                 continue
-            set_numbers.append(cells[index].get_text(strip=True))
-        return set_numbers
+            results.append(
+                ScrapeResult(id=cells[setnr_index].get_text(strip=True), name=cells[name_index].get_text(strip=True))
+            )
+
+        if malformed > 0:
+            logger.warning(f"Encountered {malformed}/{len(table_rows)} malformed rows in {table_selector}")
+
+        return results
 
 
 def _parse_args() -> argparse.Namespace:
@@ -211,18 +234,18 @@ def main() -> None:
     with requests.Session() as session:
         for source in _selected(args.sources):
             try:
-                set_numbers = source().scrape(session)
-                logger.info(f"Scraped {len(set_numbers)} set numbers from {source.URL!r}")
+                results = source().scrape(session)
+                logger.info(f"Scraped {len(results)} sets from {source.URL!r}")
 
                 output_dir = Path(args.output)
                 output_dir.mkdir(exist_ok=True, parents=True)
                 filename = output_dir / source.NAME.lower()
                 with open(filename, "w") as file_handle:
-                    file_handle.write("\n".join(set_numbers))
+                    file_handle.write("\n".join([f"{result.id},{result.name}" for result in results]))
                 logger.info(f"Saved results to {filename}")
 
             except Exception as e:
-                logger.error(f"Failed to extract set numbers from {source.URL!r}: {e}")
+                logger.error(f"Failed to extract sets from {source.URL!r}: {e}")
 
 
 if __name__ == "__main__":
