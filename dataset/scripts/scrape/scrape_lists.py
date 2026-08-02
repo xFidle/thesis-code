@@ -255,7 +255,7 @@ def _selected(names: list[str]) -> list[type[Source]]:
 
 
 def _save_results(results: list[ScrapeResult], filepath: Path) -> None:
-    payload = [asdict(result) for result in results]
+    payload = [asdict(result, dict_factory=lambda x: {k: v for (k, v) in x if v is not None}) for result in results]
     with open(filepath, "w") as file_handle:
         json.dump(payload, file_handle, indent=2, ensure_ascii=True)
 
