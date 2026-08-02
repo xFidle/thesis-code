@@ -5,20 +5,40 @@ RESET_SEQ = "\033[0m"
 COLOR_SEQ = "\033[1;%dm"
 BLACK, RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE = range(8)
 COLORS = {"WARNING": YELLOW, "INFO": GREEN, "DEBUG": BLUE, "CRITICAL": RED, "ERROR": RED}
+LEVELNAME_WIDTH = max(len(levelname) for levelname in COLORS)
 
 
 @dataclass
 class LoggerConfig:
     level: str = logging.getLevelName(logging.INFO)
-    format_string: str = "%(levelname)s [%(asctime)s] (%(module)s:%(funcName)s:%(lineno)d): %(message)s"
+    format_string: str = "%(levelname)s [%(asctime)s]: %(message)s"
 
 
 class ColoredFormatter(logging.Formatter):
     def format(self, record: logging.LogRecord):
         levelname = record.levelname
         color = COLOR_SEQ % (30 + COLORS.get(levelname, 0))
-        record.levelname = f"{color}{levelname}{RESET_SEQ}"
-        return super().format(record)
+        padding_left, padding_right = self._caluclate_padding(levelname)
+        record.levelname = f"{padding_left * ' '}{color}{levelname}{RESET_SEQ}{padding_right * ' '}"
+        try:
+            return super().format(record)
+        finally:
+            record.levelname = levelname
+
+    def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
+        asctime = super().formatTime(record, datefmt)
+        color = COLOR_SEQ % (30 + CYAN)
+        return f"{color}{asctime}{RESET_SEQ}"
+
+    @staticmethod
+    def _caluclate_padding(level: str) -> tuple[int, int]:
+        space_left = LEVELNAME_WIDTH - len(level)
+        padding = space_left // 2
+        if space_left % 2 == 0:
+            padding_left, padding_right = padding, padding
+        else:
+            padding_left, padding_right = padding + 1, padding
+        return padding_left, padding_right
 
 
 def configrue_root_logger(logger: logging.Logger, config: LoggerConfig) -> None:
