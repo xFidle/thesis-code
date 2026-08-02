@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 import argparse
+import enum
 import logging
+import re
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Iterator
 
 import requests
 from bs4 import BeautifulSoup, Tag
 
 import scripts.common.logger  # noqa: F401
-from scripts.scrape.exception import ResourceNotFoundError
+from scripts.scrape.exception import ExtractionError, ResourceNotFoundError, ScrapeError
 
 _SOURCES: dict[str, type[Source]] = {}
 _ALL = "ALL"
@@ -55,6 +57,7 @@ class LDRSource(Source):
         return []
 
 
+# TODO: json output, check what is still missing, add unit tests
 class LDDSource(Source):
     NAME = SourceName.LDD
     URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
@@ -89,25 +92,25 @@ class LDDSource(Source):
         for comment in comments:
             ps = comment.select("p")
             for paragraph in ps:
-                sibling = paragraph.find_next_sibling()
-                if sibling is None or sibling.name != "strong":
+                first_child = paragraph.find(True, recursive=False)
+                if first_child is None or first_child.name != "strong":
                     continue
-                header = sibling.get_text(strip=True)
+
+                header = first_child.get_text(strip=True)
                 if header_pattern not in header:
                     continue
 
-                logger.info(f"Encountered valid paragraph with header {header!r}")
                 yield paragraph
 
     def _extract_anchors(self, paragraphs: Iterator[Tag]) -> Iterator[Tag]:
-        for paragrpah in paragraphs:
-            sibling = paragrpah.find_next_sibling()
-            assert sibling is not None
+        for paragraph in paragraphs:
+            strong = paragraph.find("strong")
+            assert strong is not None
 
-            header = sibling.get_text(strip=True)
+            header = strong.get_text(strip=True)
             assert header is not None
 
-            anchors = paragrpah.select("a[href]")
+            anchors = paragraph.select("a[href]")
             logger.info(f"Found {len(anchors)} sets under paragraph {header!r}")
             for anchor in anchors:
                 yield anchor
@@ -122,7 +125,7 @@ class LDDSource(Source):
                 result = ScrapeResult(id=id, name=name, url=url)
                 results.append(result)
             except ExtractionError as e:
-                logger.error(f"Failed to extract result field from anchor: {e}")
+                logger.warning(f"Failed to extract results: {e}")
 
         return results
 
@@ -139,11 +142,11 @@ class LDDSource(Source):
         set_name_pattern = r"^-\s*(.+?)\s*-\s*by\s*$"
         anchor_text = anchor.get_text(strip=True)
 
-        sibling = anchor.find_next_sibling()
+        sibling = anchor.next_sibling
         if sibling is None:
             raise ExtractionError(f"Anchor {anchor_text!r} is not followed by a name")
 
-        name = sibling.get_text()
+        name = str(sibling).strip()
         match = re.match(set_name_pattern, name)
         if match is None:
             raise ExtractionError(
@@ -153,7 +156,7 @@ class LDDSource(Source):
         return match.group(1)
 
     def _find_set_url(self, anchor: Tag) -> str:
-        assert "href" in anchor
+        assert anchor.has_attr("href")
         return str(anchor.get("href"))
 
 

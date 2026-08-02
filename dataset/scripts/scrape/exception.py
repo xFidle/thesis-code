@@ -25,3 +25,8 @@ class ResourceNotFoundError(ScrapeError):
             return f"{tag.name}.{'.'.join(classes)}"
 
         return tag.name
+
+
+# TODO: extend capabilities/descriptions if needed
+class ExtractionError(ScrapeError):
+    pass
