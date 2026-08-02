@@ -175,12 +175,24 @@ class STONEWARSSource(Source):
 
         soup = BeautifulSoup(response.text, "lxml")
 
+        table = self._extract_table(soup)
+        indices = self._extract_column_indices(table)
+        rows = self._extract_rows(table)
+        results = self._extract_results(rows, indices)
+
+        return results
+
+    def _extract_table(self, soup: BeautifulSoup) -> Tag:
         table_selector = f"table#{self.CoreIdentifiers.TABLE_ID}"
         table = soup.select_one(table_selector)
         if table is None:
             raise ResourceNotFoundError(soup, table_selector)
 
+        return table
+
+    def _extract_column_indices(self, table: Tag) -> tuple[int, int]:
         headers = [th.get_text(strip=True) for th in table.select("thead th")]
+
         setnr_column = self.CoreIdentifiers.SETNR_COLUMN
         if setnr_column not in headers:
             raise ResourceNotFoundError(table, setnr_column)
@@ -189,24 +201,33 @@ class STONEWARSSource(Source):
         if name_column not in headers:
             raise ResourceNotFoundError(table, name_column)
 
-        setnr_index = headers.index(setnr_column)
-        name_index = headers.index(name_column)
+        return headers.index(setnr_column), headers.index(name_column)
+
+    def _extract_rows(self, table: Tag) -> Iterator[Tag]:
+        rows = table.select("tbody tr")
+        logger.info(f"Found {len(rows)} rows in table#{self.CoreIdentifiers.TABLE_ID}")
+        for row in rows:
+            yield row
+
+    def _extract_results(self, rows: Iterator[Tag], indices: tuple[int, int]) -> list[ScrapeResult]:
+        setnr_index, name_index = indices
+        table_id = self.CoreIdentifiers.TABLE_ID
+        required_cells = max(setnr_index, name_index) + 1
 
         results: list[ScrapeResult] = []
-        malformed = 0
-        table_rows = table.select("tbody tr")
-        for row in table_rows:
+        for number, row in enumerate(rows, start=1):
             cells = row.select("td")
-            max_index = max(setnr_index, name_index)
-            if max_index >= len(cells):
-                malformed += 1
+            if len(cells) < required_cells:
+                logger.warning(
+                    f"Skipping malformed row {number} of table#{table_id}: "
+                    f"has {len(cells)} cells, needs {required_cells}"
+                )
                 continue
-            results.append(
-                ScrapeResult(id=cells[setnr_index].get_text(strip=True), name=cells[name_index].get_text(strip=True))
-            )
 
-        if malformed > 0:
-            logger.warning(f"Encountered {malformed}/{len(table_rows)} malformed rows in {table_selector}")
+            id = cells[setnr_index].get_text(strip=True)
+            name = cells[name_index].get_text(strip=True)
+            result = ScrapeResult(id=id, name=name)
+            results.append(result)
 
         return results
 
