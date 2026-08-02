@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import enum
+import json
 import logging
 import re
 from abc import ABC, abstractmethod
@@ -58,7 +59,6 @@ class LDRSource(Source):
         return []
 
 
-# TODO: json output, check what is still missing, add unit tests
 class LDDSource(Source):
     NAME = SourceName.LDD
     URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
@@ -243,7 +243,7 @@ def _parse_args() -> argparse.Namespace:
         metavar="SOURCE",
         help=f"Sources to scrape: {_ALL}, {', '.join(sources)} (default: {_ALL})",
     )
-    parser.add_argument("--output", help="Output directory where fetched list of sets is saved")
+    parser.add_argument("--output-dir", help="Output directory where fetched list of sets is saved")
     return parser.parse_args()
 
 
@@ -254,23 +254,26 @@ def _selected(names: list[str]) -> list[type[Source]]:
     return [_SOURCES[name] for name in names if not (name in seen or seen.add(name))]
 
 
+def _save_results(results: list[ScrapeResult], filepath: Path) -> None:
+    payload = [asdict(result) for result in results]
+    with open(filepath, "w") as file_handle:
+        json.dump(payload, file_handle, indent=2, ensure_ascii=True)
+
+
 def main() -> None:
     args = _parse_args()
     with requests.Session() as session:
         for source in _selected(args.sources):
             try:
                 results = source().scrape(session)
-                logger.info(f"Scraped {len(results)} sets from {source.URL!r}")
+                source.logger.info(f"Scraped {len(results)} sets from {source.URL!r}")
 
-                output_dir = Path(args.output)
-                output_dir.mkdir(exist_ok=True, parents=True)
-                filename = output_dir / source.NAME.lower()
-                with open(filename, "w") as file_handle:
-                    file_handle.write("\n".join([f"{result.id},{result.name}" for result in results]))
-                logger.info(f"Saved results to {filename}")
+                filepath = Path(args.output_dir) / source.NAME.lower()
+                _save_results(results, filepath)
+                source.logger.info(f"Saved results to {filepath}")
 
             except Exception as e:
-                logger.error(f"Failed to extract sets from {source.URL!r}: {e}")
+                source.logger.error(f"Failed to extract sets from {source.URL!r}: {e}")
 
 
 if __name__ == "__main__":
