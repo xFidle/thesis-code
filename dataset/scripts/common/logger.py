@@ -11,19 +11,24 @@ LEVELNAME_WIDTH = max(len(levelname) for levelname in COLORS)
 @dataclass
 class LoggerConfig:
     level: str = logging.getLevelName(logging.INFO)
-    format_string: str = "%(levelname)s [%(asctime)s]: %(message)s"
+    format_string: str = "%(levelname)s [%(asctime)s]:%(scope)s %(message)s"
 
 
 class ColoredFormatter(logging.Formatter):
-    def format(self, record: logging.LogRecord):
+    def format(self, record: logging.LogRecord) -> str:
         levelname = record.levelname
+        scope = getattr(record, "scope", None)
+
         color = COLOR_SEQ % (30 + COLORS.get(levelname, 0))
         padding_left, padding_right = self._caluclate_padding(levelname)
+
         record.levelname = f"{padding_left * ' '}{color}{levelname}{RESET_SEQ}{padding_right * ' '}"
+        record.scope = f" ({scope})" if scope is not None else ""
         try:
             return super().format(record)
         finally:
             record.levelname = levelname
+            record.scope = scope
 
     def formatTime(self, record: logging.LogRecord, datefmt: str | None = None) -> str:
         asctime = super().formatTime(record, datefmt)

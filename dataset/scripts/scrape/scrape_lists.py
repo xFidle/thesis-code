@@ -5,7 +5,7 @@ import enum
 import logging
 import re
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, Iterator
@@ -38,10 +38,12 @@ class ScrapeResult:
 class Source(ABC):
     NAME: ClassVar[SourceName]
     URL: ClassVar[str]
+    logger: ClassVar[logging.LoggerAdapter[logging.Logger]]
 
     def __init_subclass__(cls, **kw: dict[str, Any]) -> None:
         super().__init_subclass__(**kw)
         _SOURCES[cls.NAME] = cls
+        cls.logger = logging.LoggerAdapter(logger, {"scope": cls.NAME})
 
     @abstractmethod
     def scrape(self, session: requests.Session) -> list[ScrapeResult]: ...
@@ -52,8 +54,7 @@ class LDRSource(Source):
     URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
 
     def scrape(self, session: requests.Session) -> list[ScrapeResult]:
-        # TODO:
-        print("LDR")
+        # TODO: implement
         return []
 
 
@@ -111,7 +112,7 @@ class LDDSource(Source):
             assert header is not None
 
             anchors = paragraph.select("a[href]")
-            logger.info(f"Found {len(anchors)} sets under paragraph {header!r}")
+            self.logger.info(f"Found {len(anchors)} sets under paragraph {header!r}")
             for anchor in anchors:
                 yield anchor
 
@@ -125,7 +126,7 @@ class LDDSource(Source):
                 result = ScrapeResult(id=id, name=name, url=url)
                 results.append(result)
             except ExtractionError as e:
-                logger.warning(f"Failed to extract results: {e}")
+                self.logger.warning(f"Failed to extract results: {e}")
 
         return results
 
@@ -205,7 +206,7 @@ class STONEWARSSource(Source):
 
     def _extract_rows(self, table: Tag) -> Iterator[Tag]:
         rows = table.select("tbody tr")
-        logger.info(f"Found {len(rows)} rows in table#{self.CoreIdentifiers.TABLE_ID}")
+        self.logger.info(f"Found {len(rows)} rows in table#{self.CoreIdentifiers.TABLE_ID}")
         for row in rows:
             yield row
 
@@ -218,7 +219,7 @@ class STONEWARSSource(Source):
         for number, row in enumerate(rows, start=1):
             cells = row.select("td")
             if len(cells) < required_cells:
-                logger.warning(
+                self.logger.warning(
                     f"Skipping malformed row {number} of table#{table_id}: "
                     f"has {len(cells)} cells, needs {required_cells}"
                 )
