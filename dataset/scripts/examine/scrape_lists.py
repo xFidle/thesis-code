@@ -14,26 +14,14 @@ from typing import Any, ClassVar, Iterator, overload, override
 import requests
 from bs4 import BeautifulSoup, Tag
 
-import scripts.common.logger  # noqa: F401
+import scripts.logger  # noqa: F401
 from scripts.examine.exception import ExtractionError, ResourceNotFoundError, ScrapeError
+from scripts.examine.models import SetOverview, SourceName
 
 _SOURCES: dict[str, type[Source]] = {}
 _ALL = "ALL"
 
 logger = logging.getLogger(__name__)
-
-
-class SourceName(StrEnum):
-    LDR = "LDR"
-    LDD = "LDD"
-    STONE_WARS = "STONE_WARS"
-
-
-@dataclass
-class ScrapeResult:
-    id: str
-    name: str
-    url: str | None = None
 
 
 class Source(ABC):
@@ -53,7 +41,7 @@ class Source(ABC):
         return soup
 
     @abstractmethod
-    def scrape(self, session: requests.Session) -> list[ScrapeResult]: ...
+    def scrape(self, session: requests.Session) -> list[SetOverview]: ...
 
 
 class EurobricksBlueprint:
@@ -63,7 +51,7 @@ class EurobricksBlueprint:
         COMMENT_IDS: ClassVar[list[str]]
         HEADER_PATTERN: ClassVar[str]
 
-    def extract(self, soup: BeautifulSoup) -> list[ScrapeResult]:
+    def extract(self, soup: BeautifulSoup) -> list[SetOverview]:
         comments = self._extract_comments(soup)
         paragraphs = self._extract_paragraphs(comments)
         anchors = self._extract_anchors(paragraphs)
@@ -112,14 +100,14 @@ class EurobricksBlueprint:
             for anchor in anchors:
                 yield anchor
 
-    def _extract_results(self, anchors: Iterator[Tag]) -> list[ScrapeResult]:
-        results: list[ScrapeResult] = []
+    def _extract_results(self, anchors: Iterator[Tag]) -> list[SetOverview]:
+        results: list[SetOverview] = []
         for anchor in anchors:
             try:
                 id = self._find_set_id(anchor)
                 name = self._find_set_name(anchor)
                 url = self._find_set_url(anchor)
-                result = ScrapeResult(id=id, name=name, url=url)
+                result = SetOverview(id=id, name=name, url=url)
                 results.append(result)
             except ExtractionError as e:
                 self.logger.warning(f"Failed to extract results: {e}")
@@ -166,7 +154,7 @@ class LDRSource(Source, EurobricksBlueprint, register=True):
         HEADER_PATTERN = "Star Wars"
 
     @override
-    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
+    def scrape(self, session: requests.Session) -> list[SetOverview]:
         soup = self._get_soup(session)
         return super().extract(soup)
 
@@ -199,7 +187,7 @@ class LDDSource(Source, EurobricksBlueprint, register=True):
         HEADER_PATTERN = "Star Wars"
 
     @override
-    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
+    def scrape(self, session: requests.Session) -> list[SetOverview]:
         soup = self._get_soup(session)
         return super().extract(soup)
 
@@ -215,7 +203,7 @@ class StoneWarsSource(Source, register=True):
         NAME_COLUMN = "Name"
 
     @override
-    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
+    def scrape(self, session: requests.Session) -> list[SetOverview]:
         soup = self._get_soup(session)
         table = self._extract_table(soup)
         indices = self._extract_column_indices(table)
@@ -250,12 +238,12 @@ class StoneWarsSource(Source, register=True):
         for row in rows:
             yield row
 
-    def _extract_results(self, rows: Iterator[Tag], indices: tuple[int, int]) -> list[ScrapeResult]:
+    def _extract_results(self, rows: Iterator[Tag], indices: tuple[int, int]) -> list[SetOverview]:
         setnr_index, name_index = indices
         table_id = self.Selectors.TABLE_ID
         required_cells = max(setnr_index, name_index) + 1
 
-        results: list[ScrapeResult] = []
+        results: list[SetOverview] = []
         for number, row in enumerate(rows, start=1):
             cells = row.select("td")
             if len(cells) < required_cells:
@@ -267,7 +255,7 @@ class StoneWarsSource(Source, register=True):
 
             id = cells[setnr_index].get_text(strip=True)
             name = cells[name_index].get_text(strip=True)
-            result = ScrapeResult(id=id, name=name)
+            result = SetOverview(id=id, name=name)
             results.append(result)
 
         return results
@@ -283,7 +271,10 @@ def _parse_args() -> argparse.Namespace:
         metavar="SOURCE",
         help=f"Sources to scrape: {_ALL}, {', '.join(sources)} (default: {_ALL})",
     )
-    parser.add_argument("--output-dir", help="Output directory where fetched list of sets is saved")
+    parser.add_argument(
+        "--output-dir",
+        help="Output directory where fetched list of sets is saved",
+    )
     return parser.parse_args()
 
 
@@ -294,7 +285,7 @@ def _selected(names: list[str]) -> list[type[Source]]:
     return [_SOURCES[name] for name in names if not (name in seen or seen.add(name))]
 
 
-def _save_results(results: list[ScrapeResult], filepath: Path) -> None:
+def _save_results(results: list[SetOverview], filepath: Path) -> None:
     payload = [asdict(result, dict_factory=lambda x: {k: v for (k, v) in x if v is not None}) for result in results]
     with open(filepath, "w") as file_handle:
         json.dump(payload, file_handle, indent=2, ensure_ascii=True)
