@@ -308,7 +308,7 @@ def main() -> None:
                 results = source().scrape(session)
                 source.logger.info(f"Scraped {len(results)} sets from {source.URL!r}")
 
-                filepath = Path(args.output_dir) / source.NAME.lower()
+                filepath = Path(args.output_dir) / f"{source.NAME.lower()}.json"
                 _save_results(results, filepath)
                 source.logger.info(f"Saved results to {filepath}")
 
