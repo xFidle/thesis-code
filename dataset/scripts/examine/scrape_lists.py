@@ -15,7 +15,7 @@ import requests
 from bs4 import BeautifulSoup, Tag
 
 import scripts.common.logger  # noqa: F401
-from scripts.scrape.exception import ExtractionError, ResourceNotFoundError, ScrapeError
+from scripts.examine.exception import ExtractionError, ResourceNotFoundError, ScrapeError
 
 _SOURCES: dict[str, type[Source]] = {}
 _ALL = "ALL"
