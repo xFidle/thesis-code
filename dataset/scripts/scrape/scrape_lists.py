@@ -9,7 +9,7 @@ from abc import ABC, abstractmethod
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import Any, ClassVar, Iterator
+from typing import Any, ClassVar, Iterator, overload, override
 
 import requests
 from bs4 import BeautifulSoup, Tag
@@ -39,49 +39,39 @@ class ScrapeResult:
 class Source(ABC):
     NAME: ClassVar[SourceName]
     URL: ClassVar[str]
-    logger: ClassVar[logging.LoggerAdapter[logging.Logger]]
 
-    def __init_subclass__(cls, **kw: dict[str, Any]) -> None:
+    def __init_subclass__(cls, register: bool = True, **kw: dict[str, Any]) -> None:
         super().__init_subclass__(**kw)
-        _SOURCES[cls.NAME] = cls
-        cls.logger = logging.LoggerAdapter(logger, {"scope": cls.NAME})
+        if register:
+            _SOURCES[cls.NAME] = cls
+            cls.logger = logging.LoggerAdapter(logger, {"scope": cls.NAME})
+
+    def _get_soup(self, session: requests.Session) -> BeautifulSoup:
+        response = session.get(self.URL)
+        response.raise_for_status()
+        soup = BeautifulSoup(response.text, "lxml")
+        return soup
 
     @abstractmethod
     def scrape(self, session: requests.Session) -> list[ScrapeResult]: ...
 
 
-class LDRSource(Source):
-    NAME = SourceName.LDR
-    URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
+class EurobricksBlueprint:
+    logger: logging.Logger
 
-    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
-        # TODO: implement
-        return []
+    class Selectors:
+        COMMENT_IDS: ClassVar[list[str]]
+        HEADER_PATTERN: ClassVar[str]
 
-
-class LDDSource(Source):
-    NAME = SourceName.LDD
-    URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
-
-    class CoreIdentifiers:
-        COMMENT_IDS = ["comment-722512_wrap", "comment-722523_wrap", "comment-722547_wrap", "comment-727293_wrap"]
-        HEADER_PATTERN = "Star Wars"
-
-    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
-        response = session.get(self.URL)
-        response.raise_for_status()
-
-        soup = BeautifulSoup(response.text, "lxml")
-
+    def extract(self, soup: BeautifulSoup) -> list[ScrapeResult]:
         comments = self._extract_comments(soup)
         paragraphs = self._extract_paragraphs(comments)
         anchors = self._extract_anchors(paragraphs)
         results = self._extract_results(anchors)
-
         return results
 
     def _extract_comments(self, soup: BeautifulSoup) -> Iterator[Tag]:
-        for id in self.CoreIdentifiers.COMMENT_IDS:
+        for id in self.Selectors.COMMENT_IDS:
             commment_selector = f"div#{id}"
             comment = soup.select_one(commment_selector)
             if comment is None:
@@ -89,11 +79,17 @@ class LDDSource(Source):
             yield comment
 
     def _extract_paragraphs(self, comments: Iterator[Tag]) -> Iterator[Tag]:
-        header_pattern = self.CoreIdentifiers.HEADER_PATTERN
+        header_pattern = self.Selectors.HEADER_PATTERN
         for comment in comments:
             ps = comment.select("p")
             for paragraph in ps:
-                first_child = paragraph.find(True, recursive=False)
+                search = paragraph
+                while True:
+                    first_child = search.find(True, recursive=False)
+                    if first_child is None or first_child.name != "br":
+                        break
+                    search = first_child
+
                 if first_child is None or first_child.name != "strong":
                     continue
 
@@ -161,30 +157,74 @@ class LDDSource(Source):
         return str(anchor.get("href"))
 
 
-class STONEWARSSource(Source):
+class LDRSource(Source, EurobricksBlueprint, register=True):
+    NAME = SourceName.LDR
+    URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
+
+    class Selectors(EurobricksBlueprint.Selectors):
+        COMMENT_IDS = ["comment-849700_wrap", "comment-850037_wrap"]
+        HEADER_PATTERN = "Star Wars"
+
+    @override
+    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
+        soup = self._get_soup(session)
+        return super().extract(soup)
+
+    @override
+    def _get_soup(self, session: requests.Session) -> BeautifulSoup:
+        response = session.get(self.URL)
+        response.raise_for_status()
+
+        token = "[newline]"
+        lines: list[str] = []
+        for line in response.text.splitlines():
+            stripped = line.lstrip(" \t")
+            indent = line[: len(line) - len(stripped)]
+            if stripped.startswith(token):
+                stripped = "</p><p>" + stripped.removeprefix(token)
+            lines.append(indent + stripped.replace(token, "<br>"))
+
+        html = "\n".join(lines)
+        soup = BeautifulSoup(html, "lxml")
+
+        return soup
+
+
+class LDDSource(Source, EurobricksBlueprint, register=True):
+    NAME = SourceName.LDD
+    URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
+
+    class Selectors(EurobricksBlueprint.Selectors):
+        COMMENT_IDS = ["comment-722512_wrap", "comment-722523_wrap", "comment-722547_wrap", "comment-727293_wrap"]
+        HEADER_PATTERN = "Star Wars"
+
+    @override
+    def scrape(self, session: requests.Session) -> list[ScrapeResult]:
+        soup = self._get_soup(session)
+        return super().extract(soup)
+
+
+class StoneWarsSource(Source, register=True):
     NAME = SourceName.STONE_WARS
     URL = "https://stonewars.com/star-wars/all-sets/"
+    REGISTER = True
 
-    class CoreIdentifiers:
+    class Selectors:
         TABLE_ID = "table_1"
         SETNR_COLUMN = "Setnr."
         NAME_COLUMN = "Name"
 
+    @override
     def scrape(self, session: requests.Session) -> list[ScrapeResult]:
-        response = session.get(self.URL)
-        response.raise_for_status()
-
-        soup = BeautifulSoup(response.text, "lxml")
-
+        soup = self._get_soup(session)
         table = self._extract_table(soup)
         indices = self._extract_column_indices(table)
         rows = self._extract_rows(table)
         results = self._extract_results(rows, indices)
-
         return results
 
     def _extract_table(self, soup: BeautifulSoup) -> Tag:
-        table_selector = f"table#{self.CoreIdentifiers.TABLE_ID}"
+        table_selector = f"table#{self.Selectors.TABLE_ID}"
         table = soup.select_one(table_selector)
         if table is None:
             raise ResourceNotFoundError(soup, table_selector)
@@ -194,11 +234,11 @@ class STONEWARSSource(Source):
     def _extract_column_indices(self, table: Tag) -> tuple[int, int]:
         headers = [th.get_text(strip=True) for th in table.select("thead th")]
 
-        setnr_column = self.CoreIdentifiers.SETNR_COLUMN
+        setnr_column = self.Selectors.SETNR_COLUMN
         if setnr_column not in headers:
             raise ResourceNotFoundError(table, setnr_column)
 
-        name_column = self.CoreIdentifiers.NAME_COLUMN
+        name_column = self.Selectors.NAME_COLUMN
         if name_column not in headers:
             raise ResourceNotFoundError(table, name_column)
 
@@ -206,13 +246,13 @@ class STONEWARSSource(Source):
 
     def _extract_rows(self, table: Tag) -> Iterator[Tag]:
         rows = table.select("tbody tr")
-        self.logger.info(f"Found {len(rows)} rows in table#{self.CoreIdentifiers.TABLE_ID}")
+        self.logger.info(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
         for row in rows:
             yield row
 
     def _extract_results(self, rows: Iterator[Tag], indices: tuple[int, int]) -> list[ScrapeResult]:
         setnr_index, name_index = indices
-        table_id = self.CoreIdentifiers.TABLE_ID
+        table_id = self.Selectors.TABLE_ID
         required_cells = max(setnr_index, name_index) + 1
 
         results: list[ScrapeResult] = []
