@@ -39,3 +39,9 @@ class SetsCatalog:
         payload = asdict(self, dict_factory=lambda x: {k: v for (k, v) in x if v is not None})
         with open(filepath, "w") as file_handle:
             json.dump(payload, file_handle, indent=2, ensure_ascii=True)
+
+
+def convert_results_to_catalog(results: list[SetOverview]) -> SetsCatalog:
+    total_count = len(results)
+    unique_count = len({s.id for s in results})
+    return SetsCatalog(total_count=total_count, unique_count=unique_count, sets=results)

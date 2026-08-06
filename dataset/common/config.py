@@ -12,7 +12,6 @@ class PreprocessConfig:
 
 
 @dataclass
-@dataclass
 class BlenderConfig:
     base_scene: Path
     addons: list[str] = field(default_factory=list)

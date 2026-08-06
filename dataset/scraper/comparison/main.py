@@ -3,13 +3,12 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from ast import Set
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
-import scripts.logger  # noqa: F401
-from scripts.examine.models import SetOverview, SetsCatalog, SourceName
+import common  # noqa: F401
+from scraper.models import SetsCatalog, SourceName
 
 logger = logging.getLogger(__name__)
 
@@ -79,7 +78,7 @@ def _parse_args() -> argparse.Namespace:
             "Compare two previously scraped set lists. Reports how many of the reference [STONE_WARS] "
             "source's set IDs the candidate source also holds, and which ones it misses."
         ),
-        epilog="Set lists are produced by 'python -m scripts.examine.scrape_lists'.",
+        epilog="Set lists are produced by 'python -m scraper.lists.main'.",
     )
     parser.add_argument(
         "candidates",
@@ -135,7 +134,7 @@ def main() -> None:
 
         except FileNotFoundError as e:
             logger.error(
-                "No scraped list at %s. Download the lists first using 'scripts.examine.scrape_lists'",
+                "No scraped list at %s. Download the lists first using 'scraper.lists.main'",
                 e.filename,
             )
 

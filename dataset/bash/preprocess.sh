@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 set -euo pipefail
 
-blender --background --python ./scripts/preprocess.py >/dev/null &
+blender --background --python ./renderer/preprocess.py >/dev/null &
 BLENDER_PID=$!
 
 cleanup() {
