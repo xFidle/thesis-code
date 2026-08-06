@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import argparse
 import enum
-import json
 import logging
 import re
 from abc import ABC, abstractmethod
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, Iterator, overload, override
@@ -16,7 +15,7 @@ from bs4 import BeautifulSoup, Tag
 
 import scripts.logger  # noqa: F401
 from scripts.examine.exception import ExtractionError, ResourceNotFoundError, ScrapeError
-from scripts.examine.models import SetOverview, SourceName
+from scripts.examine.models import SetOverview, SetsCatalog, SourceName
 
 _SOURCES: dict[str, type[Source]] = {}
 _ALL = "ALL"
@@ -41,7 +40,7 @@ class Source(ABC):
         return soup
 
     @abstractmethod
-    def scrape(self, session: requests.Session) -> list[SetOverview]: ...
+    def scrape(self, session: requests.Session) -> SetsCatalog: ...
 
 
 class EurobricksBlueprint:
@@ -51,12 +50,12 @@ class EurobricksBlueprint:
         COMMENT_IDS: ClassVar[list[str]]
         HEADER_PATTERN: ClassVar[str]
 
-    def extract(self, soup: BeautifulSoup) -> list[SetOverview]:
+    def extract(self, soup: BeautifulSoup) -> SetsCatalog:
         comments = self._extract_comments(soup)
         paragraphs = self._extract_paragraphs(comments)
         anchors = self._extract_anchors(paragraphs)
         results = self._extract_results(anchors)
-        return results
+        return SetsCatalog(count=len(results), sets=results)
 
     def _extract_comments(self, soup: BeautifulSoup) -> Iterator[Tag]:
         for id in self.Selectors.COMMENT_IDS:
@@ -154,7 +153,7 @@ class LDRSource(Source, EurobricksBlueprint, register=True):
         HEADER_PATTERN = "Star Wars"
 
     @override
-    def scrape(self, session: requests.Session) -> list[SetOverview]:
+    def scrape(self, session: requests.Session) -> SetsCatalog:
         soup = self._get_soup(session)
         return super().extract(soup)
 
@@ -187,11 +186,12 @@ class LDDSource(Source, EurobricksBlueprint, register=True):
         HEADER_PATTERN = "Star Wars"
 
     @override
-    def scrape(self, session: requests.Session) -> list[SetOverview]:
+    def scrape(self, session: requests.Session) -> SetsCatalog:
         soup = self._get_soup(session)
         return super().extract(soup)
 
 
+# TODO: add more sources, not only first table
 class StoneWarsSource(Source, register=True):
     NAME = SourceName.STONE_WARS
     URL = "https://stonewars.com/star-wars/all-sets/"
@@ -203,13 +203,13 @@ class StoneWarsSource(Source, register=True):
         NAME_COLUMN = "Name"
 
     @override
-    def scrape(self, session: requests.Session) -> list[SetOverview]:
+    def scrape(self, session: requests.Session) -> SetsCatalog:
         soup = self._get_soup(session)
         table = self._extract_table(soup)
         indices = self._extract_column_indices(table)
         rows = self._extract_rows(table)
         results = self._extract_results(rows, indices)
-        return results
+        return SetsCatalog(count=len(results), sets=results)
 
     def _extract_table(self, soup: BeautifulSoup) -> Tag:
         table_selector = f"table#{self.Selectors.TABLE_ID}"
@@ -285,25 +285,16 @@ def _selected(names: list[str]) -> list[type[Source]]:
     return [_SOURCES[name] for name in names if not (name in seen or seen.add(name))]
 
 
-def _save_results(results: list[SetOverview], filepath: Path) -> None:
-    payload = {
-        "count": len(results),
-        "sets": [asdict(result, dict_factory=lambda x: {k: v for (k, v) in x if v is not None}) for result in results],
-    }
-    with open(filepath, "w") as file_handle:
-        json.dump(payload, file_handle, indent=2, ensure_ascii=True)
-
-
 def main() -> None:
     args = _parse_args()
     with requests.Session() as session:
         for source in _selected(args.sources):
             try:
-                results = source().scrape(session)
-                source.logger.info(f"Scraped {len(results)} sets from {source.URL!r}")
+                catalog = source().scrape(session)
+                source.logger.info(f"Scraped {catalog.count} sets from {source.URL!r}")
 
                 filepath = Path(args.output_dir) / f"{source.NAME.lower()}.json"
-                _save_results(results, filepath)
+                catalog.save(filepath)
                 source.logger.info(f"Saved results to {filepath}")
 
             except Exception as e:

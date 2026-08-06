@@ -9,7 +9,7 @@ from pathlib import Path
 from typing import Callable
 
 import scripts.logger  # noqa: F401
-from scripts.examine.models import SetOverview, SourceName
+from scripts.examine.models import SetOverview, SetsCatalog, SourceName
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +30,7 @@ class ComparisionResult:
     common: ComparisionRecord
     missing: ComparisionRecord
 
-    def write_report(self, filename: Path) -> None:
+    def save(self, filename: Path) -> None:
         with open(filename, "w") as file_handle:
             default_fn: Callable[[str | set[str]], list[str] | str] = lambda o: (
                 sorted(o) if isinstance(o, set) else str(o)
@@ -38,14 +38,9 @@ class ComparisionResult:
             json.dump(asdict(self), file_handle, indent=2, default=default_fn)
 
 
-def _load(filename: Path) -> list[SetOverview]:
-    with open(filename) as file_handle:
-        return [SetOverview(**item) for item in json.load(file_handle)]
-
-
-def _compare_against(reference: list[SetOverview], candidate: list[SetOverview]) -> ComparisionResult:
-    reference_ids = {set.id for set in reference}
-    candidate_ids = {set.id for set in candidate}
+def _compare_against(reference: SetsCatalog, candidate: SetsCatalog) -> ComparisionResult:
+    reference_ids = {set.id for set in reference.sets}
+    candidate_ids = {set.id for set in candidate.sets}
 
     intersection = reference_ids & candidate_ids
     intersection_percent = len(intersection) / len(reference_ids) * 100 if reference_ids else 0.0
@@ -127,15 +122,15 @@ def main() -> None:
         candidate_name = candidate_source.lower()
         try:
             logger.info("Comparing %s against %s", _REFERENCE, candidate_source)
-            reference = _load(reference_filename)
+            reference = SetsCatalog.load(reference_filename)
 
             candidate_filename = input_dir / f"{candidate_name}.json"
-            candidate = _load(candidate_filename)
+            candidate = SetsCatalog.load(candidate_filename)
 
             result = _compare_against(reference, candidate)
             if output_dir:
                 output_filename = output_dir / f"{reference_name}_vs_{candidate_name}.json"
-                result.write_report(output_filename)
+                result.save(output_filename)
                 logger.info("Saved comparison report to %s", output_filename)
 
         except FileNotFoundError as e:
