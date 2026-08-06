@@ -5,8 +5,10 @@ from pathlib import Path
 
 
 class SourceName(StrEnum):
-    LDR = "LDR"
-    LDD = "LDD"
+    EUROBRICKS_LDR = "EUROBRICKS_LDR"
+    EUROBRICKS_LDD = "EUROBRICKS_LDD"
+    SEYMOURIA_LDR = "SEYMOURIA_LDR"
+    SEYMOURIA_LDD = "SEYMOURIA_LDD"
     STONE_WARS = "STONE_WARS"
 
 
@@ -19,14 +21,19 @@ class SetOverview:
 
 @dataclass
 class SetsCatalog:
-    count: int
+    total_count: int
+    unique_count: int
     sets: list[SetOverview]
 
     @classmethod
     def load(cls, filepath: Path) -> "SetsCatalog":
         with open(filepath) as file_handle:
             payload = json.load(file_handle)
-        return cls(count=payload["count"], sets=[SetOverview(**item) for item in payload["sets"]])
+        return cls(
+            total_count=payload["total_count"],
+            unique_count=payload["unique_count"],
+            sets=[SetOverview(**item) for item in payload["sets"]],
+        )
 
     def save(self, filepath: Path) -> None:
         payload = asdict(self, dict_factory=lambda x: {k: v for (k, v) in x if v is not None})
