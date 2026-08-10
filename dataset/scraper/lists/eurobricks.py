@@ -12,9 +12,7 @@ from scraper.lists.source import Source
 from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog
 
 
-class EurobricksBlueprint:
-    logger: logging.Logger
-
+class EurobricksBlueprint(Source, register=False):
     class Selectors:
         COMMENT_IDS: ClassVar[list[str]]
         HEADER_PATTERN: ClassVar[str]
@@ -75,7 +73,7 @@ class EurobricksBlueprint:
                 id = self._find_set_id(anchor)
                 name = self._find_set_name(anchor)
                 url = self._find_set_url(anchor)
-                result = SetOverview(id=id, name=name, url=url)
+                result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
             except ExtractionError as e:
                 self.logger.warning(f"Failed to extract results: {e}")
@@ -113,7 +111,7 @@ class EurobricksBlueprint:
         return str(anchor.get("href"))
 
 
-class EurobricksLDRSource(Source, EurobricksBlueprint, register=True):
+class EurobricksLDRSource(EurobricksBlueprint, register=True):
     NAME = SourceName.EUROBRICKS_LDR
     URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
 
@@ -146,7 +144,7 @@ class EurobricksLDRSource(Source, EurobricksBlueprint, register=True):
         return soup
 
 
-class EurobricksLDDSource(Source, EurobricksBlueprint, register=True):
+class EurobricksLDDSource(EurobricksBlueprint, register=True):
     NAME = SourceName.EUROBRICKS_LDD
     URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
 

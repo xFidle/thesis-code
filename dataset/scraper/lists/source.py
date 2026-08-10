@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 class Source(ABC):
     NAME: ClassVar[SourceName]
     URL: ClassVar[str]
+    logger: logging.LoggerAdapter[logging.Logger]
 
     def __init_subclass__(cls, register: bool = True, **kw: dict[str, Any]) -> None:
         super().__init_subclass__(**kw)

@@ -13,9 +13,7 @@ from scraper.lists.source import Source
 from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog
 
 
-class SeymouriaBlueprint:
-    logger: logging.Logger
-
+class SeymouriaBlueprint(Source, register=False):
     class Selectors:
         TABLE_ID: ClassVar[str]
 
@@ -50,7 +48,7 @@ class SeymouriaBlueprint:
             try:
                 id, name = self._find_set_id_and_name(cell.get_text(strip=True))
                 url = self._find_set_url(cell, domain)
-                result = SetOverview(id=id, name=name, url=url)
+                result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
             except ExtractionError as e:
                 self.logger.warning(f"Failed to extract results: {e}")
@@ -77,7 +75,7 @@ class SeymouriaBlueprint:
         return urljoin(domain, str(anchor.get("href")))
 
 
-class SeymouriaLDRSource(Source, SeymouriaBlueprint, register=True):
+class SeymouriaLDRSource(SeymouriaBlueprint, register=True):
     NAME = SourceName.SEYMOURIA_LDR
     URL = "https://seymouria.pl/Download/official-lego-sets-ldr.php"
 
@@ -90,7 +88,7 @@ class SeymouriaLDRSource(Source, SeymouriaBlueprint, register=True):
         return super().extract(soup, self.URL)
 
 
-class SeymouriaLDDSource(Source, SeymouriaBlueprint, register=True):
+class SeymouriaLDDSource(SeymouriaBlueprint, register=True):
     NAME = SourceName.SEYMOURIA_LDD
     URL = "https://seymouria.pl/Download/official-lego-sets-lxf.php"
 
