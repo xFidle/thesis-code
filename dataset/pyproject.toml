@@ -29,6 +29,11 @@ pythonpath = ["."]
 typeCheckingMode = "strict"
 reportUnusedImport = "none"
 
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+reportPrivateUsage = "none"
+extraPaths = ["."]
+
 [tool.ruff]
 line-length = 120
 indent-width = 4
