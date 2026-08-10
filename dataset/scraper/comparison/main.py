@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Callable
 
 import common  # noqa: F401
+from scraper.comparison.compare import compare_against
 from scraper.models import SetsCatalog, SourceName
 
 logger = logging.getLogger(__name__)
@@ -15,61 +16,6 @@ logger = logging.getLogger(__name__)
 _ALL = "ALL"
 _REFERENCE = SourceName.STONE_WARS
 _CANDIDATES = [source for source in sorted(SourceName) if source != _REFERENCE]
-
-
-@dataclass
-class ComparisionRecord:
-    count: int
-    percent: float
-    data: set[str]
-
-
-@dataclass
-class ComparisionResult:
-    common: ComparisionRecord
-    missing: ComparisionRecord
-
-    def save(self, filename: Path) -> None:
-        with open(filename, "w") as file_handle:
-            default_fn: Callable[[str | set[str]], list[str] | str] = lambda o: (
-                sorted(o) if isinstance(o, set) else str(o)
-            )
-            json.dump(asdict(self), file_handle, indent=2, default=default_fn)
-
-
-def _compare_against(reference: SetsCatalog, candidate: SetsCatalog) -> ComparisionResult:
-    reference_ids = {set.id for set in reference.sets}
-    candidate_ids = {set.id for set in candidate.sets}
-
-    intersection = reference_ids & candidate_ids
-    intersection_percent = len(intersection) / len(reference_ids) * 100 if reference_ids else 0.0
-    common = ComparisionRecord(
-        count=len(intersection),
-        percent=intersection_percent,
-        data=intersection,
-    )
-    logger.info(
-        "Found %d of %d reference sets in candidate (%.2f%%)",
-        common.count,
-        len(reference_ids),
-        common.percent,
-    )
-
-    difference = reference_ids - candidate_ids
-    difference_percent = len(difference) / len(reference_ids) * 100 if reference_ids else 0.0
-    missing = ComparisionRecord(
-        count=len(difference),
-        percent=difference_percent,
-        data=difference,
-    )
-    logger.info(
-        "Missing %d of %d reference sets from candidate (%.2f%%)",
-        missing.count,
-        len(reference_ids),
-        missing.percent,
-    )
-
-    return ComparisionResult(common=common, missing=missing)
 
 
 def _parse_args() -> argparse.Namespace:
@@ -103,7 +49,7 @@ def _parse_args() -> argparse.Namespace:
 
 
 def _selected(names: list[str]) -> list[SourceName]:
-    if not names or _ALL in names:
+    if _ALL in names:
         return list(_CANDIDATES)
     seen: set[str] = set()
     return [SourceName(name) for name in names if not (name in seen or seen.add(name))]
@@ -126,7 +72,7 @@ def main() -> None:
             candidate_filename = input_dir / f"{candidate_name}.json"
             candidate = SetsCatalog.load(candidate_filename)
 
-            result = _compare_against(reference, candidate)
+            result = compare_against(reference, candidate)
             if output_dir:
                 output_filename = output_dir / f"{reference_name}_vs_{candidate_name}.json"
                 result.save(output_filename)
