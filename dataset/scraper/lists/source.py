@@ -15,6 +15,11 @@ logger = logging.getLogger(__name__)
 
 
 class Source(ABC):
+    """
+    Base for a single scrapeable listing of LEGO sets.
+    Subclasses self-register in SOURCES.
+    """
+
     NAME: ClassVar[SourceName]
     URL: ClassVar[str]
     logger: logging.LoggerAdapter[logging.Logger]

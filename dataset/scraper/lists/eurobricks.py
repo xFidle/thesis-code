@@ -13,6 +13,8 @@ from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results
 
 
 class EurobricksBlueprint(Source, register=False):
+    """Shared extraction logic for Eurobricks key-topic posts that list sets as forum-comment paragraphs."""
+
     class Selectors:
         COMMENT_IDS: ClassVar[list[str]]
         HEADER_PATTERN: ClassVar[str]
@@ -112,6 +114,8 @@ class EurobricksBlueprint(Source, register=False):
 
 
 class EurobricksLDRSource(EurobricksBlueprint, register=True):
+    """Star Wars sets recreated in LDraw, from the Eurobricks 'made in LDraw' key topic."""
+
     NAME = SourceName.EUROBRICKS_LDR
     URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
 
@@ -145,6 +149,8 @@ class EurobricksLDRSource(EurobricksBlueprint, register=True):
 
 
 class EurobricksLDDSource(EurobricksBlueprint, register=True):
+    """Star Wars sets recreated in LDD, from the Eurobricks 'made in LDD' key topic."""
+
     NAME = SourceName.EUROBRICKS_LDD
     URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
 

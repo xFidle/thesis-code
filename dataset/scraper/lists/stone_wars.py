@@ -11,6 +11,11 @@ from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results
 
 
 class StoneWarsSource(Source, register=True):
+    """
+    Star Wars set index from stonewars.com.
+    Is considered as source of truth when other catalogs are compared against it
+    """
+
     NAME = SourceName.STONE_WARS
     URL = "https://stonewars.com/star-wars/all-sets/"
 

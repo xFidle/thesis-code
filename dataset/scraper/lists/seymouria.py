@@ -14,6 +14,11 @@ from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results
 
 
 class SeymouriaBlueprint(Source, register=False):
+    """
+    Shared extraction logic for seymouria download tables.
+    Scrapes every listed set, with no Star Wars filtering.
+    """
+
     class Selectors:
         TABLE_ID: ClassVar[str]
 
@@ -76,6 +81,8 @@ class SeymouriaBlueprint(Source, register=False):
 
 
 class SeymouriaLDRSource(SeymouriaBlueprint, register=True):
+    """LEGO sets recreated in LDraw, scraped from the seymouria download table."""
+
     NAME = SourceName.SEYMOURIA_LDR
     URL = "https://seymouria.pl/Download/official-lego-sets-ldr.php"
 
@@ -89,6 +96,8 @@ class SeymouriaLDRSource(SeymouriaBlueprint, register=True):
 
 
 class SeymouriaLDDSource(SeymouriaBlueprint, register=True):
+    """LEGO sets recreated in LDD, scraped from the seymouria download table."""
+
     NAME = SourceName.SEYMOURIA_LDD
     URL = "https://seymouria.pl/Download/official-lego-sets-lxf.php"
 
