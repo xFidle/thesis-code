@@ -18,7 +18,12 @@ dependencies = [
 [dependency-groups]
 dev = [
     "fake-bpy-module-5-0>=20260128",
+    "pytest>=8.4",
 ]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.basedpyright]
 typeCheckingMode = "strict"

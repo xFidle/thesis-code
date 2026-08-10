@@ -51,8 +51,11 @@ class SeymouriaBlueprint(Source, register=False):
                 continue
 
             try:
-                id, name = self._find_set_id_and_name(cell.get_text(strip=True))
+                cell_text = cell.get_text(strip=True)
+
+                id, name = self._find_set_id_and_name(cell_text)
                 url = self._find_set_url(cell, domain)
+
                 result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
             except ExtractionError as e:

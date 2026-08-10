@@ -72,9 +72,13 @@ class EurobricksBlueprint(Source, register=False):
         results: list[SetOverview] = []
         for anchor in anchors:
             try:
-                id = self._find_set_id(anchor)
-                name = self._find_set_name(anchor)
+                id_text = anchor.get_text(strip=True)
+                name_text = self._text_after(anchor)
+
+                id = self._find_set_id(id_text)
+                name = self._find_set_name(name_text)
                 url = self._find_set_url(anchor)
+
                 result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
             except ExtractionError as e:
@@ -82,29 +86,27 @@ class EurobricksBlueprint(Source, register=False):
 
         return results
 
-    def _find_set_id(self, anchor: Tag) -> str:
-        set_number_pattern = r"^\d+(?:-\d+)?$"
-
-        id = anchor.get_text(strip=True)
-        if not re.match(set_number_pattern, id):
-            raise ExtractionError(f"Anchor text {id!r} is not a set number")
-
-        return id
-
-    def _find_set_name(self, anchor: Tag) -> str:
-        set_name_pattern = r"^-\s*(.+?)\s*-\s*by\s*$"
-        anchor_text = anchor.get_text(strip=True)
-
+    def _text_after(self, anchor: Tag) -> str:
         sibling = anchor.next_sibling
         if sibling is None:
-            raise ExtractionError(f"Anchor {anchor_text!r} is not followed by a name")
+            raise ExtractionError(f"Anchor {anchor.get_text(strip=True)!r} is not followed by a name")
 
-        name = str(sibling).strip()
-        match = re.match(set_name_pattern, name)
+        return str(sibling).strip()
+
+    def _find_set_id(self, text: str) -> str:
+        set_number_pattern = r"^\d+(?:-\d+)?$"
+
+        if not re.match(set_number_pattern, text):
+            raise ExtractionError(f"Anchor text {text!r} is not a set number")
+
+        return text
+
+    def _find_set_name(self, text: str) -> str:
+        set_name_pattern = r"^-\s*(.+?)\s*-\s*by\s*$"
+
+        match = re.match(set_name_pattern, text)
         if match is None:
-            raise ExtractionError(
-                f"Set name {name!r} under anchor {anchor!r} does not match the '- <name> - by' format"
-            )
+            raise ExtractionError(f"Set name {text!r} does not match the '- <name> - by' format")
 
         return match.group(1)
 
