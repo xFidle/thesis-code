@@ -44,17 +44,6 @@ class SetsCatalog:
             json.dump(payload, file_handle, indent=2, ensure_ascii=True)
 
 
-def merge(s1: SetsCatalog, s2: SetsCatalog) -> SetsCatalog:
-    merged_sets = [*s1.sets, *s2.sets]
-    total_count = len(merged_sets)
-    unique_count = len({s.id for s in merged_sets})
-    return SetsCatalog(
-        total_count=total_count,
-        unique_count=unique_count,
-        sets=merged_sets,
-    )
-
-
 def convert_results_to_catalog(results: list[SetOverview]) -> SetsCatalog:
     total_count = len(results)
     unique_count = len({s.id for s in results})
@@ -63,3 +52,8 @@ def convert_results_to_catalog(results: list[SetOverview]) -> SetsCatalog:
         unique_count=unique_count,
         sets=results,
     )
+
+
+def merge(s1: SetsCatalog, s2: SetsCatalog) -> SetsCatalog:
+    merged_sets = [*s1.sets, *s2.sets]
+    return convert_results_to_catalog(merged_sets)
