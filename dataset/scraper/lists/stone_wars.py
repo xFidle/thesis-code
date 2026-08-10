@@ -75,7 +75,7 @@ class StoneWarsSource(Source, register=True):
 
             id = cells[setnr_index].get_text(strip=True)
             name = cells[name_index].get_text(strip=True)
-            result = SetOverview(id=id, name=name)
+            result = SetOverview(id=id, source=self.NAME, name=name)
             results.append(result)
 
         return results
