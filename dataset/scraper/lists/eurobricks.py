@@ -89,10 +89,11 @@ class EurobricksBlueprint(Source, register=False):
 
                 id = self._resolve_set_id(id_text)
                 name = self._resolve_set_name(name_text)
-                url = str(nodes.url_id.get("href"))
 
+                url = str(nodes.url_id.get("href"))
                 result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
+
             except MalforemdHTML as e:
                 self.logger.warning(f"Failed to extract results: {e}")
 

@@ -25,8 +25,8 @@ class SeymouriaBlueprint(Source, register=False):
 
     @dataclass(frozen=True)
     class SetNodes:
-        filename_node: Tag
-        url_node: Tag
+        id_name: Tag
+        url: Tag
 
     def _extract_with_params(self, soup: BeautifulSoup, domain: str) -> SetsCatalog:
         rows = self._extract_nodes(soup)
@@ -55,17 +55,18 @@ class SeymouriaBlueprint(Source, register=False):
 
             yield self.SetNodes(filename_node, url_node)
 
-    def _extract_results(self, rows: Iterator[SetNodes], domain: str) -> list[SetOverview]:
+    def _extract_results(self, set_nodes: Iterator[SetNodes], domain: str) -> list[SetOverview]:
         results: list[SetOverview] = []
-        for row in rows:
+        for nodes in set_nodes:
             try:
-                cell_text = row.filename_node.get_text(strip=True)
+                id_name_text = nodes.id_name.get_text(strip=True)
 
-                id, name = self._resolve_set_id_and_name(cell_text)
-                url = urljoin(domain, str(row.url_node.get("href")))
+                id, name = self._resolve_set_id_and_name(id_name_text)
+                url = urljoin(domain, str(nodes.url.get("href")))
 
                 result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
+
             except MalforemdHTML as e:
                 self.logger.warning(f"Failed to extract results: {e}")
 

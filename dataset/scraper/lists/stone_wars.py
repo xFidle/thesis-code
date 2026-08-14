@@ -82,8 +82,10 @@ class StoneWarsSource(Source, register=True):
             try:
                 id = nodes.id.get_text(strip=True)
                 name = nodes.name.get_text(strip=True)
+
                 result = SetOverview(id=id, source=self.NAME, name=name)
                 results.append(result)
+
             except MalforemdHTML as e:
                 self.logger.warning(f"Failed to extract results: {e}")
 
