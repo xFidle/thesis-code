@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import astuple, dataclass
+from datetime import date, datetime
 from tarfile import ExtractError
 from typing import Iterator, override
 
@@ -25,11 +26,19 @@ class StoneWarsSource(Source, register=True):
         TABLE_ID = "table_1"
         SETNR_COLUMN = "Setnr."
         NAME_COLUMN = "Name"
+        RELEASE_COLUMN = "Release"
+
+    @dataclass(frozen=True)
+    class TableIndices:
+        setnr: int
+        name: int
+        release: int
 
     @dataclass(frozen=True)
     class SetNodes:
         id: Tag
         name: Tag
+        release: Tag
 
     @override
     def _extract(self, soup: BeautifulSoup) -> SetsCatalog:
@@ -47,7 +56,7 @@ class StoneWarsSource(Source, register=True):
 
         return table
 
-    def _extract_column_indices(self, table: Tag) -> tuple[int, int]:
+    def _extract_column_indices(self, table: Tag) -> TableIndices:
         headers = [th.get_text(strip=True) for th in table.select("thead th")]
 
         setnr_column = self.Selectors.SETNR_COLUMN
@@ -58,23 +67,31 @@ class StoneWarsSource(Source, register=True):
         if name_column not in headers:
             raise ResourceNotFoundError(table, name_column)
 
-        return headers.index(setnr_column), headers.index(name_column)
+        release_column = self.Selectors.RELEASE_COLUMN
+        if release_column not in headers:
+            raise ResourceNotFoundError(table, release_column)
 
-    def _extract_nodes(self, table: Tag, indices: tuple[int, int]) -> Iterator[SetNodes]:
+        return self.TableIndices(
+            headers.index(setnr_column),
+            headers.index(name_column),
+            headers.index(release_column),
+        )
+
+    def _extract_nodes(self, table: Tag, indices: TableIndices) -> Iterator[SetNodes]:
         rows = table.select("tbody tr")
         self.logger.info(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
 
-        setnr_index, name_index = indices
-        required_cells = max(setnr_index, name_index) + 1
+        required_cells = max(astuple(indices)) + 1
         for i, row in enumerate(rows, start=1):
             cells = row.select("td")
             if len(cells) < required_cells:
                 raise MalforemdHTML(f"Table row {i} does not contain at least {required_cells} columns")
 
-            id_node = cells[setnr_index]
-            name_node = cells[name_index]
+            id_node = cells[indices.setnr]
+            name_node = cells[indices.name]
+            release_node = cells[indices.release]
 
-            yield self.SetNodes(id_node, name_node)
+            yield self.SetNodes(id_node, name_node, release_node)
 
     def _extract_results(self, set_nodes: Iterator[SetNodes]) -> list[SetOverview]:
         results: list[SetOverview] = []
@@ -82,6 +99,17 @@ class StoneWarsSource(Source, register=True):
             try:
                 id = nodes.id.get_text(strip=True)
                 name = nodes.name.get_text(strip=True)
+
+                try:
+                    date_str = nodes.release.get_text(strip=True)
+                    d = datetime.strptime(date_str, "%Y, %m").date()
+                    if d > date.today():
+                        self.logger.warning(f"Date {d.strftime('%Y, %m')!r} for set {id!r} is in future")
+                        continue
+
+                except ValueError as e:
+                    self.logger.warning(f"Date for set {id!r} set is invalid: {e}")
+                    continue
 
                 result = SetOverview(id=id, source=self.NAME, name=name)
                 results.append(result)
