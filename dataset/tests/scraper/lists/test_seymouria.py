@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from scraper.exceptions import ExtractionError
+from scraper.exceptions import MalforemdHTML
 from scraper.lists.seymouria import SeymouriaLDRSource
 
 
@@ -23,7 +23,7 @@ def source() -> SeymouriaLDRSource:
     ],
 )
 def test_find_set_id_and_name(source: SeymouriaLDRSource, filename: str, expected: tuple[str, str]) -> None:
-    assert source._find_set_id_and_name(filename) == expected
+    assert source._resolve_set_id_and_name(filename) == expected
 
 
 @pytest.mark.parametrize(
@@ -37,5 +37,5 @@ def test_find_set_id_and_name(source: SeymouriaLDRSource, filename: str, expecte
     ],
 )
 def test_find_set_id_and_name_rejects(source: SeymouriaLDRSource, filename: str) -> None:
-    with pytest.raises(ExtractionError):
-        source._find_set_id_and_name(filename)
+    with pytest.raises(MalforemdHTML):
+        source._resolve_set_id_and_name(filename)

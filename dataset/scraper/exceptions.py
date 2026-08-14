@@ -28,5 +28,5 @@ class ResourceNotFoundError(ScrapeError):
 
 
 # TODO: extend capabilities/descriptions if needed
-class ExtractionError(ScrapeError):
+class MalforemdHTML(ScrapeError):
     pass

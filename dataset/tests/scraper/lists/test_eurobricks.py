@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from scraper.exceptions import ExtractionError
+from scraper.exceptions import MalforemdHTML
 from scraper.lists.eurobricks import EurobricksLDRSource
 
 
@@ -19,7 +19,7 @@ def source() -> EurobricksLDRSource:
     ],
 )
 def test_find_set_id(source: EurobricksLDRSource, text: str) -> None:
-    assert source._find_set_id(text) == text
+    assert source._resolve_set_id(text) == text
 
 
 @pytest.mark.parametrize(
@@ -33,8 +33,8 @@ def test_find_set_id(source: EurobricksLDRSource, text: str) -> None:
     ],
 )
 def test_find_set_id_rejects(source: EurobricksLDRSource, text: str) -> None:
-    with pytest.raises(ExtractionError):
-        source._find_set_id(text)
+    with pytest.raises(MalforemdHTML):
+        source._resolve_set_id(text)
 
 
 @pytest.mark.parametrize(
@@ -47,7 +47,7 @@ def test_find_set_id_rejects(source: EurobricksLDRSource, text: str) -> None:
     ],
 )
 def test_find_set_name(source: EurobricksLDRSource, text: str, expected: str) -> None:
-    assert source._find_set_name(text) == expected
+    assert source._resolve_set_name(text) == expected
 
 
 @pytest.mark.parametrize(
@@ -60,5 +60,5 @@ def test_find_set_name(source: EurobricksLDRSource, text: str, expected: str) ->
     ],
 )
 def test_find_set_name_rejects(source: EurobricksLDRSource, text: str) -> None:
-    with pytest.raises(ExtractionError):
-        source._find_set_name(text)
+    with pytest.raises(MalforemdHTML):
+        source._resolve_set_name(text)

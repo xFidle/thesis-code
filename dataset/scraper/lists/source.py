@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from typing import Any, ClassVar
+from dataclasses import dataclass
+from functools import reduce
+from typing import Any, ClassVar, Iterator
 
 import requests
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Tag
 
-from scraper.models import SetOverview, SetsCatalog, SourceName
+from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog, merge
 
 SOURCES: dict[str, type[Source]] = {}
 
@@ -22,6 +24,7 @@ class Source(ABC):
 
     NAME: ClassVar[SourceName]
     URL: ClassVar[str]
+
     logger: logging.LoggerAdapter[logging.Logger]
 
     def __init_subclass__(cls, register: bool = True, **kw: dict[str, Any]) -> None:
@@ -30,11 +33,21 @@ class Source(ABC):
             SOURCES[cls.NAME] = cls
             cls.logger = logging.LoggerAdapter(logger, {"scope": cls.NAME})
 
-    def _get_soup(self, session: requests.Session) -> BeautifulSoup:
-        response = session.get(self.URL)
+    def scrape(self, session: requests.Session) -> SetsCatalog:
+        catalogs = [self._extract(soup) for soup in self._soups(session)]
+        return reduce(lambda s1, s2: merge(s1, s2), catalogs, SetsCatalog(0, 0, []))
+
+    def _soups(self, session: requests.Session) -> Iterator[BeautifulSoup]:
+        yield self._get_soup(session)
+
+    def _get_soup(self, session: requests.Session, **kw: str) -> BeautifulSoup:
+        return BeautifulSoup(self._get_html(session, **kw), "lxml")
+
+    def _get_html(self, session: requests.Session, **kw: str) -> str:
+        url = self.URL.format(**kw) if kw else self.URL
+        response = session.get(url)
         response.raise_for_status()
-        soup = BeautifulSoup(response.text, "lxml")
-        return soup
+        return response.text
 
     @abstractmethod
-    def scrape(self, session: requests.Session) -> SetsCatalog: ...
+    def _extract(self, soup: BeautifulSoup) -> SetsCatalog: ...

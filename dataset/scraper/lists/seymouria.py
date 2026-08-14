@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import logging
 import re
+from dataclasses import dataclass
 from typing import ClassVar, Iterator, override
 from urllib.parse import urljoin
 
 import requests
 from bs4 import BeautifulSoup, Tag
 
-from scraper.exceptions import ExtractionError, ResourceNotFoundError
+from scraper.exceptions import MalforemdHTML, ResourceNotFoundError
 from scraper.lists.source import Source
 from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog
 
@@ -22,65 +23,64 @@ class SeymouriaBlueprint(Source, register=False):
     class Selectors:
         TABLE_ID: ClassVar[str]
 
-    def extract(self, soup: BeautifulSoup, domain: str) -> SetsCatalog:
-        table = self._extract_table(soup)
-        rows = self._extract_rows(table)
+    @dataclass(frozen=True)
+    class SetNodes:
+        filename_node: Tag
+        url_node: Tag
+
+    def _extract_with_params(self, soup: BeautifulSoup, domain: str) -> SetsCatalog:
+        rows = self._extract_nodes(soup)
         results = self._extract_results(rows, domain)
         return convert_results_to_catalog(results)
 
-    def _extract_table(self, soup: BeautifulSoup) -> Tag:
+    def _extract_nodes(self, soup: BeautifulSoup) -> Iterator[SetNodes]:
         table_selector = f"table#{self.Selectors.TABLE_ID}"
         table = soup.select_one(table_selector)
         if table is None:
             raise ResourceNotFoundError(soup, table_selector)
-        return table
 
-    def _extract_rows(self, table: Tag) -> Iterator[Tag]:
         rows = table.select("tbody tr")
         self.logger.info(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
+
         for row in rows:
-            yield row
+            td_selector = "td"
+            filename_node = row.select_one(td_selector)
+            if filename_node is None:
+                raise ResourceNotFoundError(row, td_selector)
 
-    def _extract_results(self, rows: Iterator[Tag], domain: str) -> list[SetOverview]:
-        table_id = self.Selectors.TABLE_ID
+            anchor_selector = "a[href]"
+            url_node = row.select_one(anchor_selector)
+            if url_node is None:
+                raise ResourceNotFoundError(row, anchor_selector)
+
+            yield self.SetNodes(filename_node, url_node)
+
+    def _extract_results(self, rows: Iterator[SetNodes], domain: str) -> list[SetOverview]:
         results: list[SetOverview] = []
-        for number, row in enumerate(rows, start=1):
-            cell = row.select_one("td")
-            if cell is None:
-                self.logger.warning(f"Skipping malformed row {number} of table#{table_id}: has no cells")
-                continue
-
+        for row in rows:
             try:
-                cell_text = cell.get_text(strip=True)
+                cell_text = row.filename_node.get_text(strip=True)
 
-                id, name = self._find_set_id_and_name(cell_text)
-                url = self._find_set_url(cell, domain)
+                id, name = self._resolve_set_id_and_name(cell_text)
+                url = urljoin(domain, str(row.url_node.get("href")))
 
                 result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
-            except ExtractionError as e:
+            except MalforemdHTML as e:
                 self.logger.warning(f"Failed to extract results: {e}")
 
         return results
 
-    def _find_set_id_and_name(self, filename: str) -> tuple[str, str]:
+    def _resolve_set_id_and_name(self, filename: str) -> tuple[str, str]:
         filename_pattern = r"^(\d+(?:-\d+)?)[\s_]+(.+)\.[A-Za-z0-9]+$"
         match = re.match(filename_pattern, filename)
         if match is None:
-            raise ExtractionError(
+            raise MalforemdHTML(
                 f"Filename {filename!r} does not match the '<set-number> <set-name>.<extension>' format"
             )
 
         id, name = match.group(1), match.group(2)
         return id, name.replace("_", " ").strip()
-
-    def _find_set_url(self, cell: Tag, domain: str) -> str | None:
-        anchor = cell.select_one("a[href]")
-        if anchor is None:
-            self.logger.warning(f"Cell {cell.get_text(strip=True)!r} holds no download link")
-            return None
-
-        return urljoin(domain, str(anchor.get("href")))
 
 
 class SeymouriaLDRSource(SeymouriaBlueprint, register=True):
@@ -93,9 +93,8 @@ class SeymouriaLDRSource(SeymouriaBlueprint, register=True):
         TABLE_ID = "Extension2"
 
     @override
-    def scrape(self, session: requests.Session) -> SetsCatalog:
-        soup = self._get_soup(session)
-        return super().extract(soup, self.URL)
+    def _extract(self, soup: BeautifulSoup) -> SetsCatalog:
+        return super()._extract_with_params(soup, domain=self.URL)
 
 
 class SeymouriaLDDSource(SeymouriaBlueprint, register=True):
@@ -108,6 +107,5 @@ class SeymouriaLDDSource(SeymouriaBlueprint, register=True):
         TABLE_ID = "Extension2"
 
     @override
-    def scrape(self, session: requests.Session) -> SetsCatalog:
-        soup = self._get_soup(session)
-        return super().extract(soup, self.URL)
+    def _extract(self, soup: BeautifulSoup) -> SetsCatalog:
+        return super()._extract_with_params(soup, domain=self.URL)

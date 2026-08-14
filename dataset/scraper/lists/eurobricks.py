@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 import re
+from dataclasses import dataclass
 from typing import ClassVar, Iterator, override
 
 import requests
 from bs4 import BeautifulSoup, Tag
+from bs4.element import PageElement
 
-from scraper.exceptions import ExtractionError, ResourceNotFoundError
+from scraper.exceptions import MalforemdHTML, ResourceNotFoundError
 from scraper.lists.source import Source
 from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog
 
@@ -19,10 +21,16 @@ class EurobricksBlueprint(Source, register=False):
         COMMENT_IDS: ClassVar[list[str]]
         HEADER_PATTERN: ClassVar[str]
 
-    def extract(self, soup: BeautifulSoup) -> SetsCatalog:
+    @dataclass(frozen=True)
+    class SetNodes:
+        name: PageElement
+        url_id: Tag
+
+    @override
+    def _extract(self, soup: BeautifulSoup) -> SetsCatalog:
         comments = self._extract_comments(soup)
         paragraphs = self._extract_paragraphs(comments)
-        anchors = self._extract_anchors(paragraphs)
+        anchors = self._extract_nodes(paragraphs)
         results = self._extract_results(anchors)
         return convert_results_to_catalog(results)
 
@@ -55,7 +63,7 @@ class EurobricksBlueprint(Source, register=False):
 
                 yield paragraph
 
-    def _extract_anchors(self, paragraphs: Iterator[Tag]) -> Iterator[Tag]:
+    def _extract_nodes(self, paragraphs: Iterator[Tag]) -> Iterator[SetNodes]:
         for paragraph in paragraphs:
             strong = paragraph.find("strong")
             assert strong is not None
@@ -66,57 +74,50 @@ class EurobricksBlueprint(Source, register=False):
             anchors = paragraph.select("a[href]")
             self.logger.info(f"Found {len(anchors)} sets under paragraph {header!r}")
             for anchor in anchors:
-                yield anchor
+                sibling = anchor.next_sibling
+                if sibling is None:
+                    raise MalforemdHTML(f"Anchor {anchor.get_text(strip=True)!r} is not followed by a name")
 
-    def _extract_results(self, anchors: Iterator[Tag]) -> list[SetOverview]:
+                yield self.SetNodes(name=sibling, url_id=anchor)
+
+    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> list[SetOverview]:
         results: list[SetOverview] = []
-        for anchor in anchors:
+        for nodes in set_nodes:
             try:
-                id_text = anchor.get_text(strip=True)
-                name_text = self._text_after(anchor)
+                id_text = nodes.url_id.get_text(strip=True)
+                name_text = str(nodes.name).strip()
 
-                id = self._find_set_id(id_text)
-                name = self._find_set_name(name_text)
-                url = self._find_set_url(anchor)
+                id = self._resolve_set_id(id_text)
+                name = self._resolve_set_name(name_text)
+                url = str(nodes.url_id.get("href"))
 
                 result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
-            except ExtractionError as e:
+            except MalforemdHTML as e:
                 self.logger.warning(f"Failed to extract results: {e}")
 
         return results
 
-    def _text_after(self, anchor: Tag) -> str:
-        sibling = anchor.next_sibling
-        if sibling is None:
-            raise ExtractionError(f"Anchor {anchor.get_text(strip=True)!r} is not followed by a name")
-
-        return str(sibling).strip()
-
-    def _find_set_id(self, text: str) -> str:
+    def _resolve_set_id(self, text: str) -> str:
         set_number_pattern = r"^\d+(?:-\d+)?$"
 
         if not re.match(set_number_pattern, text):
-            raise ExtractionError(f"Anchor text {text!r} is not a set number")
+            raise MalforemdHTML(f"Anchor text {text!r} is not a set number")
 
         return text
 
-    def _find_set_name(self, text: str) -> str:
+    def _resolve_set_name(self, text: str) -> str:
         set_name_pattern = r"^-\s*(.+?)\s*-\s*by\s*$"
 
         match = re.match(set_name_pattern, text)
         if match is None:
-            raise ExtractionError(f"Set name {text!r} does not match the '- <name> - by' format")
+            raise MalforemdHTML(f"Set name {text!r} does not match the '- <name> - by' format")
 
         return match.group(1)
 
-    def _find_set_url(self, anchor: Tag) -> str:
-        assert anchor.has_attr("href")
-        return str(anchor.get("href"))
-
 
 class EurobricksLDRSource(EurobricksBlueprint, register=True):
-    """Star Wars sets recreated in LDraw, from the Eurobricks 'made in LDraw' key topic."""
+    """Star Wars sets recreated in LDraw, scraped from the Eurobricks 'made in LDraw' key topic."""
 
     NAME = SourceName.EUROBRICKS_LDR
     URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
@@ -126,12 +127,7 @@ class EurobricksLDRSource(EurobricksBlueprint, register=True):
         HEADER_PATTERN = "Star Wars"
 
     @override
-    def scrape(self, session: requests.Session) -> SetsCatalog:
-        soup = self._get_soup(session)
-        return super().extract(soup)
-
-    @override
-    def _get_soup(self, session: requests.Session) -> BeautifulSoup:
+    def _get_soup(self, session: requests.Session, **kwargs: str) -> BeautifulSoup:
         response = session.get(self.URL)
         response.raise_for_status()
 
@@ -151,7 +147,7 @@ class EurobricksLDRSource(EurobricksBlueprint, register=True):
 
 
 class EurobricksLDDSource(EurobricksBlueprint, register=True):
-    """Star Wars sets recreated in LDD, from the Eurobricks 'made in LDD' key topic."""
+    """Star Wars sets recreated in LDD, scraped from the Eurobricks 'made in LDD' key topic."""
 
     NAME = SourceName.EUROBRICKS_LDD
     URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
@@ -159,8 +155,3 @@ class EurobricksLDDSource(EurobricksBlueprint, register=True):
     class Selectors(EurobricksBlueprint.Selectors):
         COMMENT_IDS = ["comment-722512_wrap", "comment-722523_wrap", "comment-722547_wrap", "comment-727293_wrap"]
         HEADER_PATTERN = "Star Wars"
-
-    @override
-    def scrape(self, session: requests.Session) -> SetsCatalog:
-        soup = self._get_soup(session)
-        return super().extract(soup)

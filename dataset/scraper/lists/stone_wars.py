@@ -1,11 +1,13 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
+from tarfile import ExtractError
 from typing import Iterator, override
 
 import requests
 from bs4 import BeautifulSoup, Tag
 
-from scraper.exceptions import ResourceNotFoundError
+from scraper.exceptions import MalforemdHTML, ResourceNotFoundError
 from scraper.lists.source import Source
 from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog
 
@@ -24,16 +26,17 @@ class StoneWarsSource(Source, register=True):
         SETNR_COLUMN = "Setnr."
         NAME_COLUMN = "Name"
 
-    @override
-    def scrape(self, session: requests.Session) -> SetsCatalog:
-        soup = self._get_soup(session)
-        return self.extract(soup)
+    @dataclass(frozen=True)
+    class SetNodes:
+        id: Tag
+        name: Tag
 
-    def extract(self, soup: BeautifulSoup) -> SetsCatalog:
+    @override
+    def _extract(self, soup: BeautifulSoup) -> SetsCatalog:
         table = self._extract_table(soup)
         indices = self._extract_column_indices(table)
-        rows = self._extract_rows(table)
-        results = self._extract_results(rows, indices)
+        nodes = self._extract_nodes(table, indices)
+        results = self._extract_results(nodes)
         return convert_results_to_catalog(results)
 
     def _extract_table(self, soup: BeautifulSoup) -> Tag:
@@ -57,30 +60,31 @@ class StoneWarsSource(Source, register=True):
 
         return headers.index(setnr_column), headers.index(name_column)
 
-    def _extract_rows(self, table: Tag) -> Iterator[Tag]:
+    def _extract_nodes(self, table: Tag, indices: tuple[int, int]) -> Iterator[SetNodes]:
         rows = table.select("tbody tr")
         self.logger.info(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
-        for row in rows:
-            yield row
 
-    def _extract_results(self, rows: Iterator[Tag], indices: tuple[int, int]) -> list[SetOverview]:
         setnr_index, name_index = indices
-        table_id = self.Selectors.TABLE_ID
         required_cells = max(setnr_index, name_index) + 1
-
-        results: list[SetOverview] = []
-        for number, row in enumerate(rows, start=1):
+        for i, row in enumerate(rows, start=1):
             cells = row.select("td")
             if len(cells) < required_cells:
-                self.logger.warning(
-                    f"Skipping malformed row {number} of table#{table_id}: "
-                    f"has {len(cells)} cells, needs {required_cells}"
-                )
-                continue
+                raise MalforemdHTML(f"Table row {i} does not contain at least {required_cells} columns")
 
-            id = cells[setnr_index].get_text(strip=True)
-            name = cells[name_index].get_text(strip=True)
-            result = SetOverview(id=id, source=self.NAME, name=name)
-            results.append(result)
+            id_node = cells[setnr_index]
+            name_node = cells[name_index]
+
+            yield self.SetNodes(id_node, name_node)
+
+    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> list[SetOverview]:
+        results: list[SetOverview] = []
+        for nodes in set_nodes:
+            try:
+                id = nodes.id.get_text(strip=True)
+                name = nodes.name.get_text(strip=True)
+                result = SetOverview(id=id, source=self.NAME, name=name)
+                results.append(result)
+            except MalforemdHTML as e:
+                self.logger.warning(f"Failed to extract results: {e}")
 
         return results
