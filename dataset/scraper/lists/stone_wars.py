@@ -8,9 +8,16 @@ from typing import Iterator, override
 import requests
 from bs4 import BeautifulSoup, Tag
 
-from scraper.exceptions import MalforemdHTML, ResourceNotFoundError
+from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound, HTMLTextFormatError
 from scraper.lists.source import Source
-from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog
+from scraper.models import (
+    ScrapeMetadata,
+    ScrapeResult,
+    SetOverview,
+    SetsCatalog,
+    SourceName,
+    convert_results_to_catalog,
+)
 
 
 class StoneWarsSource(Source, register=True):
@@ -41,18 +48,18 @@ class StoneWarsSource(Source, register=True):
         release: Tag
 
     @override
-    def _extract(self, soup: BeautifulSoup) -> SetsCatalog:
+    def _extract(self, soup: BeautifulSoup) -> ScrapeResult:
         table = self._extract_table(soup)
         indices = self._extract_column_indices(table)
         nodes = self._extract_nodes(table, indices)
-        results = self._extract_results(nodes)
-        return convert_results_to_catalog(results)
+        results, metadata = self._extract_results(nodes)
+        return ScrapeResult(convert_results_to_catalog(results), metadata)
 
     def _extract_table(self, soup: BeautifulSoup) -> Tag:
         table_selector = f"table#{self.Selectors.TABLE_ID}"
         table = soup.select_one(table_selector)
         if table is None:
-            raise ResourceNotFoundError(soup, table_selector)
+            raise HTMLNodeNotFound(soup, table_selector)
 
         return table
 
@@ -61,15 +68,15 @@ class StoneWarsSource(Source, register=True):
 
         setnr_column = self.Selectors.SETNR_COLUMN
         if setnr_column not in headers:
-            raise ResourceNotFoundError(table, setnr_column)
+            raise HTMLNodeNotFound(table, setnr_column)
 
         name_column = self.Selectors.NAME_COLUMN
         if name_column not in headers:
-            raise ResourceNotFoundError(table, name_column)
+            raise HTMLNodeNotFound(table, name_column)
 
         release_column = self.Selectors.RELEASE_COLUMN
         if release_column not in headers:
-            raise ResourceNotFoundError(table, release_column)
+            raise HTMLNodeNotFound(table, release_column)
 
         return self.TableIndices(
             headers.index(setnr_column),
@@ -85,7 +92,7 @@ class StoneWarsSource(Source, register=True):
         for i, row in enumerate(rows, start=1):
             cells = row.select("td")
             if len(cells) < required_cells:
-                raise MalforemdHTML(f"Table row {i} does not contain at least {required_cells} columns")
+                raise HTMLMalformedError(f"Table row {i} does not contain at least {required_cells} columns")
 
             id_node = cells[indices.setnr]
             name_node = cells[indices.name]
@@ -93,28 +100,38 @@ class StoneWarsSource(Source, register=True):
 
             yield self.SetNodes(id_node, name_node, release_node)
 
-    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> list[SetOverview]:
+    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> tuple[list[SetOverview], ScrapeMetadata]:
         results: list[SetOverview] = []
+        kept = 0
+        skipped = 0
+
         for nodes in set_nodes:
             try:
                 id = nodes.id.get_text(strip=True)
                 name = nodes.name.get_text(strip=True)
+                date_str = nodes.release.get_text(strip=True)
 
-                try:
-                    date_str = nodes.release.get_text(strip=True)
-                    d = datetime.strptime(date_str, "%Y, %m").date()
-                    if d > date.today():
-                        self.logger.warning(f"Date {d.strftime('%Y, %m')!r} for set {id!r} is in future")
-                        continue
-
-                except ValueError as e:
-                    self.logger.warning(f"Date for set {id!r} set is invalid: {e}")
+                release = self._resolve_release_date(date_str)
+                if release > date.today():
+                    self.logger.debug(f"Skipping set {id!r}: release {date_str!r} is in the future")
+                    skipped += 1
                     continue
 
                 result = SetOverview(id=id, source=self.NAME, name=name)
                 results.append(result)
+                kept += 1
 
-            except MalforemdHTML as e:
-                self.logger.warning(f"Failed to extract results: {e}")
+            except HTMLError as e:
+                self.logger.debug(f"{e}")
+                skipped += 1
 
-        return results
+        scrape_metadata = ScrapeMetadata(seen=kept + skipped, kept=kept, skipped=skipped)
+        return results, scrape_metadata
+
+    def _resolve_release_date(self, text: str) -> date:
+        release_pattern = "%Y, %m"
+
+        try:
+            return datetime.strptime(text, release_pattern).date()
+        except ValueError:
+            raise HTMLTextFormatError(f"Release {text!r} does not match the '<year>, <month>' format") from None

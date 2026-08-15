@@ -1,4 +1,6 @@
-from .logger import LoggerConfig, setup_root_logger
+from common.logger import LoggerConfig, setup_root_logger
 
-config = LoggerConfig()
-setup_root_logger(config)
+__all__ = [
+    "LoggerConfig",
+    "setup_root_logger",
+]

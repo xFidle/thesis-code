@@ -9,7 +9,17 @@ from typing import Any, ClassVar, Iterator
 import requests
 from bs4 import BeautifulSoup, Tag
 
-from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog, merge
+from scraper.models import (
+    ScrapeMetadata,
+    ScrapeResult,
+    SetOverview,
+    SetsCatalog,
+    SourceName,
+    convert_results_to_catalog,
+    merge_catalogs,
+    merge_metada,
+    merge_scrape_result,
+)
 
 SOURCES: dict[str, type[Source]] = {}
 
@@ -33,9 +43,9 @@ class Source(ABC):
             SOURCES[cls.NAME] = cls
             cls.logger = logging.LoggerAdapter(logger, {"scope": cls.NAME})
 
-    def scrape(self, session: requests.Session) -> SetsCatalog:
-        catalogs = [self._extract(soup) for soup in self._soups(session)]
-        return reduce(lambda s1, s2: merge(s1, s2), catalogs, SetsCatalog(0, 0, []))
+    def scrape(self, session: requests.Session) -> ScrapeResult:
+        results = [self._extract(soup) for soup in self._soups(session)]
+        return reduce(lambda r1, r2: merge_scrape_result(r1, r2), results, ScrapeResult.default())
 
     def _soups(self, session: requests.Session) -> Iterator[BeautifulSoup]:
         yield self._get_soup(session)
@@ -50,4 +60,4 @@ class Source(ABC):
         return response.text
 
     @abstractmethod
-    def _extract(self, soup: BeautifulSoup) -> SetsCatalog: ...
+    def _extract(self, soup: BeautifulSoup) -> ScrapeResult: ...

@@ -9,9 +9,16 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup, Tag
 
-from scraper.exceptions import MalforemdHTML, ResourceNotFoundError
+from scraper.exceptions import HTMLError, HTMLNodeNotFound, HTMLTextFormatError
 from scraper.lists.source import Source
-from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog
+from scraper.models import (
+    ScrapeMetadata,
+    ScrapeResult,
+    SetOverview,
+    SetsCatalog,
+    SourceName,
+    convert_results_to_catalog,
+)
 
 
 class SeymouriaBlueprint(Source, register=False):
@@ -28,16 +35,16 @@ class SeymouriaBlueprint(Source, register=False):
         id_name: Tag
         url: Tag
 
-    def _extract_with_params(self, soup: BeautifulSoup, domain: str) -> SetsCatalog:
+    def _extract_with_params(self, soup: BeautifulSoup, domain: str) -> ScrapeResult:
         rows = self._extract_nodes(soup)
-        results = self._extract_results(rows, domain)
-        return convert_results_to_catalog(results)
+        results, metadata = self._extract_results(rows, domain)
+        return ScrapeResult(convert_results_to_catalog(results), metadata)
 
     def _extract_nodes(self, soup: BeautifulSoup) -> Iterator[SetNodes]:
         table_selector = f"table#{self.Selectors.TABLE_ID}"
         table = soup.select_one(table_selector)
         if table is None:
-            raise ResourceNotFoundError(soup, table_selector)
+            raise HTMLNodeNotFound(soup, table_selector)
 
         rows = table.select("tbody tr")
         self.logger.info(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
@@ -46,17 +53,20 @@ class SeymouriaBlueprint(Source, register=False):
             td_selector = "td"
             filename_node = row.select_one(td_selector)
             if filename_node is None:
-                raise ResourceNotFoundError(row, td_selector)
+                raise HTMLNodeNotFound(row, td_selector)
 
             anchor_selector = "a[href]"
             url_node = row.select_one(anchor_selector)
             if url_node is None:
-                raise ResourceNotFoundError(row, anchor_selector)
+                raise HTMLNodeNotFound(row, anchor_selector)
 
             yield self.SetNodes(filename_node, url_node)
 
-    def _extract_results(self, set_nodes: Iterator[SetNodes], domain: str) -> list[SetOverview]:
+    def _extract_results(self, set_nodes: Iterator[SetNodes], domain: str) -> tuple[list[SetOverview], ScrapeMetadata]:
         results: list[SetOverview] = []
+        kept = 0
+        skipped = 0
+
         for nodes in set_nodes:
             try:
                 id_name_text = nodes.id_name.get_text(strip=True)
@@ -66,17 +76,20 @@ class SeymouriaBlueprint(Source, register=False):
 
                 result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
+                kept += 1
 
-            except MalforemdHTML as e:
-                self.logger.warning(f"Failed to extract results: {e}")
+            except HTMLError as e:
+                self.logger.debug(f"{e}")
+                skipped += 1
 
-        return results
+        scrape_metadata = ScrapeMetadata(seen=kept + skipped, kept=kept, skipped=skipped)
+        return results, scrape_metadata
 
     def _resolve_set_id_and_name(self, filename: str) -> tuple[str, str]:
         filename_pattern = r"^(\d+(?:-\d+)?)[\s_]+(.+)\.[A-Za-z0-9]+$"
         match = re.match(filename_pattern, filename)
         if match is None:
-            raise MalforemdHTML(
+            raise HTMLTextFormatError(
                 f"Filename {filename!r} does not match the '<set-number> <set-name>.<extension>' format"
             )
 
@@ -94,7 +107,7 @@ class SeymouriaLDRSource(SeymouriaBlueprint, register=True):
         TABLE_ID = "Extension2"
 
     @override
-    def _extract(self, soup: BeautifulSoup) -> SetsCatalog:
+    def _extract(self, soup: BeautifulSoup) -> ScrapeResult:
         return super()._extract_with_params(soup, domain=self.URL)
 
 
@@ -108,5 +121,5 @@ class SeymouriaLDDSource(SeymouriaBlueprint, register=True):
         TABLE_ID = "Extension2"
 
     @override
-    def _extract(self, soup: BeautifulSoup) -> SetsCatalog:
+    def _extract(self, soup: BeautifulSoup) -> ScrapeResult:
         return super()._extract_with_params(soup, domain=self.URL)

@@ -7,7 +7,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Callable
 
-import common  # noqa: F401
+from common import LoggerConfig, setup_root_logger
 from scraper.comparison.compare import compare_against
 from scraper.models import SetsCatalog, SourceName
 
@@ -35,15 +35,21 @@ def _parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "input",
-        type=Path,
+        type=str,
         metavar="INPUT_DIR",
         help="Directory holding the scraped '<source>.json' lists",
     )
     parser.add_argument(
-        "--output",
-        type=Path,
+        "--output-dir",
+        type=str,
         metavar="OUTPUT_DIR",
         help="Directory to write the '<reference>_vs_<candidate>.json' report to",
+    )
+    parser.add_argument(
+        "--log-level",
+        choices=[logging.getLevelName(l) for l in [logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR]],
+        metavar="LOG_LEVEL",
+        help="Logging level",
     )
     return parser.parse_args()
 
@@ -62,6 +68,9 @@ def main() -> None:
 
     reference_name = _REFERENCE.lower()
     reference_filename = input_dir / f"{reference_name}.json"
+
+    logger_config = LoggerConfig(level=args.log_level)
+    setup_root_logger(logger_config)
 
     for candidate_source in _selected(args.candidates):
         candidate_name = candidate_source.lower()

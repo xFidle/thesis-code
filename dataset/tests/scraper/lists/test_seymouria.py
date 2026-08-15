@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from scraper.exceptions import MalforemdHTML
+from scraper.exceptions import HTMLTextFormatError
 from scraper.lists.seymouria import SeymouriaLDRSource
 
 
@@ -37,5 +37,5 @@ def test_find_set_id_and_name(source: SeymouriaLDRSource, filename: str, expecte
     ],
 )
 def test_find_set_id_and_name_rejects(source: SeymouriaLDRSource, filename: str) -> None:
-    with pytest.raises(MalforemdHTML):
+    with pytest.raises(HTMLTextFormatError):
         source._resolve_set_id_and_name(filename)

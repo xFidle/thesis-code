@@ -4,7 +4,7 @@ from pathlib import Path
 
 import pytest
 
-from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog, merge
+from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog, merge_catalogs
 
 _ANY_SOURCE = next(iter(SourceName))
 
@@ -47,14 +47,14 @@ def test_convert_results_to_catalog_keeps_every_row() -> None:
 def test_merge_recomputes_counts(
     left: list[SetOverview], right: list[SetOverview], expected_total: int, expected_unique: int
 ) -> None:
-    merged = merge(convert_results_to_catalog(left), convert_results_to_catalog(right))
+    merged = merge_catalogs(convert_results_to_catalog(left), convert_results_to_catalog(right))
     assert (merged.total_count, merged.unique_count) == (expected_total, expected_unique)
 
 
 def test_merge_preserves_left_then_right_order() -> None:
     left = [_set("75192"), _set("10179")]
     right = [_set("7965")]
-    merged = merge(convert_results_to_catalog(left), convert_results_to_catalog(right))
+    merged = merge_catalogs(convert_results_to_catalog(left), convert_results_to_catalog(right))
     assert merged.sets == left + right
 
 

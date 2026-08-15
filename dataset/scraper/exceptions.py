@@ -1,15 +1,29 @@
 from __future__ import annotations
 
+from enum import StrEnum
+
 from bs4 import BeautifulSoup, Tag
 
 
-class ScrapeError(Exception):
-    pass
+class HTMLAssumption(StrEnum):
+    NODES_EXISTANCE = "NODES_EXISTANCE"
+    NODES_RELATIONS = "NODES_RELATIONS"
+    TEXT_FORMAT = "TEXT_FORMAT"
 
 
-class ResourceNotFoundError(ScrapeError):
+def assumption_to_str(type: HTMLAssumption) -> str:
+    return type.value.replace("_", " ").lower()
+
+
+class HTMLError(Exception):
+    def __init__(self, msg: str, html_assumption: HTMLAssumption) -> None:
+        super().__init__(f"Assumptions about HTML {assumption_to_str(html_assumption)} were not met: {msg}")
+
+
+class HTMLNodeNotFound(HTMLError):
     def __init__(self, scope: Tag, resource: str) -> None:
-        super().__init__(f"{resource!r} not found under {self._describe(scope)}")
+        msg = f"{resource!r} not found under {self._describe(scope)}"
+        super().__init__(msg, HTMLAssumption.NODES_EXISTANCE)
 
     @classmethod
     def _path(cls, scope: Tag | BeautifulSoup) -> str:
@@ -27,6 +41,11 @@ class ResourceNotFoundError(ScrapeError):
         return tag.name
 
 
-# TODO: extend capabilities/descriptions if needed
-class MalforemdHTML(ScrapeError):
-    pass
+class HTMLMalformedError(HTMLError):
+    def __init__(self, msg: str) -> None:
+        super().__init__(msg, HTMLAssumption.NODES_RELATIONS)
+
+
+class HTMLTextFormatError(HTMLError):
+    def __init__(self, msg: str) -> None:
+        super().__init__(msg, HTMLAssumption.TEXT_FORMAT)

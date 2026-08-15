@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from scraper.exceptions import MalforemdHTML
+from scraper.exceptions import HTMLTextFormatError
 from scraper.lists.eurobricks import EurobricksLDRSource
 
 
@@ -33,7 +33,7 @@ def test_find_set_id(source: EurobricksLDRSource, text: str) -> None:
     ],
 )
 def test_find_set_id_rejects(source: EurobricksLDRSource, text: str) -> None:
-    with pytest.raises(MalforemdHTML):
+    with pytest.raises(HTMLTextFormatError):
         source._resolve_set_id(text)
 
 
@@ -60,5 +60,5 @@ def test_find_set_name(source: EurobricksLDRSource, text: str, expected: str) ->
     ],
 )
 def test_find_set_name_rejects(source: EurobricksLDRSource, text: str) -> None:
-    with pytest.raises(MalforemdHTML):
+    with pytest.raises(HTMLTextFormatError):
         source._resolve_set_name(text)

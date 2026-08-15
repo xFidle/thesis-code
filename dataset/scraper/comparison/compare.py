@@ -9,14 +9,14 @@ from scraper.models import SetsCatalog
 logger = logging.getLogger(__name__)
 
 
-@dataclass
+@dataclass(frozen=True)
 class ComparisionRecord:
     count: int
     percent: float
     data: set[str]
 
 
-@dataclass
+@dataclass(frozen=True)
 class ComparisionResult:
     common: ComparisionRecord
     missing: ComparisionRecord

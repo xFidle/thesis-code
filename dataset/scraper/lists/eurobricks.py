@@ -9,9 +9,16 @@ import requests
 from bs4 import BeautifulSoup, Tag
 from bs4.element import PageElement
 
-from scraper.exceptions import MalforemdHTML, ResourceNotFoundError
+from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound, HTMLTextFormatError
 from scraper.lists.source import Source
-from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog
+from scraper.models import (
+    ScrapeMetadata,
+    ScrapeResult,
+    SetOverview,
+    SetsCatalog,
+    SourceName,
+    convert_results_to_catalog,
+)
 
 
 class EurobricksBlueprint(Source, register=False):
@@ -27,19 +34,19 @@ class EurobricksBlueprint(Source, register=False):
         url_id: Tag
 
     @override
-    def _extract(self, soup: BeautifulSoup) -> SetsCatalog:
+    def _extract(self, soup: BeautifulSoup) -> ScrapeResult:
         comments = self._extract_comments(soup)
         paragraphs = self._extract_paragraphs(comments)
         anchors = self._extract_nodes(paragraphs)
-        results = self._extract_results(anchors)
-        return convert_results_to_catalog(results)
+        results, metadata = self._extract_results(anchors)
+        return ScrapeResult(convert_results_to_catalog(results), metadata)
 
     def _extract_comments(self, soup: BeautifulSoup) -> Iterator[Tag]:
         for id in self.Selectors.COMMENT_IDS:
             commment_selector = f"div#{id}"
             comment = soup.select_one(commment_selector)
             if comment is None:
-                raise ResourceNotFoundError(soup, commment_selector)
+                raise HTMLNodeNotFound(soup, commment_selector)
             yield comment
 
     def _extract_paragraphs(self, comments: Iterator[Tag]) -> Iterator[Tag]:
@@ -73,15 +80,19 @@ class EurobricksBlueprint(Source, register=False):
 
             anchors = paragraph.select("a[href]")
             self.logger.info(f"Found {len(anchors)} sets under paragraph {header!r}")
+
             for anchor in anchors:
                 sibling = anchor.next_sibling
                 if sibling is None:
-                    raise MalforemdHTML(f"Anchor {anchor.get_text(strip=True)!r} is not followed by a name")
+                    raise HTMLMalformedError(f"Anchor {anchor.get_text(strip=True)!r} is not followed by a name")
 
                 yield self.SetNodes(name=sibling, url_id=anchor)
 
-    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> list[SetOverview]:
+    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> tuple[list[SetOverview], ScrapeMetadata]:
         results: list[SetOverview] = []
+        kept = 0
+        skipped = 0
+
         for nodes in set_nodes:
             try:
                 id_text = nodes.url_id.get_text(strip=True)
@@ -93,17 +104,20 @@ class EurobricksBlueprint(Source, register=False):
                 url = str(nodes.url_id.get("href"))
                 result = SetOverview(id=id, name=name, source=self.NAME, url=url)
                 results.append(result)
+                kept += 1
 
-            except MalforemdHTML as e:
-                self.logger.warning(f"Failed to extract results: {e}")
+            except HTMLError as e:
+                self.logger.debug(f"{e}")
+                skipped += 1
 
-        return results
+        scrape_metadata = ScrapeMetadata(seen=kept + skipped, kept=kept, skipped=skipped)
+        return results, scrape_metadata
 
     def _resolve_set_id(self, text: str) -> str:
         set_number_pattern = r"^\d+(?:-\d+)?$"
 
         if not re.match(set_number_pattern, text):
-            raise MalforemdHTML(f"Anchor text {text!r} is not a set number")
+            raise HTMLTextFormatError(f"Anchor text {text!r} is not a set number")
 
         return text
 
@@ -112,7 +126,7 @@ class EurobricksBlueprint(Source, register=False):
 
         match = re.match(set_name_pattern, text)
         if match is None:
-            raise MalforemdHTML(f"Set name {text!r} does not match the '- <name> - by' format")
+            raise HTMLTextFormatError(f"Set name {text!r} does not match the '- <name> - by' format")
 
         return match.group(1)
 
