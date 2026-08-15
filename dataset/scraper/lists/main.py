@@ -32,9 +32,11 @@ class ScrapeArguments:
     output_dir: Path
 
 
-def _scrape(source: Source, args: ScrapeArguments) -> ScrapeResult | None:
+def _scrape(source: Source, session: requests.Session) -> ScrapeResult | None:
     try:
-        result = source.scrape(args.session)
+        result = source.scrape(session)
+        source.logger.info(f"Scraped {source.URL!r}: {result.summary}")
+        return result
 
     except HTMLError as e:
         source.logger.warning(f"Markup of {source.URL!r} no longer matches the selectors: {e}")
@@ -48,18 +50,15 @@ def _scrape(source: Source, args: ScrapeArguments) -> ScrapeResult | None:
         source.logger.error(f"Encountered unknown error: {e}", exc_info=True)
         return None
 
-    source.logger.info(f"Scraped {source.URL!r}: {result.summarize}")
-    return result
-
 
 def _scrape_individual(args: ScrapeArguments) -> None:
     for source in args.sources:
         source = source()
-        result = _scrape(source, args)
+        result = _scrape(source, args.session)
         if result is None:
             continue
 
-        filepath = args.output_dir / f"{source.NAME.lower()}.json"
+        filepath = args.output_dir / f"{source.NAME.normalize()}.json"
         result.catalog.save(filepath)
         source.logger.info(f"Saved scrape catalog to {filepath!r}")
 
@@ -67,12 +66,12 @@ def _scrape_individual(args: ScrapeArguments) -> None:
 def _scrape_combined(args: ScrapeArguments) -> None:
     # Skipp STONE_WARS as it is considered as refrenece
     sources = [s for s in args.sources if s.NAME != SourceName.STONE_WARS]
-    results = [r for source in sources if (r := _scrape(source(), args)) is not None]
+    results = [r for source in sources if (r := _scrape(source(), args.session)) is not None]
 
     combined = reduce(lambda s1, s2: merge_scrape_result(s1, s2), results, ScrapeResult.default())
-    logger.info(f"Merged sources {' '.join(s.NAME for s in sources)} into one catalog: {combined.summarize}")
+    logger.info(f"Merged sources {' '.join(s.NAME for s in sources)} into one catalog: {combined.summary}")
 
-    filepath = args.output_dir / f"{'_'.join(s.NAME.lower() for s in sources)}.json"
+    filepath = args.output_dir / f"{Mode.COMBINED.lower()}.json"
     combined.catalog.save(filepath)
     logger.info(f"Saved results to {filepath}")
 

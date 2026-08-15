@@ -4,11 +4,12 @@ import argparse
 import json
 import logging
 from dataclasses import asdict, dataclass
+from enum import StrEnum
 from pathlib import Path
-from typing import Callable
+from typing import Callable, cast
 
 from common import LoggerConfig, setup_root_logger
-from scraper.comparison.compare import compare_against
+from scraper.comparison.compare import ComparisionResult, compare_against
 from scraper.models import SetsCatalog, SourceName
 
 logger = logging.getLogger(__name__)
@@ -18,29 +19,44 @@ _REFERENCE = SourceName.STONE_WARS
 _CANDIDATES = [source for source in sorted(SourceName) if source != _REFERENCE]
 
 
+def _compare(candidate: SourceName, lists_dir: Path) -> ComparisionResult | None:
+    try:
+        reference_filename = lists_dir / f"{_REFERENCE.normalize()}.json"
+        reference_catalog = SetsCatalog.load(reference_filename)
+        candidate_filename = lists_dir / f"{candidate.normalize()}.json"
+        candidate_catalog = SetsCatalog.load(candidate_filename)
+
+        result = compare_against(reference_catalog, candidate_catalog)
+        logger.info(f"Compared {_REFERENCE.value!r} against {candidate.value!r}: {result.summary}")
+        return result
+
+    except FileNotFoundError as e:
+        logger.error(f"No scraped list at {e.filename}. Download the lists first using 'scraper.lists.main'")
+        return None
+
+    except Exception as e:
+        logger.error(f"Failed to compare {_REFERENCE.value!r} against {candidate.value!r}: {e}", exc_info=True)
+        return None
+
+
 def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        description=(
-            "Compare two previously scraped set lists. Reports how many of the reference [STONE_WARS] "
-            "source's set IDs the candidate source also holds, and which ones it misses."
-        ),
-        epilog="Set lists are produced by 'python -m scraper.lists.main'.",
-    )
+    candidates = sorted([_ALL, *_CANDIDATES])
+    parser = argparse.ArgumentParser()
     parser.add_argument(
         "candidates",
         nargs="*",
-        choices=[_ALL] + _CANDIDATES,
+        choices=candidates,
         metavar="CANDIDATE",
-        help=f"Sources checked against the reference: {_ALL}, {', '.join(_CANDIDATES)} (default: {_ALL})",
+        help=f"Sources checked against the reference: {_ALL}, {', '.join(_CANDIDATES)}",
     )
     parser.add_argument(
-        "input",
+        "lists",
         type=str,
-        metavar="INPUT_DIR",
+        metavar="LISTS_DIR",
         help="Directory holding the scraped '<source>.json' lists",
     )
     parser.add_argument(
-        "--output-dir",
+        "--output",
         type=str,
         metavar="OUTPUT_DIR",
         help="Directory to write the '<reference>_vs_<candidate>.json' report to",
@@ -48,6 +64,7 @@ def _parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--log-level",
         choices=[logging.getLevelName(l) for l in [logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR]],
+        default="INFO",
         metavar="LOG_LEVEL",
         help="Logging level",
     )
@@ -63,38 +80,22 @@ def _selected(names: list[str]) -> list[SourceName]:
 
 def main() -> None:
     args = _parse_args()
-    input_dir: Path = args.input
-    output_dir: Path | None = args.output
 
-    reference_name = _REFERENCE.lower()
-    reference_filename = input_dir / f"{reference_name}.json"
+    lists = Path(args.lists)
 
     logger_config = LoggerConfig(level=args.log_level)
     setup_root_logger(logger_config)
 
-    for candidate_source in _selected(args.candidates):
-        candidate_name = candidate_source.lower()
-        try:
-            logger.info("Comparing %s against %s", _REFERENCE, candidate_source)
-            reference = SetsCatalog.load(reference_filename)
+    for candidate in _selected(args.candidates):
+        result = _compare(candidate, lists)
+        if result is None:
+            continue
 
-            candidate_filename = input_dir / f"{candidate_name}.json"
-            candidate = SetsCatalog.load(candidate_filename)
-
-            result = compare_against(reference, candidate)
-            if output_dir:
-                output_filename = output_dir / f"{reference_name}_vs_{candidate_name}.json"
-                result.save(output_filename)
-                logger.info("Saved comparison report to %s", output_filename)
-
-        except FileNotFoundError as e:
-            logger.error(
-                "No scraped list at %s. Download the lists first using 'scraper.lists.main'",
-                e.filename,
-            )
-
-        except Exception as e:
-            logger.error("Failed to compare %s against %s: %s", _REFERENCE, candidate_source, e, exc_info=True)
+        if args.output:
+            output = Path(args.output)
+            filename = f"{candidate.normalize()}_vs_{_REFERENCE.normalize()}.json"
+            result.save(output / filename)
+            logger.info(f"Saved comparison report to {filename}")
 
 
 if __name__ == "__main__":

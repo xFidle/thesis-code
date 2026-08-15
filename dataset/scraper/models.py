@@ -15,6 +15,9 @@ class SourceName(StrEnum):
     MECABRICKS = "MECABRICKS"
     STONE_WARS = "STONE_WARS"
 
+    def normalize(self) -> str:
+        return self.value.lower()
+
 
 @dataclass(frozen=True)
 class SetOverview:
@@ -98,7 +101,7 @@ class ScrapeResult:
         return ScrapeResult(catalog=SetsCatalog.default(), metadata=ScrapeMetadata.default())
 
     @property
-    def summarize(self) -> str:
+    def summary(self) -> str:
         duplicates = self.catalog.total_count - self.catalog.unique_count
         fields = {
             "seen": self.metadata.seen,
