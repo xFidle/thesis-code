@@ -27,7 +27,7 @@ def _compare(candidate: SourceName, lists_dir: Path) -> ComparisionResult | None
         candidate_catalog = SetsCatalog.load(candidate_filename)
 
         result = compare_against(reference_catalog, candidate_catalog)
-        logger.info(f"Compared {_REFERENCE.value!r} against {candidate.value!r}: {result.summary}")
+        logger.info(f"Compared {candidate.value} against {_REFERENCE.value}: {result.summary}")
         return result
 
     except FileNotFoundError as e:
@@ -35,7 +35,7 @@ def _compare(candidate: SourceName, lists_dir: Path) -> ComparisionResult | None
         return None
 
     except Exception as e:
-        logger.error(f"Failed to compare {_REFERENCE.value!r} against {candidate.value!r}: {e}", exc_info=True)
+        logger.error(f"Failed to compare {_REFERENCE.value} against {candidate.value}: {e}", exc_info=True)
         return None
 
 
