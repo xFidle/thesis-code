@@ -14,10 +14,6 @@ from scraper.models import (
 ANY_SOURCE = next(iter(SourceName))
 
 
-class Mergeable(Protocol):
-    def __add__(self, other: Self, /) -> Self: ...
-
-
 def set_overview(
     id: str, name: str | None = None, source: SourceName = ANY_SOURCE, url: str | None = None
 ) -> SetOverview:

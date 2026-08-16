@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 from pathlib import Path
+from typing import Protocol, Self
 
 import pytest
 
@@ -15,7 +16,13 @@ from scraper.models import (
     combine_source_names,
     convert_results_to_catalog,
 )
-from tests.helpers import Mergeable, scrape_result, set_overview, sets_catalog
+from tests.helpers import scrape_result, set_overview, sets_catalog
+
+
+# Shared merging logigc
+class Mergeable(Protocol):
+    def __add__(self, other: Self, /) -> Self: ...
+
 
 _MERGEABLES = [
     pytest.param(
@@ -62,6 +69,9 @@ def test_folding_nothing_yields_the_default(
     first: Mergeable, second: Mergeable, third: Mergeable, default: Mergeable
 ) -> None:
     assert sum([], default) == default
+
+
+# SetOverview specific tests
 
 
 @pytest.mark.parametrize(
@@ -111,27 +121,7 @@ def test_merge_preserves_left_then_right_order() -> None:
     assert merged.sets == left + right
 
 
-@pytest.mark.parametrize(
-    ("names", "expected"),
-    [
-        pytest.param((), ""),
-        pytest.param((SourceName.STONE_WARS,), "stone_wars"),
-        pytest.param((SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD), "eurobricks_ldd_seymouria_ldr"),
-        pytest.param((SourceName.STONE_WARS, SourceName.STONE_WARS), "stone_wars_stone_wars"),
-    ],
-)
-def test_combine_source_names(names: tuple[SourceName, ...], expected: str) -> None:
-    assert combine_source_names(*names) == expected
-
-
-def test_combine_source_names_is_order_independent() -> None:
-    left, right = SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD
-    assert combine_source_names(left, right) == combine_source_names(right, left)
-
-
-def test_catalog_filename_is_order_independent() -> None:
-    left, right = SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD
-    assert catalog_filename(left, right) == catalog_filename(right, left)
+# ScrapeMetadata specific tests
 
 
 @pytest.mark.parametrize(
@@ -160,3 +150,29 @@ def test_merge_scrape_result_merges_both_halves() -> None:
     merged = left + right
     assert merged.catalog == left.catalog + right.catalog
     assert merged.metadata == left.metadata + right.metadata
+
+
+# Filenames contract tests
+
+
+@pytest.mark.parametrize(
+    ("names", "expected"),
+    [
+        pytest.param((), ""),
+        pytest.param((SourceName.STONE_WARS,), "stone_wars"),
+        pytest.param((SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD), "eurobricks_ldd_seymouria_ldr"),
+        pytest.param((SourceName.STONE_WARS, SourceName.STONE_WARS), "stone_wars_stone_wars"),
+    ],
+)
+def test_combine_source_names(names: tuple[SourceName, ...], expected: str) -> None:
+    assert combine_source_names(*names) == expected
+
+
+def test_combine_source_names_is_order_independent() -> None:
+    left, right = SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD
+    assert combine_source_names(left, right) == combine_source_names(right, left)
+
+
+def test_catalog_filename_is_order_independent() -> None:
+    left, right = SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD
+    assert catalog_filename(left, right) == catalog_filename(right, left)
