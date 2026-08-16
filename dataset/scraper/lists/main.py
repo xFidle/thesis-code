@@ -3,8 +3,6 @@ from __future__ import annotations
 import argparse
 import logging
 from dataclasses import dataclass
-from enum import StrEnum
-from functools import reduce
 from pathlib import Path
 
 import requests
@@ -13,7 +11,7 @@ from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli import ALL, Mode, add_log_level_argument, selected
 from scraper.exceptions import HTMLError
 from scraper.lists import SOURCES, Source
-from scraper.models import ScrapeResult, SourceName, catalog_filename, merge_scrape_result
+from scraper.models import ScrapeResult, SourceName, catalog_filename
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +59,7 @@ def _scrape_combined(args: ScrapeArguments) -> None:
     sources = [s for s in args.sources if s.NAME != SourceName.STONE_WARS]
     results = [r for source in sources if (r := _scrape(source(), args.session)) is not None]
 
-    combined = reduce(lambda s1, s2: merge_scrape_result(s1, s2), results, ScrapeResult.default())
+    combined = sum(results, ScrapeResult.default())
     logger.info(f"Merged sources {' '.join(s.NAME for s in sources)} into one catalog: {combined.summary}")
 
     filepath = args.output_dir / catalog_filename(*[s.NAME for s in sources])

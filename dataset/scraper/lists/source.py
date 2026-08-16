@@ -2,24 +2,12 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
-from dataclasses import dataclass
-from functools import reduce
 from typing import Any, ClassVar, Iterator
 
 import requests
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup
 
-from scraper.models import (
-    ScrapeMetadata,
-    ScrapeResult,
-    SetOverview,
-    SetsCatalog,
-    SourceName,
-    convert_results_to_catalog,
-    merge_catalogs,
-    merge_metadata,
-    merge_scrape_result,
-)
+from scraper.models import ScrapeResult, SourceName
 
 SOURCES: dict[str, type[Source]] = {}
 
@@ -45,7 +33,7 @@ class Source(ABC):
 
     def scrape(self, session: requests.Session) -> ScrapeResult:
         results = [self._extract(soup) for soup in self._soups(session)]
-        return reduce(lambda r1, r2: merge_scrape_result(r1, r2), results, ScrapeResult.default())
+        return sum(results, ScrapeResult.default())
 
     def _soups(self, session: requests.Session) -> Iterator[BeautifulSoup]:
         yield self._get_soup(session)

@@ -68,6 +68,9 @@ class SetsCatalog:
         with open(filepath, "w") as file_handle:
             json.dump(payload, file_handle, indent=2, ensure_ascii=True)
 
+    def __add__(self, other: SetsCatalog) -> SetsCatalog:
+        return convert_results_to_catalog([*self.sets, *other.sets])
+
 
 def convert_results_to_catalog(results: list[SetOverview]) -> SetsCatalog:
     total_count = len(results)
@@ -77,11 +80,6 @@ def convert_results_to_catalog(results: list[SetOverview]) -> SetsCatalog:
         unique_count=unique_count,
         sets=results,
     )
-
-
-def merge_catalogs(s1: SetsCatalog, s2: SetsCatalog) -> SetsCatalog:
-    merged_sets = [*s1.sets, *s2.sets]
-    return convert_results_to_catalog(merged_sets)
 
 
 @dataclass(frozen=True)
@@ -98,13 +96,12 @@ class ScrapeMetadata:
     def skip_rate(self) -> float:
         return self.skipped / self.seen if self.seen else 0.0
 
-
-def merge_metadata(m1: ScrapeMetadata, m2: ScrapeMetadata) -> ScrapeMetadata:
-    return ScrapeMetadata(
-        seen=m1.seen + m2.seen,
-        kept=m1.kept + m2.kept,
-        skipped=m1.skipped + m2.skipped,
-    )
+    def __add__(self, other: ScrapeMetadata) -> ScrapeMetadata:
+        return ScrapeMetadata(
+            seen=self.seen + other.seen,
+            kept=self.kept + other.kept,
+            skipped=self.skipped + other.skipped,
+        )
 
 
 @dataclass(frozen=True)
@@ -129,9 +126,8 @@ class ScrapeResult:
         }
         return " ".join(f"{key}={value}" for key, value in fields.items())
 
-
-def merge_scrape_result(r1: ScrapeResult, r2: ScrapeResult) -> ScrapeResult:
-    return ScrapeResult(
-        catalog=merge_catalogs(r1.catalog, r2.catalog),
-        metadata=merge_metadata(r1.metadata, r2.metadata),
-    )
+    def __add__(self, other: ScrapeResult) -> ScrapeResult:
+        return ScrapeResult(
+            catalog=self.catalog + other.catalog,
+            metadata=self.metadata + other.metadata,
+        )
