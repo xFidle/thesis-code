@@ -52,7 +52,7 @@ def _scrape_individual(args: ScrapeArguments) -> None:
 
         filepath = args.output_dir / catalog_filename(source.NAME)
         result.catalog.save(filepath)
-        source.logger.info(f"Saved scrape catalog to {filepath!r}")
+        source.logger.info(f"Saved scrape catalog to {filepath}")
 
 
 def _scrape_combined(args: ScrapeArguments) -> None:
