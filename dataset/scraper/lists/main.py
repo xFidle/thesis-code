@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import requests
+from fake_useragent import UserAgent
 
 from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli import ALL, Mode, add_log_level_argument, selected
@@ -110,6 +111,9 @@ def main() -> None:
     setup_root_logger(logger_config)
 
     with requests.Session() as session:
+        ua = UserAgent()
+        session.headers["User-Agent"] = str(ua.chrome)
+
         sources = selected(args.sources, SOURCES)
         scrape_args = ScrapeArguments(sources, session, output)
 

@@ -32,7 +32,7 @@ def _compare(candidates: list[SourceName], args: CompareArguments) -> Comparisio
         reference_catalog = SetsCatalog.load(args.lists_dir / catalog_filename(_REFERENCE))
         candidate_catalog = SetsCatalog.load(args.lists_dir / catalog_filename(*candidates))
         result = compare_against(reference_catalog, candidate_catalog)
-        logger.info(f"Compared {candidate} against {reference}: {result.summary}")
+        logger.info(f"Compared {candidate.upper()} against {reference.upper()}: {result.summary}")
         return result
 
     except FileNotFoundError as e:
@@ -40,7 +40,7 @@ def _compare(candidates: list[SourceName], args: CompareArguments) -> Comparisio
         return None
 
     except Exception as e:
-        logger.error(f"Failed to compare {candidate} against {reference}: {e}", exc_info=True)
+        logger.error(f"Failed to compare {candidate.upper()} against {reference.upper()}: {e}", exc_info=True)
         return None
 
 

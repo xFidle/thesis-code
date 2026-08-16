@@ -1,76 +1,119 @@
-# from __future__ import annotations
-#
-# import itertools
-# from functools import reduce
-# from typing import Iterator, override
-#
-# import requests
-# from bs4 import BeautifulSoup, Tag
-# from dataclasses import dataclass
-#
-# from scraper.exceptions import ResourceNotFoundError
-# from scraper.lists import Source
-# from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog, merge_catalogs
-#
-#
-# class MecabricksSource(Source, register=True):
-#     """Star WArs sets recreated in Mecabricks, scraped from the official website library."""
-#
-#     NAME = SourceName.MECABRICKS
-#     URL = "https://www.mecabricks.com/en/library/sets/star-wars?page={page}"
-#
-#     class Selectors:
-#         LIST_ID = "models-grid"
-#
-#     # class="title" -> anchor (href + text as result), class="reference" + regex
-#
-#     @override
-#     def scrape(self, session: requests.Session) -> SetsCatalog:
-#         catalogs: list[SetsCatalog] = []
-#         for page in itertools.count(1):
-#             try:
-#                 soup = self._get_soup(session, page=str(page))
-#                 catalog = self.extract(soup)
-#                 catalogs.append(catalog)
-#             except requests.HTTPError:
-#                 self.logger.info(f"Finshied scraping website on page {page}")
-#
-#         return reduce(lambda s1, s2: merge_catalogs(s1, s2), catalogs, SetsCatalog(0, 0, []))
-#
-#     def extract(self, soup: BeautifulSoup) -> SetsCatalog:
-#         list = self._extract_list(soup)
-#         records = self._extract_records(list)
-#         results = self._extract_results(records)
-#         return convert_results_to_catalog(results)
-#
-#     def _extract_list(self, soup: BeautifulSoup) -> Tag:
-#         list_selector = f"ul#{self.Selectors.LIST_ID}"
-#         list = soup.select_one(list_selector)
-#         if list is None:
-#             raise ResourceNotFoundError(soup, list_selector)
-#         return list
-#
-#     def _extract_records(self, list: Tag) -> Iterator[Tag]:
-#         records = list.select("li")
-#         self.logger.info(f"Found {len(records)} in ul#{self.Selectors.LIST_ID}")
-#         for record in records:
-#             yield record
-#
-#     def _extract_results(self, records: Iterator[Tag]) -> list[SetOverview]:
-#         #title_div get_text() (_to_resolve_set_name)
-#         #reference_div get_text() (to _resolve_set_name)
-#         pass
-#
-#
-#     def _extract_title_and_refrence(self, record: Iterator[Tag]) -> tuple[Tag]
-#
-#     def _resolve_set_id(self, text: str) -> str:
-#         # seelct[class="refrenece"] -> get_text + regex
-#         return ""
-#
-#     def _resolve_set_name(self, text: str) -> str:
-#         # select[class="ttile"] -> <div class="title">
-#         # next_sibling <a href="...">
-#         return ""
-#
-#     def _resolve_set_url(self: ) -> str:
+from __future__ import annotations
+
+import itertools
+from dataclasses import dataclass
+from functools import reduce
+from typing import Iterator, override
+
+import requests
+from bs4 import BeautifulSoup, Tag
+
+from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound
+from scraper.lists.source import Source
+from scraper.models import (
+    ScrapeMetadata,
+    ScrapeResult,
+    SetOverview,
+    SetsCatalog,
+    SourceName,
+    convert_results_to_catalog,
+)
+
+
+class MecabricksSource(Source, register=True):
+    """Star Wars sets recreated in Mecabricks, scraped from the official website library."""
+
+    NAME = SourceName.MECABRICKS
+    URL = "https://www.mecabricks.com/en/library/sets/star-wars?page={page}"
+
+    class Selectors:
+        LIST_ID = "models-grid"
+        ID_CLASS = "reference"
+        TITLE_CLASS = "title"
+
+    @dataclass(frozen=True)
+    class SetNodes:
+        id: Tag
+        name_url: Tag
+
+    # class="title" -> anchor (href + text as result), class="reference" + regex
+
+    @override
+    def _soups(self, session: requests.Session) -> Iterator[BeautifulSoup]:
+        for page in itertools.count(1):
+            soup = self._get_soup(session, page=str(page))
+            list = self._extract_list(soup)
+            if len(list.find_all(recursive=False)) == 0:
+                self.logger.info(f"Finished scraping at {self.display_url(page - 1)!r}")
+                return
+
+            self.logger.debug(f"Fetched page {self.display_url(page)!r}")
+            yield soup
+
+    @override
+    def _extract(self, soup: BeautifulSoup) -> ScrapeResult:
+        list = self._extract_list(soup)
+        records = self._extract_nodes(list)
+        results, metadata = self._extract_results(records)
+        return ScrapeResult(convert_results_to_catalog(results), metadata)
+
+    def display_url(self, page: int) -> str:
+        return self.URL.format(page=page)
+
+    def _extract_list(self, soup: BeautifulSoup) -> Tag:
+        list_selector = f"ul#{self.Selectors.LIST_ID}"
+        list = soup.select_one(list_selector)
+        if list is None:
+            raise HTMLNodeNotFound(soup, list_selector)
+        return list
+
+    def _extract_nodes(self, list: Tag) -> Iterator[SetNodes]:
+        records = list.select("li")
+        for record in records:
+            id_selector = self.Selectors.ID_CLASS
+            id_node = self._select_exactly_one(record, f"div.{id_selector}")
+
+            title_selector = self.Selectors.TITLE_CLASS
+            title_node = self._select_exactly_one(record, f"div.{title_selector}")
+
+            anchor_selector = "a[href]"
+            name_url_node = self._select_exactly_one(title_node, anchor_selector)
+
+            yield self.SetNodes(id=id_node, name_url=name_url_node)
+
+    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> tuple[list[SetOverview], ScrapeMetadata]:
+        results: list[SetOverview] = []
+        kept = 0
+        skipped = 0
+
+        for nodes in set_nodes:
+            try:
+                id_text = nodes.id.get_text(strip=True)
+
+                id = self._resolve_set_id(id_text)
+                name = nodes.name_url.get_text(strip=True)
+                url = str(nodes.name_url.get("href"))
+
+                result = SetOverview(id=id, name=name, source=self.NAME, url=url)
+                results.append(result)
+                kept += 1
+
+            except HTMLError as e:
+                self.logger.debug(f"{e}")
+                skipped += 1
+
+        scrape_metadata = ScrapeMetadata(seen=kept + skipped, kept=kept, skipped=skipped)
+        return results, scrape_metadata
+
+    def _select_exactly_one(self, scope: Tag, selector: str) -> Tag:
+        nodes = scope.select(selector)
+        if not nodes:
+            raise HTMLNodeNotFound(scope, selector)
+        if (n := len(nodes)) > 1:
+            raise HTMLMalformedError(f"Expected exactly one {selector!r}, found {n}")
+        return nodes[0]
+
+    def _resolve_set_id(self, text: str) -> str:
+        if text.endswith("-1"):
+            text = text[:-2]
+        return text

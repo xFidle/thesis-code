@@ -345,6 +345,7 @@ dependencies = [
     { name = "blenderproc" },
     { name = "bpy" },
     { name = "diffusers" },
+    { name = "fake-useragent" },
     { name = "httpx" },
     { name = "lxml" },
     { name = "torch" },
@@ -363,6 +364,7 @@ requires-dist = [
     { name = "blenderproc", specifier = ">=2.8.0" },
     { name = "bpy", specifier = ">=5.1.2" },
     { name = "diffusers", specifier = ">=0.37.1" },
+    { name = "fake-useragent", specifier = ">=2.2.0" },
     { name = "httpx", specifier = ">=0.28.1" },
     { name = "lxml", specifier = ">=6.1.1" },
     { name = "torch", specifier = ">=2.12.0" },
@@ -402,6 +404,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/c3/6e/f9bfe57e5a50aaf80b10b6eccf210853a3a689e9cad8f35eb9fe3baeb4e7/fake_bpy_module_5_0-20260128.tar.gz", hash = "sha256:917e3275ccd18e009faaed12c99d32190c0e01b95d29a89232d658bbc87792f8", size = 894185, upload-time = "2026-01-28T15:37:50.023Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/d7/30/9ef62bc8f4189893f28ade1d48eef219d1c5de1011eb86585396c55e051d/fake_bpy_module_5_0-20260128-py3-none-any.whl", hash = "sha256:e245f8da6821de37d68e433e1e82aa63f655a487c9de08bb0573deb53d5da30e", size = 1022618, upload-time = "2026-01-28T15:37:46.024Z" },
+]
+
+[[package]]
+name = "fake-useragent"
+version = "2.2.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/41/43/948d10bf42735709edb5ae51e23297d034086f17fc7279fef385a7acb473/fake_useragent-2.2.0.tar.gz", hash = "sha256:4e6ab6571e40cc086d788523cf9e018f618d07f9050f822ff409a4dfe17c16b2", size = 158898, upload-time = "2025-04-14T15:32:19.238Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/51/37/b3ea9cd5558ff4cb51957caca2193981c6b0ff30bd0d2630ac62505d99d0/fake_useragent-2.2.0-py3-none-any.whl", hash = "sha256:67f35ca4d847b0d298187443aaf020413746e56acd985a611908c73dba2daa24", size = 161695, upload-time = "2025-04-14T15:32:17.732Z" },
 ]
 
 [[package]]

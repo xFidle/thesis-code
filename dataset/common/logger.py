@@ -12,6 +12,8 @@ LEVELNAME_WIDTH = max(len(levelname) for levelname in COLORS)
 class LoggerConfig:
     level: str = logging.getLevelName(logging.INFO)
     format_string: str = "%(levelname)s [%(asctime)s]:%(scope)s %(message)s"
+    quiet_loggers: tuple[str, ...] = ("urllib3", "charset_normalizer")
+    quiet_level: str = logging.getLevelName(logging.WARNING)
 
 
 class ColoredFormatter(logging.Formatter):
@@ -54,7 +56,13 @@ def configrue_root_logger(logger: logging.Logger, config: LoggerConfig) -> None:
     logger.addHandler(handler)
 
 
+def silence_third_party_loggers(config: LoggerConfig) -> None:
+    for name in config.quiet_loggers:
+        logging.getLogger(name).setLevel(config.quiet_level)
+
+
 def setup_root_logger(config: LoggerConfig) -> None:
     logger = logging.getLogger()
     logger.handlers.clear()
     configrue_root_logger(logger, config)
+    silence_third_party_loggers(config)
