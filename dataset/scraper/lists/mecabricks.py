@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import itertools
+import re
 from dataclasses import dataclass
 from functools import reduce
 from typing import Iterator, override
@@ -8,7 +9,7 @@ from typing import Iterator, override
 import requests
 from bs4 import BeautifulSoup, Tag
 
-from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound
+from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound, HTMLTextFormatError
 from scraper.lists.source import Source
 from scraper.models import (
     ScrapeMetadata,
@@ -114,6 +115,10 @@ class MecabricksSource(Source, register=True):
         return nodes[0]
 
     def _resolve_set_id(self, text: str) -> str:
-        if text.endswith("-1"):
-            text = text[:-2]
-        return text
+        set_number_pattern = r"^(\d+)(?:\s*-\s*\d+)?$"
+
+        match = re.match(set_number_pattern, text)
+        if match is None:
+            raise HTMLTextFormatError(f"Reference {text!r} does not match the '<number>[-<variant>]' format")
+
+        return match.group(1)
