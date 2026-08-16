@@ -6,31 +6,16 @@ from dataclasses import dataclass
 from enum import StrEnum
 from functools import reduce
 from pathlib import Path
-from typing import Iterator, cast
 
 import requests
 
-from common import LoggerConfig, setup_root_logger
+from common.logger import LoggerConfig, setup_root_logger
+from scraper.cli import ALL, Mode, add_log_level_argument, selected
 from scraper.exceptions import HTMLError
 from scraper.lists import SOURCES, Source
-from scraper.models import (
-    ScrapeResult,
-    SetsCatalog,
-    SourceName,
-    combine_source_names,
-    merge_catalogs,
-    merge_metadata,
-    merge_scrape_result,
-)
+from scraper.models import ScrapeResult, SourceName, combine_source_names, merge_scrape_result
 
 logger = logging.getLogger(__name__)
-
-_ALL = "ALL"
-
-
-class Mode(StrEnum):
-    INDIVIDUAL = "INDIVIDUAL"
-    COMBINED = "COMBINED"
 
 
 @dataclass(frozen=True)
@@ -85,69 +70,52 @@ def _scrape_combined(args: ScrapeArguments) -> None:
 
 
 def _parse_args() -> argparse.Namespace:
-    sources = sorted(SOURCES.keys())
-    modes = sorted(list(Mode))
-    log_levels = sorted(
-        [logging.getLevelName(l).lower() for l in [logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR]]
+    parser = argparse.ArgumentParser(
+        prog="scraper.lists.main",
+        description="Scrape the lists of sets published by the supported sources.",
     )
-
-    parser = argparse.ArgumentParser()
     parser.add_argument(
         "--sources",
-        type=str,
-        nargs="*",
-        choices=[_ALL] + sources,
-        required=True,
+        type=str.upper,
+        nargs="+",
+        choices=[ALL, *SOURCES],
+        default=[ALL],
         metavar="SOURCE",
-        help=f"Sources to scrape: {_ALL}, {', '.join(sources)} (default: {_ALL})",
+        help=f"Sources to scrape: {ALL}, {', '.join(SOURCES)} (default: {ALL})",
     )
     parser.add_argument(
         "--mode",
-        type=Mode,
-        choices=modes,
+        type=str.upper,
+        choices=sorted(Mode),
         required=True,
         metavar="MODE",
-        help="Output layout: 'INDIVIDUAL' writes one file per set; 'COMBINED' merges all sets into a single catalog file",
+        help=f"Output layout: {Mode.INDIVIDUAL} writes one file per source, {Mode.COMBINED} merges all the sources into a single catalog file",
     )
     parser.add_argument(
         "--output",
-        type=str,
+        type=Path,
         required=True,
         metavar="OUTPUT_DIR",
         help="Output directory where fetched list of sets is saved",
     )
-    parser.add_argument(
-        "--log-level",
-        type=str,
-        choices=log_levels,
-        default="INFO",
-        metavar="LOG_LEVEL",
-        help=f"Logging level: {', '.join(log_levels)} (default: INFO)",
-    )
+    add_log_level_argument(parser)
     return parser.parse_args()
-
-
-def _selected(names: list[str]) -> list[type[Source]]:
-    if _ALL in names:
-        return list(SOURCES.values())
-    seen: set[str] = set()
-    return [SOURCES[name] for name in names if not (name in seen or seen.add(name))]
 
 
 def main() -> None:
     args = _parse_args()
 
-    output = Path(args.output)
+    output: Path = args.output
     output.mkdir(exist_ok=True, parents=True)
 
-    logger_config = LoggerConfig(level=str(args.log_level).upper())
+    logger_config = LoggerConfig(level=args.log_level)
     setup_root_logger(logger_config)
 
     with requests.Session() as session:
-        sources = _selected(args.sources)
+        sources = selected(args.sources, SOURCES)
         scrape_args = ScrapeArguments(sources, session, output)
 
-        match cast(Mode, args.mode):
+        match Mode(args.mode):
             case Mode.INDIVIDUAL:
                 _scrape_individual(scrape_args)
             case Mode.COMBINED:

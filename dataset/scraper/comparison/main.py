@@ -5,23 +5,17 @@ import logging
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
-from typing import cast
 
-from common import LoggerConfig, setup_root_logger
+from common.logger import LoggerConfig, setup_root_logger
+from scraper.cli import ALL, Mode, add_log_level_argument, selected
 from scraper.comparison.compare import ComparisionResult, compare_against
 from scraper.lists import SOURCES
 from scraper.models import SetsCatalog, SourceName, combine_source_names
 
 logger = logging.getLogger(__name__)
 
-_ALL = "ALL"
 _REFERENCE = SourceName.STONE_WARS
-_CANDIDATES = [SourceName(name) for name in SOURCES if name != _REFERENCE]
-
-
-class Mode(StrEnum):
-    INDIVIDUAL = "INDIVIDUAL"
-    COMBINED = "COMBINED"
+_CANDIDATES = {name: SourceName(name) for name in SOURCES if name != _REFERENCE}
 
 
 @dataclass(frozen=True)
@@ -74,78 +68,66 @@ def _compare_combined(args: CompareArguments) -> None:
     _save(result, name, args.output_dir)
 
 
-def _parse_args() -> argparse.Namespace:
-    candidates = sorted(_CANDIDATES)
-    modes = sorted(list(Mode))
-    log_levels = sorted(
-        [logging.getLevelName(l).lower() for l in [logging.DEBUG, logging.INFO, logging.WARNING, logging.ERROR]]
-    )
+def existing_directory(value: str) -> Path:
+    path = Path(value)
+    if not path.is_dir():
+        raise argparse.ArgumentTypeError(f"{value!r} is not an existing directory")
+    return path
 
-    parser = argparse.ArgumentParser()
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="scraper.comparison.main",
+        description=f"Compare the scraped lists of sets against the {_REFERENCE} reference list.",
+    )
     parser.add_argument(
         "--candidates",
-        type=str,
-        nargs="*",
-        choices=[_ALL] + candidates,
-        required=True,
+        type=str.upper,
+        nargs="+",
+        choices=[ALL, *_CANDIDATES],
+        default=[ALL],
         metavar="CANDIDATE",
-        help=f"Sources checked against the reference: {_ALL}, {', '.join(candidates)}",
+        help=f"Sources checked against the reference: {ALL}, {', '.join(_CANDIDATES)} (default: {ALL})",
     )
     parser.add_argument(
         "--mode",
-        type=Mode,
-        choices=modes,
+        type=str.upper,
+        choices=sorted(Mode),
         required=True,
         metavar="MODE",
-        help="Input layout: 'INDIVIDUAL' compares one candidate file at a time; 'COMBINED' compares a single catalog merged from all the candidates",
+        help=f"Input layout: {Mode.INDIVIDUAL} compares one candidate list at a time, {Mode.COMBINED} compares a single list merged from all the candidates",
     )
     parser.add_argument(
         "--lists",
-        type=str,
+        type=existing_directory,
         required=True,
         metavar="LISTS_DIR",
         help="Directory holding the scraped '<source>.json' lists",
     )
     parser.add_argument(
         "--output",
-        type=str,
+        type=Path,
         required=True,
         metavar="OUTPUT_DIR",
         help="Directory to write the '<candidate>_vs_<reference>.json' report to",
     )
-    parser.add_argument(
-        "--log-level",
-        type=str,
-        choices=log_levels,
-        default="INFO",
-        metavar="LOG_LEVEL",
-        help=f"Logging level: {', '.join(log_levels)} (default: INFO)",
-    )
+    add_log_level_argument(parser)
     return parser.parse_args()
-
-
-def _selected(names: list[str]) -> list[SourceName]:
-    if _ALL in names:
-        return list(_CANDIDATES)
-    seen: set[str] = set()
-    return [SourceName(name) for name in names if not (name in seen or seen.add(name))]
 
 
 def main() -> None:
     args = _parse_args()
 
-    lists = Path(args.lists)
-
-    output = Path(args.output)
+    output: Path = args.output
     output.mkdir(exist_ok=True, parents=True)
 
-    logger_config = LoggerConfig(level=str(args.log_level).upper())
+    logger_config = LoggerConfig(level=args.log_level)
     setup_root_logger(logger_config)
 
-    candidates = _selected(args.candidates)
-    compare_args = CompareArguments(candidates, lists, output)
+    candidates = selected(args.candidates, _CANDIDATES)
+    compare_args = CompareArguments(candidates, args.lists, output)
 
-    match cast(Mode, args.mode):
+    match Mode(args.mode):
         case Mode.INDIVIDUAL:
             _compare_individual(compare_args)
         case Mode.COMBINED:
