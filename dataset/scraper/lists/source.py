@@ -17,7 +17,7 @@ from scraper.models import (
     SourceName,
     convert_results_to_catalog,
     merge_catalogs,
-    merge_metada,
+    merge_metadata,
     merge_scrape_result,
 )
 

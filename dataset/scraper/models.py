@@ -19,6 +19,10 @@ class SourceName(StrEnum):
         return self.value.lower()
 
 
+def combine_source_names(*args: SourceName) -> str:
+    return "_".join(sorted(a.normalize() for a in args))
+
+
 @dataclass(frozen=True)
 class SetOverview:
     id: str
@@ -83,7 +87,7 @@ class ScrapeMetadata:
         return self.skipped / self.seen if self.seen else 0.0
 
 
-def merge_metada(m1: ScrapeMetadata, m2: ScrapeMetadata) -> ScrapeMetadata:
+def merge_metadata(m1: ScrapeMetadata, m2: ScrapeMetadata) -> ScrapeMetadata:
     return ScrapeMetadata(
         seen=m1.seen + m2.seen,
         kept=m1.kept + m2.kept,
@@ -117,5 +121,5 @@ class ScrapeResult:
 def merge_scrape_result(r1: ScrapeResult, r2: ScrapeResult) -> ScrapeResult:
     return ScrapeResult(
         catalog=merge_catalogs(r1.catalog, r2.catalog),
-        metadata=merge_metada(r1.metadata, r2.metadata),
+        metadata=merge_metadata(r1.metadata, r2.metadata),
     )

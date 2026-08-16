@@ -13,7 +13,15 @@ import requests
 from common import LoggerConfig, setup_root_logger
 from scraper.exceptions import HTMLError
 from scraper.lists import SOURCES, Source
-from scraper.models import ScrapeResult, SetsCatalog, SourceName, merge_catalogs, merge_metada, merge_scrape_result
+from scraper.models import (
+    ScrapeResult,
+    SetsCatalog,
+    SourceName,
+    combine_source_names,
+    merge_catalogs,
+    merge_metadata,
+    merge_scrape_result,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -58,7 +66,7 @@ def _scrape_individual(args: ScrapeArguments) -> None:
         if result is None:
             continue
 
-        filepath = args.output_dir / f"{source.NAME.normalize()}.json"
+        filepath = args.output_dir / f"{combine_source_names(source.NAME)}.json"
         result.catalog.save(filepath)
         source.logger.info(f"Saved scrape catalog to {filepath!r}")
 
@@ -71,7 +79,7 @@ def _scrape_combined(args: ScrapeArguments) -> None:
     combined = reduce(lambda s1, s2: merge_scrape_result(s1, s2), results, ScrapeResult.default())
     logger.info(f"Merged sources {' '.join(s.NAME for s in sources)} into one catalog: {combined.summary}")
 
-    filepath = args.output_dir / f"{Mode.COMBINED.lower()}.json"
+    filepath = args.output_dir / f"{combine_source_names(*[s.NAME for s in sources])}.json"
     combined.catalog.save(filepath)
     logger.info(f"Saved results to {filepath}")
 
@@ -85,26 +93,32 @@ def _parse_args() -> argparse.Namespace:
 
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "sources",
+        "--sources",
+        type=str,
         nargs="*",
         choices=[_ALL] + sources,
+        required=True,
         metavar="SOURCE",
         help=f"Sources to scrape: {_ALL}, {', '.join(sources)} (default: {_ALL})",
     )
     parser.add_argument(
-        "mode",
+        "--mode",
+        type=Mode,
         choices=modes,
+        required=True,
         metavar="MODE",
         help="Output layout: 'INDIVIDUAL' writes one file per set; 'COMBINED' merges all sets into a single catalog file",
     )
     parser.add_argument(
-        "--output-dir",
+        "--output",
         type=str,
+        required=True,
         metavar="OUTPUT_DIR",
         help="Output directory where fetched list of sets is saved",
     )
     parser.add_argument(
         "--log-level",
+        type=str,
         choices=log_levels,
         default="INFO",
         metavar="LOG_LEVEL",
@@ -123,7 +137,7 @@ def _selected(names: list[str]) -> list[type[Source]]:
 def main() -> None:
     args = _parse_args()
 
-    output = Path(args.output_dir)
+    output = Path(args.output)
     output.mkdir(exist_ok=True, parents=True)
 
     logger_config = LoggerConfig(level=str(args.log_level).upper())
@@ -132,8 +146,8 @@ def main() -> None:
     with requests.Session() as session:
         sources = _selected(args.sources)
         scrape_args = ScrapeArguments(sources, session, output)
-        mode = cast(Mode, args.mode)
-        match mode:
+
+        match cast(Mode, args.mode):
             case Mode.INDIVIDUAL:
                 _scrape_individual(scrape_args)
             case Mode.COMBINED:
