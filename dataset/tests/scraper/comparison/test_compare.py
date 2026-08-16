@@ -7,7 +7,7 @@ import pytest
 
 from scraper.comparison.compare import compare_against
 from scraper.models import SetOverview, SourceName, convert_results_to_catalog
-from tests.helpers import set_overview, sets_catalog
+from tests.scraper.helpers import set_overview, sets_catalog
 
 
 @pytest.mark.parametrize(

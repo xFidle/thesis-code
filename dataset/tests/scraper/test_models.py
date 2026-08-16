@@ -16,7 +16,7 @@ from scraper.models import (
     combine_source_names,
     convert_results_to_catalog,
 )
-from tests.helpers import scrape_result, set_overview, sets_catalog
+from tests.scraper.helpers import scrape_result, set_overview, sets_catalog
 
 
 # Shared merging logigc
