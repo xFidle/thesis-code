@@ -10,7 +10,7 @@ from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli import ALL, Mode, add_log_level_argument, selected
 from scraper.comparison.compare import ComparisionResult, compare_against
 from scraper.lists import SOURCES
-from scraper.models import SetsCatalog, SourceName, combine_source_names
+from scraper.models import SetsCatalog, SourceName, catalog_filename, combine_source_names
 
 logger = logging.getLogger(__name__)
 
@@ -25,11 +25,12 @@ class CompareArguments:
     output_dir: Path
 
 
-def _compare(candidate: str, args: CompareArguments) -> ComparisionResult | None:
+def _compare(candidates: list[SourceName], args: CompareArguments) -> ComparisionResult | None:
     reference = combine_source_names(_REFERENCE)
+    candidate = combine_source_names(*candidates)
     try:
-        reference_catalog = SetsCatalog.load(args.lists_dir / f"{reference}.json")
-        candidate_catalog = SetsCatalog.load(args.lists_dir / f"{candidate}.json")
+        reference_catalog = SetsCatalog.load(args.lists_dir / catalog_filename(_REFERENCE))
+        candidate_catalog = SetsCatalog.load(args.lists_dir / catalog_filename(*candidates))
         result = compare_against(reference_catalog, candidate_catalog)
         logger.info(f"Compared {candidate} against {reference}: {result.summary}")
         return result
@@ -43,29 +44,27 @@ def _compare(candidate: str, args: CompareArguments) -> ComparisionResult | None
         return None
 
 
-def _save(result: ComparisionResult, candidate: str, output_dir: Path) -> None:
-    filepath = output_dir / f"{candidate}_vs_{combine_source_names(_REFERENCE)}.json"
+def _save(result: ComparisionResult, candidates: list[SourceName], output_dir: Path) -> None:
+    filepath = output_dir / f"{combine_source_names(*candidates)}_vs_{combine_source_names(_REFERENCE)}.json"
     result.save(filepath)
     logger.info(f"Saved comparison report to {filepath}")
 
 
 def _compare_individual(args: CompareArguments) -> None:
     for candidate in args.candidates:
-        name = combine_source_names(candidate)
-        result = _compare(name, args)
+        result = _compare([candidate], args)
         if result is None:
             continue
 
-        _save(result, name, args.output_dir)
+        _save(result, [candidate], args.output_dir)
 
 
 def _compare_combined(args: CompareArguments) -> None:
-    name = combine_source_names(*args.candidates)
-    result = _compare(name, args)
+    result = _compare(args.candidates, args)
     if result is None:
         return
 
-    _save(result, name, args.output_dir)
+    _save(result, args.candidates, args.output_dir)
 
 
 def existing_directory(value: str) -> Path:

@@ -23,6 +23,10 @@ def combine_source_names(*args: SourceName) -> str:
     return "_".join(sorted(a.normalize() for a in args))
 
 
+def catalog_filename(*args: SourceName) -> str:
+    return f"{combine_source_names(*args)}.json"
+
+
 @dataclass(frozen=True)
 class SetOverview:
     id: str
@@ -48,7 +52,15 @@ class SetsCatalog:
         return cls(
             total_count=payload["total_count"],
             unique_count=payload["unique_count"],
-            sets=[SetOverview(**item) for item in payload["sets"]],
+            sets=[
+                SetOverview(
+                    id=item["id"],
+                    name=item["name"],
+                    source=SourceName(item["source"]),
+                    url=item.get("url"),
+                )
+                for item in payload["sets"]
+            ],
         )
 
     def save(self, filepath: Path) -> None:

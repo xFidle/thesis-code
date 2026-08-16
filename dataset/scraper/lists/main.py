@@ -13,7 +13,7 @@ from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli import ALL, Mode, add_log_level_argument, selected
 from scraper.exceptions import HTMLError
 from scraper.lists import SOURCES, Source
-from scraper.models import ScrapeResult, SourceName, combine_source_names, merge_scrape_result
+from scraper.models import ScrapeResult, SourceName, catalog_filename, merge_scrape_result
 
 logger = logging.getLogger(__name__)
 
@@ -51,7 +51,7 @@ def _scrape_individual(args: ScrapeArguments) -> None:
         if result is None:
             continue
 
-        filepath = args.output_dir / f"{combine_source_names(source.NAME)}.json"
+        filepath = args.output_dir / catalog_filename(source.NAME)
         result.catalog.save(filepath)
         source.logger.info(f"Saved scrape catalog to {filepath!r}")
 
@@ -64,7 +64,7 @@ def _scrape_combined(args: ScrapeArguments) -> None:
     combined = reduce(lambda s1, s2: merge_scrape_result(s1, s2), results, ScrapeResult.default())
     logger.info(f"Merged sources {' '.join(s.NAME for s in sources)} into one catalog: {combined.summary}")
 
-    filepath = args.output_dir / f"{combine_source_names(*[s.NAME for s in sources])}.json"
+    filepath = args.output_dir / catalog_filename(*[s.NAME for s in sources])
     combined.catalog.save(filepath)
     logger.info(f"Saved results to {filepath}")
 

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from enum import StrEnum
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import Tag
 
 
 class HTMLAssumption(StrEnum):
@@ -24,11 +24,6 @@ class HTMLNodeNotFound(HTMLError):
     def __init__(self, scope: Tag, resource: str) -> None:
         msg = f"{resource!r} not found under {self._describe(scope)}"
         super().__init__(msg, HTMLAssumption.NODES_EXISTANCE)
-
-    @classmethod
-    def _path(cls, scope: Tag | BeautifulSoup) -> str:
-        chain = [tag for tag in scope.parents]
-        return " > ".join(cls._describe(tag) for tag in reversed(chain))
 
     @staticmethod
     def _describe(tag: Tag) -> str:
