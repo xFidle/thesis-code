@@ -10,7 +10,7 @@ import requests
 from fake_useragent import UserAgent
 
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli import ALL, add_log_level_argument
+from scraper.cli_utils import ALL, add_log_level_argument
 from scraper.exceptions import HTMLError
 from scraper.lists import Source
 from scraper.lists.source import get_source_by_name

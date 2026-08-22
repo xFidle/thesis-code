@@ -5,7 +5,7 @@ import logging
 
 import pytest
 
-from scraper.cli import ALL, LOG_LEVELS, add_log_level_argument, selected
+from scraper.cli_utils import ALL, LOG_LEVELS, add_log_level_argument, selected
 
 _CHOICES = {"FIRST": 1, "SECOND": 2, "THIRD": 3}
 

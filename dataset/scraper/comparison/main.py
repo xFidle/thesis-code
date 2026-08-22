@@ -7,7 +7,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli import ALL, add_log_level_argument
+from scraper.cli_utils import ALL, add_log_level_argument
 from scraper.comparison.compare import ComparisionResult, compare_against
 from scraper.models import SetsCatalog, SourceName, combine_source_names
 
