@@ -9,8 +9,7 @@ from bs4 import BeautifulSoup
 
 from scraper.models import ScrapeResult, SourceName
 
-SOURCES: dict[str, type[Source]] = {}
-
+_REGISTRY: dict[SourceName, Source] = {}
 logger = logging.getLogger(__name__)
 
 
@@ -28,7 +27,7 @@ class Source(ABC):
     def __init_subclass__(cls, register: bool = True, **kw: dict[str, Any]) -> None:
         super().__init_subclass__(**kw)
         if register:
-            SOURCES[cls.NAME] = cls
+            _REGISTRY[cls.NAME] = cls()
             cls.logger = logging.LoggerAdapter(logger, {"scope": cls.NAME})
 
     def scrape(self, session: requests.Session) -> ScrapeResult:
@@ -49,3 +48,8 @@ class Source(ABC):
 
     @abstractmethod
     def _extract(self, soup: BeautifulSoup) -> ScrapeResult: ...
+
+
+def get_source_by_name(name: SourceName) -> Source:
+    print(_REGISTRY)
+    return _REGISTRY[name]

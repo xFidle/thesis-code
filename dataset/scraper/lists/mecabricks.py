@@ -37,18 +37,17 @@ class MecabricksSource(Source, register=True):
         id: Tag
         name_url: Tag
 
-    # class="title" -> anchor (href + text as result), class="reference" + regex
-
     @override
     def _soups(self, session: requests.Session) -> Iterator[BeautifulSoup]:
         for page in itertools.count(1):
             soup = self._get_soup(session, page=str(page))
             list = self._extract_list(soup)
-            if len(list.find_all(recursive=False)) == 0:
+            n = len(list.find_all(recursive=False))
+            if n == 0:
                 self.logger.info(f"Finished scraping at {self.display_url(page - 1)!r}")
                 return
 
-            self.logger.debug(f"Fetched page {self.display_url(page)!r}")
+            self.logger.info(f"Found {n} sets on page {self.display_url(page)!r}")
             yield soup
 
     @override

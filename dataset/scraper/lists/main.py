@@ -10,9 +10,10 @@ import requests
 from fake_useragent import UserAgent
 
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli import ALL, add_log_level_argument, selected
+from scraper.cli import ALL, add_log_level_argument
 from scraper.exceptions import HTMLError
-from scraper.lists import SOURCES, Source
+from scraper.lists import Source
+from scraper.lists.source import get_source_by_name
 from scraper.models import ScrapeResult, SourceName
 
 logger = logging.getLogger(__name__)
@@ -20,15 +21,15 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class ScrapeArguments:
-    sources: list[type[Source]]
+    source_names: list[SourceName]
     session: requests.Session
     output_dir: Path
 
 
 def _scrape_individual(args: ScrapeArguments) -> int:
     successes, failures = 0, 0
-    for source_type in args.sources:
-        source = source_type()
+    for name in args.source_names:
+        source = get_source_by_name(name)
         if not _scrape(source, args.session, args.output_dir):
             failures += 1
             continue
@@ -63,17 +64,17 @@ def _scrape(source: Source, session: requests.Session, output_dir: Path) -> bool
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="scraper.lists.main",
+        prog="lists",
         description="Scrape the lists of sets published by the supported sources.",
     )
     parser.add_argument(
         "--sources",
         type=str.upper,
         nargs="+",
-        choices=[ALL, *SOURCES],
+        choices=[ALL, *SourceName],
         default=[ALL],
         metavar="SOURCE",
-        help=f"Sources to scrape: {ALL}, {', '.join(SOURCES)} (default: {ALL})",
+        help=f"Sources to scrape: {ALL}, {', '.join(SourceName)} (default: {ALL})",
     )
     parser.add_argument(
         "--output",
@@ -99,7 +100,7 @@ def main() -> None:
         ua = UserAgent()
         session.headers["User-Agent"] = str(ua.chrome)
 
-        sources = selected(args.sources, SOURCES)
+        sources = args.sources if ALL not in args.sources else [*SourceName]
         args = ScrapeArguments(sources, session, output)
         _scrape_individual(args)
 

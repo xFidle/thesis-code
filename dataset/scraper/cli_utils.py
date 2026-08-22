@@ -6,6 +6,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Mapping, TypeVar
 
+from scraper.models import SourceName
+
 logger = logging.getLogger(__name__)
 
 ALL = "ALL"
@@ -14,6 +16,13 @@ LOG_LEVELS = sorted(
 )
 
 T = TypeVar("T")
+
+
+def existing_directory(value: str) -> Path:
+    path = Path(value)
+    if not path.is_dir():
+        raise argparse.ArgumentTypeError(f"{value!r} is not an existing directory")
+    return path
 
 
 def add_log_level_argument(parser: argparse.ArgumentParser) -> None:
@@ -25,11 +34,3 @@ def add_log_level_argument(parser: argparse.ArgumentParser) -> None:
         metavar="LOG_LEVEL",
         help=f"Logging level: {', '.join(LOG_LEVELS)} (default: INFO)",
     )
-
-
-def selected(names: list[str], choices: Mapping[str, T]) -> list[T]:
-    if ALL in names:
-        if len(names) > 1:
-            logger.warning(f"{ALL} selects every choice, ignoring the remaining ones")
-        return list(choices.values())
-    return [choices[name] for name in dict.fromkeys(names)]

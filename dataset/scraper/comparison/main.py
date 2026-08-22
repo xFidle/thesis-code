@@ -7,14 +7,11 @@ from enum import StrEnum
 from pathlib import Path
 
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli import ALL, add_log_level_argument, selected
+from scraper.cli import ALL, add_log_level_argument
 from scraper.comparison.compare import ComparisionResult, compare_against
-from scraper.lists import SOURCES
 from scraper.models import SetsCatalog, SourceName, combine_source_names
 
 logger = logging.getLogger(__name__)
-
-_SOURCES = {name.value: name for name in SourceName}
 
 
 class Mode(StrEnum):
@@ -105,7 +102,7 @@ def existing_directory(value: str) -> Path:
 
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        prog="scraper.comparison.main",
+        prog="compare",
         description=f"Compare the scraped lists of sets against the reference list.",
     )
     parser.add_argument(
@@ -161,7 +158,7 @@ def main() -> None:
     setup_root_logger(logger_config)
 
     reference = SourceName(args.reference)
-    candidates = [name for name in selected(args.candidates, _SOURCES) if name != reference]
+    candidates = args.candidates if ALL not in args.candidates else [*SourceName]
     compare_args = CompareArguments(reference, candidates, args.lists, output)
 
     match Mode(args.mode):

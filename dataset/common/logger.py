@@ -12,7 +12,7 @@ LEVELNAME_WIDTH = max(len(levelname) for levelname in COLORS)
 class LoggerConfig:
     level: str = logging.getLevelName(logging.INFO)
     format_string: str = "%(levelname)s [%(asctime)s]:%(scope)s %(message)s"
-    quiet_loggers: tuple[str, ...] = ("urllib3", "charset_normalizer")
+    quiet_loggers: tuple[str, ...] = ()
     quiet_level: str = logging.getLevelName(logging.WARNING)
 
 
