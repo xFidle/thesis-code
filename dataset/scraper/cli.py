@@ -16,11 +16,6 @@ LOG_LEVELS = sorted(
 T = TypeVar("T")
 
 
-class Mode(StrEnum):
-    INDIVIDUAL = "INDIVIDUAL"
-    COMBINED = "COMBINED"
-
-
 def add_log_level_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--log-level",

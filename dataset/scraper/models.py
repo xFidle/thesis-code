@@ -15,16 +15,17 @@ class SourceName(StrEnum):
     MECABRICKS = "MECABRICKS"
     STONE_WARS = "STONE_WARS"
 
-    def normalize(self) -> str:
-        return self.value.lower()
+    @property
+    def normalized(self) -> str:
+        return self.lower()
+
+    @property
+    def catalog_filename(self) -> str:
+        return f"{self.normalized}.json"
 
 
-def combine_source_names(*args: SourceName) -> str:
-    return "_".join(sorted(a.normalize() for a in args))
-
-
-def catalog_filename(*args: SourceName) -> str:
-    return f"{combine_source_names(*args)}.json"
+def combine_source_names(*names: SourceName) -> str:
+    return "_".join(sorted(n for n in names))
 
 
 @dataclass(frozen=True)

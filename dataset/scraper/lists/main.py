@@ -3,16 +3,17 @@ from __future__ import annotations
 import argparse
 import logging
 from dataclasses import dataclass
+from enum import StrEnum
 from pathlib import Path
 
 import requests
 from fake_useragent import UserAgent
 
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli import ALL, Mode, add_log_level_argument, selected
+from scraper.cli import ALL, add_log_level_argument, selected
 from scraper.exceptions import HTMLError
 from scraper.lists import SOURCES, Source
-from scraper.models import ScrapeResult, SourceName, catalog_filename
+from scraper.models import ScrapeResult, SourceName
 
 logger = logging.getLogger(__name__)
 
@@ -24,48 +25,40 @@ class ScrapeArguments:
     output_dir: Path
 
 
-def _scrape(source: Source, session: requests.Session) -> ScrapeResult | None:
+def _scrape_individual(args: ScrapeArguments) -> int:
+    successes, failures = 0, 0
+    for source_type in args.sources:
+        source = source_type()
+        if not _scrape(source, args.session, args.output_dir):
+            failures += 1
+            continue
+        successes += 1
+
+    logger.info(f"Scraping results: successes={successes} failures={failures}")
+    return failures
+
+
+def _scrape(source: Source, session: requests.Session, output_dir: Path) -> bool:
     try:
         result = source.scrape(session)
         source.logger.info(f"Scraped {source.URL!r}: {result.summary}")
-        return result
+
+        filepath = output_dir / source.NAME.catalog_filename
+        result.catalog.save(filepath)
+        source.logger.info(f"Saved catalog under {filepath}")
+        return True
 
     except HTMLError as e:
-        source.logger.warning(f"Markup of {source.URL!r} no longer matches the selectors: {e}")
-        return None
+        source.logger.error(f"Markup of {source.URL!r} no longer matches the selectors: {e}")
+        return False
 
     except requests.RequestException as e:
         source.logger.error(f"Could not reach {source.URL!r}: {e}")
-        return None
+        return False
 
     except Exception as e:
         source.logger.error(f"Encountered unknown error: {e}", exc_info=True)
-        return None
-
-
-def _scrape_individual(args: ScrapeArguments) -> None:
-    for source in args.sources:
-        source = source()
-        result = _scrape(source, args.session)
-        if result is None:
-            continue
-
-        filepath = args.output_dir / catalog_filename(source.NAME)
-        result.catalog.save(filepath)
-        source.logger.info(f"Saved scrape catalog to {filepath}")
-
-
-def _scrape_combined(args: ScrapeArguments) -> None:
-    # Skipp STONE_WARS as it is considered as refrenece
-    sources = [s for s in args.sources if s.NAME != SourceName.STONE_WARS]
-    results = [r for source in sources if (r := _scrape(source(), args.session)) is not None]
-
-    combined = sum(results, ScrapeResult.default())
-    logger.info(f"Merged sources {' '.join(s.NAME for s in sources)} into one catalog: {combined.summary}")
-
-    filepath = args.output_dir / catalog_filename(*[s.NAME for s in sources])
-    combined.catalog.save(filepath)
-    logger.info(f"Saved results to {filepath}")
+        return False
 
 
 def _parse_args() -> argparse.Namespace:
@@ -81,14 +74,6 @@ def _parse_args() -> argparse.Namespace:
         default=[ALL],
         metavar="SOURCE",
         help=f"Sources to scrape: {ALL}, {', '.join(SOURCES)} (default: {ALL})",
-    )
-    parser.add_argument(
-        "--mode",
-        type=str.upper,
-        choices=sorted(Mode),
-        required=True,
-        metavar="MODE",
-        help=f"Output layout: {Mode.INDIVIDUAL} writes one file per source, {Mode.COMBINED} merges all the sources into a single catalog file",
     )
     parser.add_argument(
         "--output",
@@ -115,13 +100,8 @@ def main() -> None:
         session.headers["User-Agent"] = str(ua.chrome)
 
         sources = selected(args.sources, SOURCES)
-        scrape_args = ScrapeArguments(sources, session, output)
-
-        match Mode(args.mode):
-            case Mode.INDIVIDUAL:
-                _scrape_individual(scrape_args)
-            case Mode.COMBINED:
-                _scrape_combined(scrape_args)
+        args = ScrapeArguments(sources, session, output)
+        _scrape_individual(args)
 
 
 if __name__ == "__main__":

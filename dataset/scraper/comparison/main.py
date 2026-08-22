@@ -7,64 +7,93 @@ from enum import StrEnum
 from pathlib import Path
 
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli import ALL, Mode, add_log_level_argument, selected
-from scraper.comparison.compare import ComparisionResult, compare_against
+from scraper.cli import ALL, add_log_level_argument, selected
+from scraper.comparison.coverage import ComparisionResult, compare_against
 from scraper.lists import SOURCES
-from scraper.models import SetsCatalog, SourceName, catalog_filename, combine_source_names
+from scraper.models import SetsCatalog, SourceName, combine_source_names
 
 logger = logging.getLogger(__name__)
 
-_REFERENCE = SourceName.STONE_WARS
-_CANDIDATES = {name: SourceName(name) for name in SOURCES if name != _REFERENCE}
+_SOURCES = {name.value: name for name in SourceName}
+
+
+class Mode(StrEnum):
+    INDIVIDUAL = "INDIVIDUAL"
+    COMBINED = "COMBINED"
 
 
 @dataclass(frozen=True)
 class CompareArguments:
+    reference: SourceName
     candidates: list[SourceName]
     lists_dir: Path
     output_dir: Path
 
 
-def _compare(candidates: list[SourceName], args: CompareArguments) -> ComparisionResult | None:
-    reference = combine_source_names(_REFERENCE)
-    candidate = combine_source_names(*candidates)
+@dataclass(frozen=True)
+class CatalogBundle:
+    name: str
+    catalog: SetsCatalog
+
+
+def _load_bundle(names: list[SourceName], lists_dir: Path) -> CatalogBundle | None:
+    name = combine_source_names(*names)
     try:
-        reference_catalog = SetsCatalog.load(args.lists_dir / catalog_filename(_REFERENCE))
-        candidate_catalog = SetsCatalog.load(args.lists_dir / catalog_filename(*candidates))
-        result = compare_against(reference_catalog, candidate_catalog)
-        logger.info(f"Compared {candidate.upper()} against {reference.upper()}: {result.summary}")
-        return result
+        catalogs = [SetsCatalog.load(lists_dir / source.catalog_filename) for source in names]
+        return CatalogBundle(name=name, catalog=sum(catalogs, SetsCatalog.default()))
 
     except FileNotFoundError as e:
-        logger.error(f"No scraped list at {e.filename}. Download the lists first using 'scraper.lists.main'")
+        logger.error(
+            f"No scraped list at {e.filename}. Download the lists first using 'uv run lists --sources {e.filename}'"
+        )
         return None
 
     except Exception as e:
-        logger.error(f"Failed to compare {candidate.upper()} against {reference.upper()}: {e}", exc_info=True)
+        logger.error(f"Failed to load the catalog of {name}: {e}", exc_info=True)
         return None
 
 
-def _save(result: ComparisionResult, candidates: list[SourceName], output_dir: Path) -> None:
-    filepath = output_dir / f"{combine_source_names(*candidates)}_vs_{combine_source_names(_REFERENCE)}.json"
+def _compare(reference_bundle: CatalogBundle, candidate_bundle: CatalogBundle, output_dir: Path) -> None:
+    result = compare_against(reference_bundle.catalog, candidate_bundle.catalog)
+    logger.info(f"Compared {candidate_bundle.name} against {reference_bundle.name}: {result.summary}")
+
+    filepath = output_dir / f"{candidate_bundle.name}_vs_{reference_bundle.name}.json".lower()
     result.save(filepath)
-    logger.info(f"Saved comparison report to {filepath}")
+    logger.info(f"Saved comparison report under {filepath}")
 
 
-def _compare_individual(args: CompareArguments) -> None:
+def _compare_individual(args: CompareArguments) -> int:
+    reference_bundle = _load_bundle([args.reference], args.lists_dir)
+    if reference_bundle is None:
+        return len(args.candidates)
+
+    successes, failures = 0, 0
     for candidate in args.candidates:
-        result = _compare([candidate], args)
-        if result is None:
+        candidate_bundle = _load_bundle([candidate], args.lists_dir)
+        if candidate_bundle is None:
+            failures += 1
             continue
+        _compare(reference_bundle, candidate_bundle, args.output_dir)
+        successes += 1
 
-        _save(result, [candidate], args.output_dir)
+    logger.info(f"Comparison results: successes={successes} failures={failures}")
+    return failures
 
 
-def _compare_combined(args: CompareArguments) -> None:
-    result = _compare(args.candidates, args)
-    if result is None:
-        return
+def _compare_combined(args: CompareArguments) -> int:
+    reference_bundle = _load_bundle([args.reference], args.lists_dir)
+    candidate_bundle = _load_bundle(args.candidates, args.lists_dir)
 
-    _save(result, args.candidates, args.output_dir)
+    successes, failures = 0, 0
+    if reference_bundle is None or candidate_bundle is None:
+        failures += 1
+        return failures
+
+    _compare(reference_bundle, candidate_bundle, args.output_dir)
+    successes += 1
+
+    logger.info(f"Comparison results: successes={successes} failures={failures}")
+    return failures
 
 
 def existing_directory(value: str) -> Path:
@@ -77,16 +106,24 @@ def existing_directory(value: str) -> Path:
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="scraper.comparison.main",
-        description=f"Compare the scraped lists of sets against the {_REFERENCE} reference list.",
+        description=f"Compare the scraped lists of sets against the reference list.",
+    )
+    parser.add_argument(
+        "--reference",
+        type=str.upper,
+        choices=[*SourceName],
+        default=SourceName.STONE_WARS,
+        metavar="REFERENCE",
+        help=f"Source the others are compared against: {', '.join(SourceName)} (default: {SourceName.STONE_WARS})",
     )
     parser.add_argument(
         "--candidates",
         type=str.upper,
         nargs="+",
-        choices=[ALL, *_CANDIDATES],
+        choices=[ALL, *SourceName],
         default=[ALL],
         metavar="CANDIDATE",
-        help=f"Sources checked against the reference: {ALL}, {', '.join(_CANDIDATES)} (default: {ALL})",
+        help=f"Sources checked against the reference: {ALL}, {', '.join(SourceName)} (default: {ALL})",
     )
     parser.add_argument(
         "--mode",
@@ -123,8 +160,9 @@ def main() -> None:
     logger_config = LoggerConfig(level=args.log_level)
     setup_root_logger(logger_config)
 
-    candidates = selected(args.candidates, _CANDIDATES)
-    compare_args = CompareArguments(candidates, args.lists, output)
+    reference = SourceName(args.reference)
+    candidates = [name for name in selected(args.candidates, _SOURCES) if name != reference]
+    compare_args = CompareArguments(reference, candidates, args.lists, output)
 
     match Mode(args.mode):
         case Mode.INDIVIDUAL:
