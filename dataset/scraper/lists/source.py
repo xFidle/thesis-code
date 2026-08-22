@@ -51,5 +51,4 @@ class Source(ABC):
 
 
 def get_source_by_name(name: SourceName) -> Source:
-    print(_REGISTRY)
     return _REGISTRY[name]
