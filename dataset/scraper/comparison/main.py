@@ -8,7 +8,7 @@ from pathlib import Path
 
 from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli import ALL, add_log_level_argument, selected
-from scraper.comparison.coverage import ComparisionResult, compare_against
+from scraper.comparison.compare import ComparisionResult, compare_against
 from scraper.lists import SOURCES
 from scraper.models import SetsCatalog, SourceName, combine_source_names
 

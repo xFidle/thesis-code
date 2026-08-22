@@ -98,4 +98,4 @@ def test_matching_ignores_name_source() -> None:
 
 def test_summary_format() -> None:
     result = compare_against(sets_catalog(["75192", "10179", "7965"]), sets_catalog(["75192"]))
-    assert result.summary == "reference=3 common=1 missing=2 coverage=33.3%"
+    assert result.summary == "reference=3 common=1 missing=2 shared=33.33% only_reference=66.67% only_candidate=0.00%"

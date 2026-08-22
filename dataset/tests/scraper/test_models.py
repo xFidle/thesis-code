@@ -12,7 +12,6 @@ from scraper.models import (
     SetOverview,
     SetsCatalog,
     SourceName,
-    catalog_filename,
     combine_source_names,
     convert_results_to_catalog,
 )
@@ -159,9 +158,9 @@ def test_merge_scrape_result_merges_both_halves() -> None:
     ("names", "expected"),
     [
         pytest.param((), ""),
-        pytest.param((SourceName.STONE_WARS,), "stone_wars"),
-        pytest.param((SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD), "eurobricks_ldd_seymouria_ldr"),
-        pytest.param((SourceName.STONE_WARS, SourceName.STONE_WARS), "stone_wars_stone_wars"),
+        pytest.param((SourceName.STONE_WARS,), "STONE_WARS"),
+        pytest.param((SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD), "EUROBRICKS_LDD_SEYMOURIA_LDR"),
+        pytest.param((SourceName.STONE_WARS, SourceName.STONE_WARS), "STONE_WARS_STONE_WARS"),
     ],
 )
 def test_combine_source_names(names: tuple[SourceName, ...], expected: str) -> None:
@@ -171,8 +170,3 @@ def test_combine_source_names(names: tuple[SourceName, ...], expected: str) -> N
 def test_combine_source_names_is_order_independent() -> None:
     left, right = SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD
     assert combine_source_names(left, right) == combine_source_names(right, left)
-
-
-def test_catalog_filename_is_order_independent() -> None:
-    left, right = SourceName.SEYMOURIA_LDR, SourceName.EUROBRICKS_LDD
-    assert catalog_filename(left, right) == catalog_filename(right, left)
