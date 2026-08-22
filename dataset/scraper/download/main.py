@@ -8,13 +8,12 @@ from pathlib import Path
 from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli_utils import ALL, add_log_level_argument, existing_directory
 from scraper.comparison import compare_against
-from scraper.download import Downloader, get_downloader_by_name
+from scraper.download import get_downloader_by_name
 from scraper.models import SetsCatalog, SourceName
 
 logger = logging.getLogger(__name__)
 
 _DOWNLOADABLE = [name for name in SourceName if name != SourceName.STONE_WARS]
-_ERROR_CODE = 1
 
 
 @dataclass(frozen=True)
@@ -40,55 +39,31 @@ def _load_catalogs(args: DownloadArgs) -> tuple[SetsCatalog, list[SetsCatalog]] 
         )
         return None
 
-    except Exception as e:
-        logger.error(f"Failed to load the catalog: {e}", exc_info=True)
+    except Exception:
+        logger.exception("Failed to load the catalog")
         return None
-
-
-def _download(downloader: Downloader, url: str, set_id: str, output_dir: Path) -> bool:
-    try:
-        downloader.download(url, set_id, output_dir)
-        return True
-
-    except Exception as e:
-        downloader.logger.error(f"Failed to download {set_id}: {e}", exc_info=True)
-        return False
 
 
 def _download_individual(args: DownloadArgs) -> int:
     catalogs = _load_catalogs(args)
     if catalogs is None:
-        return _ERROR_CODE
+        return 1
 
     reference_catalog, downloader_catalogs = catalogs
-    initial_directory_content = {f.stem for f in args.output_dir.iterdir() if f.is_file()}
 
     successes, failures = 0, 0
-    downloaded = set[str]()
     for downloader_name, catalog in zip(args.downloader_names, downloader_catalogs):
-        catalog_as_dict = {set.id: set for set in catalog.sets}
-        comparison_result = compare_against(reference_catalog, catalog)
-        downloader = get_downloader_by_name(downloader_name)
+        present = {f.stem for f in args.output_dir.iterdir() if f.is_file()}
+        comparison = compare_against(reference_catalog, catalog)
+        downloader = get_downloader_by_name(downloader_name)(catalog)
 
-        sets_to_download: list[str] = [
-            set_id
-            for set_id in comparison_result.common.data
-            if set_id not in downloaded and set_id not in initial_directory_content
-        ]
-        downloader.logger.info(f"Downloading {len(sets_to_download)} sets to fill missing reference")
+        sets_to_download = comparison.common.data - present
+        s, f = downloader.download_batch(sets_to_download, args.output_dir)
 
-        for set_id in sets_to_download:
-            url = catalog_as_dict[set_id].url
-            assert url is not None
+        successes += s
+        failures += f
 
-            if not _download(downloader, url, set_id, args.output_dir):
-                failures += 1
-                continue
-
-            downloaded.add(set_id)
-            successes += 1
-
-    logger.info(f"Downloading results: successes={successes} failures={failures}")
+    logger.info(f"Download results: successes={successes} failures={failures}")
     return 1 if failures > 0 else 0
 
 

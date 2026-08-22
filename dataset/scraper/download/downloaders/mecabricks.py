@@ -1,16 +1,17 @@
 from __future__ import annotations
 
+from collections.abc import Generator
 from contextlib import contextmanager
 from http.cookiejar import Cookie
 from pathlib import Path
-from typing import Generator, Iterator, cast, override
+from typing import override
 
 import browser_cookie3  # pyright: ignore[reportMissingTypeStubs]
 from playwright._impl._api_structures import SetCookieParam
 from playwright.sync_api import Page, sync_playwright
 
 from scraper.download.downloader import Downloader
-from scraper.models import SetsCatalog, SourceName
+from scraper.models import SourceName
 
 
 class MecabricksDownloader(Downloader, register=True):
