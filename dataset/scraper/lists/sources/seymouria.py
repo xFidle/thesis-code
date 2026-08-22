@@ -9,11 +9,10 @@ from urllib.parse import urljoin
 import requests
 from bs4 import BeautifulSoup, Tag
 
-from scraper.exceptions import HTMLError, HTMLNodeNotFound, HTMLTextFormatError
+from scraper.lists.exceptions import HTMLError, HTMLNodeNotFound, HTMLTextFormatError
+from scraper.lists.models import ScrapeMetadata, ScrapeResult
 from scraper.lists.source import Source
 from scraper.models import (
-    ScrapeMetadata,
-    ScrapeResult,
     SetOverview,
     SetsCatalog,
     SourceName,

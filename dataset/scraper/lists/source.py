@@ -2,12 +2,14 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Any, ClassVar, Iterator
 
 import requests
 from bs4 import BeautifulSoup
 
-from scraper.models import ScrapeResult, SourceName
+from scraper.lists.models import ScrapeMetadata, ScrapeResult
+from scraper.models import SetsCatalog, SourceName
 
 _REGISTRY: dict[SourceName, Source] = {}
 logger = logging.getLogger(__name__)

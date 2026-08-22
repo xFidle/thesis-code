@@ -9,11 +9,10 @@ from typing import Iterator, override
 import requests
 from bs4 import BeautifulSoup, Tag
 
-from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound, HTMLTextFormatError
+from scraper.lists.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound, HTMLTextFormatError
+from scraper.lists.models import ScrapeMetadata, ScrapeResult
 from scraper.lists.source import Source
 from scraper.models import (
-    ScrapeMetadata,
-    ScrapeResult,
     SetOverview,
     SetsCatalog,
     SourceName,
@@ -94,7 +93,7 @@ class MecabricksSource(Source, register=True):
                 name = nodes.name_url.get_text(strip=True)
                 url = str(nodes.name_url.get("href"))
 
-                result = SetOverview(id=id, name=name, source=self.NAME, url=url)
+                result = SetOverview(id=id, name=name, source=self.NAME, url=url.replace("models", "workshop"))
                 results.append(result)
                 kept += 1
 

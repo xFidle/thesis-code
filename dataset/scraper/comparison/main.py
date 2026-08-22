@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
 from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli_utils import ALL, add_log_level_argument
-from scraper.comparison.compare import ComparisionResult, compare_against
+from scraper.comparison import ComparisionResult, compare_against
 from scraper.models import SetsCatalog, SourceName, combine_source_names
 
 logger = logging.getLogger(__name__)
@@ -90,7 +91,7 @@ def _compare_combined(args: CompareArguments) -> int:
     successes += 1
 
     logger.info(f"Comparison results: successes={successes} failures={failures}")
-    return failures
+    return 1 if failures > 0 else 0
 
 
 def existing_directory(value: str) -> Path:
@@ -148,7 +149,7 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> None:
+def main() -> int:
     args = _parse_args()
 
     output: Path = args.output
@@ -158,14 +159,14 @@ def main() -> None:
     setup_root_logger(logger_config)
 
     reference = SourceName(args.reference)
-    candidates = args.candidates if ALL not in args.candidates else [*SourceName]
+    candidates = [SourceName(name) for name in args.candidates] if ALL not in args.candidates else [*SourceName]
     compare_args = CompareArguments(reference, candidates, args.lists, output)
 
     match Mode(args.mode):
         case Mode.INDIVIDUAL:
-            _compare_individual(compare_args)
+            return _compare_individual(compare_args)
         case Mode.COMBINED:
-            _compare_combined(compare_args)
+            return _compare_combined(compare_args)
 
 
 if __name__ == "__main__":

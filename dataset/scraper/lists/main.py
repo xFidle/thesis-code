@@ -11,10 +11,9 @@ from fake_useragent import UserAgent
 
 from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli_utils import ALL, add_log_level_argument
-from scraper.exceptions import HTMLError
-from scraper.lists import Source
-from scraper.lists.source import get_source_by_name
-from scraper.models import ScrapeResult, SourceName
+from scraper.lists import ScrapeResult, Source, get_source_by_name
+from scraper.lists.exceptions import HTMLError
+from scraper.models import SourceName
 
 logger = logging.getLogger(__name__)
 
@@ -36,7 +35,7 @@ def _scrape_individual(args: ScrapeArguments) -> int:
         successes += 1
 
     logger.info(f"Scraping results: successes={successes} failures={failures}")
-    return failures
+    return 1 if failures > 0 else 0
 
 
 def _scrape(source: Source, session: requests.Session, output_dir: Path) -> bool:
@@ -87,7 +86,7 @@ def _parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def main() -> None:
+def main() -> int:
     args = _parse_args()
 
     output: Path = args.output
@@ -100,9 +99,9 @@ def main() -> None:
         ua = UserAgent()
         session.headers["User-Agent"] = str(ua.chrome)
 
-        sources = args.sources if ALL not in args.sources else [*SourceName]
+        sources = [SourceName(name) for name in args.candidates] if ALL not in args.sources else [*SourceName]
         args = ScrapeArguments(sources, session, output)
-        _scrape_individual(args)
+        return _scrape_individual(args)
 
 
 if __name__ == "__main__":
