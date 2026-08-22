@@ -1,12 +1,11 @@
 from __future__ import annotations
 
-import logging
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import ClassVar, Iterator, override
+from typing import ClassVar, override
 from urllib.parse import urljoin
 
-import requests
 from bs4 import BeautifulSoup, Tag
 
 from scraper.lists.exceptions import HTMLError, HTMLNodeNotFound, HTMLTextFormatError
@@ -14,7 +13,6 @@ from scraper.lists.models import ScrapeMetadata, ScrapeResult
 from scraper.lists.source import Source
 from scraper.models import (
     SetOverview,
-    SetsCatalog,
     SourceName,
     convert_results_to_catalog,
 )
@@ -46,7 +44,7 @@ class SeymouriaBlueprint(Source, register=False):
             raise HTMLNodeNotFound(soup, table_selector)
 
         rows = table.select("tbody tr")
-        self.logger.info(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
+        self.logger.debug(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
 
         for row in rows:
             td_selector = "td"
@@ -103,7 +101,7 @@ class SeymouriaLDRSource(SeymouriaBlueprint, register=True):
     URL = "https://seymouria.pl/Download/official-lego-sets-ldr.php"
 
     class Selectors(SeymouriaBlueprint.Selectors):
-        TABLE_ID = "Extension2"
+        TABLE_ID: ClassVar[str] = "Extension2"
 
     @override
     def _extract(self, soup: BeautifulSoup) -> ScrapeResult:
@@ -117,7 +115,7 @@ class SeymouriaLDDSource(SeymouriaBlueprint, register=True):
     URL = "https://seymouria.pl/Download/official-lego-sets-lxf.php"
 
     class Selectors(SeymouriaBlueprint.Selectors):
-        TABLE_ID = "Extension2"
+        TABLE_ID: ClassVar[str] = "Extension2"
 
     @override
     def _extract(self, soup: BeautifulSoup) -> ScrapeResult:

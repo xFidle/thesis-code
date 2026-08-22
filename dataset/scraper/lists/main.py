@@ -3,7 +3,6 @@ from __future__ import annotations
 import argparse
 import logging
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 
 import requests
@@ -11,7 +10,7 @@ from fake_useragent import UserAgent
 
 from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli_utils import ALL, add_log_level_argument
-from scraper.lists import ScrapeResult, Source, get_source_by_name
+from scraper.lists import Source, get_source_by_name
 from scraper.lists.exceptions import HTMLError
 from scraper.models import SourceName
 

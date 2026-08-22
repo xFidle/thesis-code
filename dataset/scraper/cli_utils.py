@@ -2,11 +2,8 @@ from __future__ import annotations
 
 import argparse
 import logging
-from enum import StrEnum
 from pathlib import Path
-from typing import Mapping, TypeVar
-
-from scraper.models import SourceName
+from typing import TypeVar
 
 logger = logging.getLogger(__name__)
 

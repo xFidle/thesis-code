@@ -1,10 +1,10 @@
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from typing import Callable
 
-from scraper.models import SetsCatalog, SourceName
+from scraper.models import SetsCatalog
 
 logger = logging.getLogger(__name__)
 

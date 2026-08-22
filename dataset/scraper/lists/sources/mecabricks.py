@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import itertools
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
-from functools import reduce
-from typing import Iterator, override
+from typing import ClassVar, override
 
 import requests
 from bs4 import BeautifulSoup, Tag
@@ -14,7 +14,6 @@ from scraper.lists.models import ScrapeMetadata, ScrapeResult
 from scraper.lists.source import Source
 from scraper.models import (
     SetOverview,
-    SetsCatalog,
     SourceName,
     convert_results_to_catalog,
 )
@@ -27,9 +26,9 @@ class MecabricksSource(Source, register=True):
     URL = "https://www.mecabricks.com/en/library/sets/star-wars?page={page}"
 
     class Selectors:
-        LIST_ID = "models-grid"
-        ID_CLASS = "reference"
-        TITLE_CLASS = "title"
+        LIST_ID: ClassVar[str] = "models-grid"
+        ID_CLASS: ClassVar[str] = "reference"
+        TITLE_CLASS: ClassVar[str] = "title"
 
     @dataclass(frozen=True)
     class SetNodes:
@@ -43,10 +42,10 @@ class MecabricksSource(Source, register=True):
             list = self._extract_list(soup)
             n = len(list.find_all(recursive=False))
             if n == 0:
-                self.logger.info(f"Finished scraping at {self.display_url(page - 1)!r}")
+                self.logger.debug(f"Finished scraping at {self.display_url(page - 1)!r}")
                 return
 
-            self.logger.info(f"Found {n} sets on page {self.display_url(page)!r}")
+            self.logger.debug(f"Found {n} sets on page {self.display_url(page)!r}")
             yield soup
 
     @override

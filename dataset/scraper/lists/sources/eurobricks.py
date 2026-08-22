@@ -1,9 +1,9 @@
 from __future__ import annotations
 
-import logging
 import re
+from collections.abc import Iterator
 from dataclasses import dataclass
-from typing import ClassVar, Iterator, override
+from typing import ClassVar, override
 
 import requests
 from bs4 import BeautifulSoup, Tag
@@ -14,7 +14,6 @@ from scraper.lists.models import ScrapeMetadata, ScrapeResult
 from scraper.lists.source import Source
 from scraper.models import (
     SetOverview,
-    SetsCatalog,
     SourceName,
     convert_results_to_catalog,
 )
@@ -78,7 +77,7 @@ class EurobricksBlueprint(Source, register=False):
             assert header is not None
 
             anchors = paragraph.select("a[href]")
-            self.logger.info(f"Found {len(anchors)} sets under paragraph {header!r}")
+            self.logger.debug(f"Found {len(anchors)} sets under paragraph {header!r}")
 
             for anchor in anchors:
                 sibling = anchor.next_sibling
@@ -137,8 +136,8 @@ class EurobricksLDRSource(EurobricksBlueprint, register=True):
     URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
 
     class Selectors(EurobricksBlueprint.Selectors):
-        COMMENT_IDS = ["comment-849700_wrap", "comment-850037_wrap"]
-        HEADER_PATTERN = "Star Wars"
+        COMMENT_IDS: ClassVar[list[str]] = ["comment-849700_wrap", "comment-850037_wrap"]
+        HEADER_PATTERN: ClassVar[str] = "Star Wars"
 
     @override
     def _get_soup(self, session: requests.Session, **kwargs: str) -> BeautifulSoup:
@@ -167,5 +166,10 @@ class EurobricksLDDSource(EurobricksBlueprint, register=True):
     URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
 
     class Selectors(EurobricksBlueprint.Selectors):
-        COMMENT_IDS = ["comment-722512_wrap", "comment-722523_wrap", "comment-722547_wrap", "comment-727293_wrap"]
-        HEADER_PATTERN = "Star Wars"
+        COMMENT_IDS: ClassVar[list[str]] = [
+            "comment-722512_wrap",
+            "comment-722523_wrap",
+            "comment-722547_wrap",
+            "comment-727293_wrap",
+        ]
+        HEADER_PATTERN: ClassVar[str] = "Star Wars"

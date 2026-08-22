@@ -1,11 +1,10 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
 from dataclasses import astuple, dataclass
-from datetime import date, datetime
-from tarfile import ExtractError
-from typing import Iterator, override
+from datetime import UTC, date, datetime
+from typing import ClassVar, override
 
-import requests
 from bs4 import BeautifulSoup, Tag
 
 from scraper.lists.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound, HTMLTextFormatError
@@ -13,7 +12,6 @@ from scraper.lists.models import ScrapeMetadata, ScrapeResult
 from scraper.lists.source import Source
 from scraper.models import (
     SetOverview,
-    SetsCatalog,
     SourceName,
     convert_results_to_catalog,
 )
@@ -29,10 +27,10 @@ class StoneWarsSource(Source, register=True):
     URL = "https://stonewars.com/star-wars/all-sets/"
 
     class Selectors:
-        TABLE_ID = "table_1"
-        SETNR_COLUMN = "Setnr."
-        NAME_COLUMN = "Name"
-        RELEASE_COLUMN = "Release"
+        TABLE_ID: ClassVar[str] = "table_1"
+        SETNR_COLUMN: ClassVar[str] = "Setnr."
+        NAME_COLUMN: ClassVar[str] = "Name"
+        RELEASE_COLUMN: ClassVar[str] = "Release"
 
     @dataclass(frozen=True)
     class TableIndices:
@@ -85,7 +83,7 @@ class StoneWarsSource(Source, register=True):
 
     def _extract_nodes(self, table: Tag, indices: TableIndices) -> Iterator[SetNodes]:
         rows = table.select("tbody tr")
-        self.logger.info(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
+        self.logger.debug(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
 
         required_cells = max(astuple(indices)) + 1
         for i, row in enumerate(rows, start=1):
@@ -111,7 +109,7 @@ class StoneWarsSource(Source, register=True):
                 date_str = nodes.release.get_text(strip=True)
 
                 release = self._resolve_release_date(date_str)
-                if release > date.today():
+                if release > datetime.now(tz=UTC).date():
                     self.logger.debug(f"Skipping set {id!r}: release {date_str!r} is in the future")
                     skipped += 1
                     continue
@@ -131,6 +129,6 @@ class StoneWarsSource(Source, register=True):
         release_pattern = "%Y, %m"
 
         try:
-            return datetime.strptime(text, release_pattern).date()
+            return datetime.strptime(text, release_pattern).astimezone()
         except ValueError:
             raise HTMLTextFormatError(f"Release {text!r} does not match the '<year>, <month>' format") from None

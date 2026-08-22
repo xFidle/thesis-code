@@ -2,14 +2,13 @@ from __future__ import annotations
 
 import argparse
 import logging
-import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
 from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli_utils import ALL, add_log_level_argument
-from scraper.comparison import ComparisionResult, compare_against
+from scraper.comparison import compare_against
 from scraper.models import SetsCatalog, SourceName, combine_source_names
 
 logger = logging.getLogger(__name__)
@@ -46,8 +45,8 @@ def _load_bundle(names: list[SourceName], lists_dir: Path) -> CatalogBundle | No
         )
         return None
 
-    except Exception as e:
-        logger.error(f"Failed to load the catalog of {name}: {e}", exc_info=True)
+    except Exception:
+        logger.exception(f"Failed to load the catalog of {name}")
         return None
 
 
@@ -104,7 +103,7 @@ def existing_directory(value: str) -> Path:
 def _parse_args() -> argparse.Namespace:
     parser = argparse.ArgumentParser(
         prog="compare",
-        description=f"Compare the scraped lists of sets against the reference list.",
+        description="Compare the scraped lists of sets against the reference list.",
     )
     parser.add_argument(
         "--reference",
