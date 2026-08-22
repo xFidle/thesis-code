@@ -4,7 +4,7 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from http.cookiejar import Cookie
 from pathlib import Path
-from typing import override
+from typing import ClassVar, override
 
 import browser_cookie3  # pyright: ignore[reportMissingTypeStubs]
 from playwright._impl._api_structures import SetCookieParam
@@ -15,15 +15,15 @@ from scraper.models import SourceName
 
 
 class MecabricksDownloader(Downloader, register=True):
-    NAME = SourceName.MECABRICKS
-    DOMAIN_NAME = ".mecabricks.com"
+    NAME: ClassVar[SourceName] = SourceName.MECABRICKS
+    DOMAIN_NAME: ClassVar[str] = ".mecabricks.com"
 
     class Selectors:
-        MENU_FILE = "#menu-file span"
-        MENU_EXPORT = "#menu-export"
-        EXPORT_FORMAT = "#export-format select"
-        EXPORT_BUTTON = "#export-button"
-        EXPORT_FORMAT_VALUE = "mbx"
+        MENU_FILE: ClassVar[str] = "#menu-file span"
+        MENU_EXPORT: ClassVar[str] = "#menu-export"
+        EXPORT_FORMAT: ClassVar[str] = "#export-format select"
+        EXPORT_BUTTON: ClassVar[str] = "#export-button"
+        EXPORT_FORMAT_VALUE: ClassVar[str] = "mbx"
 
     @override
     def download(self, url: str, set_id: str, output_dir: Path) -> None:

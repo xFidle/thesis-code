@@ -22,8 +22,8 @@ from scraper.models import (
 class MecabricksSource(Source, register=True):
     """Star Wars sets recreated in Mecabricks, scraped from the official website library."""
 
-    NAME = SourceName.MECABRICKS
-    URL = "https://www.mecabricks.com/en/library/sets/star-wars?page={page}"
+    NAME: ClassVar[SourceName] = SourceName.MECABRICKS
+    URL: ClassVar[str] = "https://www.mecabricks.com/en/library/sets/star-wars?page={page}"
 
     class Selectors:
         LIST_ID: ClassVar[str] = "models-grid"

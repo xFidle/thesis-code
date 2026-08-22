@@ -55,8 +55,8 @@ def _scrape(source: Source, session: requests.Session, output_dir: Path) -> bool
         source.logger.error(f"Could not reach {source.URL!r}: {e}")
         return False
 
-    except Exception as e:
-        source.logger.error(f"Encountered unknown error: {e}", exc_info=True)
+    except Exception:
+        source.logger.exception("Encountered unknown error")
         return False
 
 
@@ -98,7 +98,7 @@ def main() -> int:
         ua = UserAgent()
         session.headers["User-Agent"] = str(ua.chrome)
 
-        sources = [SourceName(name) for name in args.candidates] if ALL not in args.sources else [*SourceName]
+        sources = [SourceName(name) for name in args.sources] if ALL not in args.sources else [*SourceName]
         args = ScrapeArguments(sources, session, output)
         return _scrape_individual(args)
 

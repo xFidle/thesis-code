@@ -97,8 +97,8 @@ class SeymouriaBlueprint(Source, register=False):
 class SeymouriaLDRSource(SeymouriaBlueprint, register=True):
     """LEGO sets recreated in LDraw, scraped from the seymouria download table."""
 
-    NAME = SourceName.SEYMOURIA_LDR
-    URL = "https://seymouria.pl/Download/official-lego-sets-ldr.php"
+    NAME: ClassVar[SourceName] = SourceName.SEYMOURIA_LDR
+    URL: ClassVar[str] = "https://seymouria.pl/Download/official-lego-sets-ldr.php"
 
     class Selectors(SeymouriaBlueprint.Selectors):
         TABLE_ID: ClassVar[str] = "Extension2"
@@ -111,8 +111,8 @@ class SeymouriaLDRSource(SeymouriaBlueprint, register=True):
 class SeymouriaLDDSource(SeymouriaBlueprint, register=True):
     """LEGO sets recreated in LDD, scraped from the seymouria download table."""
 
-    NAME = SourceName.SEYMOURIA_LDD
-    URL = "https://seymouria.pl/Download/official-lego-sets-lxf.php"
+    NAME: ClassVar[SourceName] = SourceName.SEYMOURIA_LDD
+    URL: ClassVar[str] = "https://seymouria.pl/Download/official-lego-sets-lxf.php"
 
     class Selectors(SeymouriaBlueprint.Selectors):
         TABLE_ID: ClassVar[str] = "Extension2"

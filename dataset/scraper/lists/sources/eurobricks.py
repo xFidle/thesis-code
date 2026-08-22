@@ -132,8 +132,10 @@ class EurobricksBlueprint(Source, register=False):
 class EurobricksLDRSource(EurobricksBlueprint, register=True):
     """Star Wars sets recreated in LDraw, scraped from the Eurobricks 'made in LDraw' key topic."""
 
-    NAME = SourceName.EUROBRICKS_LDR
-    URL = "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
+    NAME: ClassVar[SourceName] = SourceName.EUROBRICKS_LDR
+    URL: ClassVar[str] = (
+        "https://www.eurobricks.com/forum/forums/topic/48285-key-topic-official-lego-sets-made-in-ldraw/"
+    )
 
     class Selectors(EurobricksBlueprint.Selectors):
         COMMENT_IDS: ClassVar[list[str]] = ["comment-849700_wrap", "comment-850037_wrap"]
@@ -162,8 +164,8 @@ class EurobricksLDRSource(EurobricksBlueprint, register=True):
 class EurobricksLDDSource(EurobricksBlueprint, register=True):
     """Star Wars sets recreated in LDD, scraped from the Eurobricks 'made in LDD' key topic."""
 
-    NAME = SourceName.EUROBRICKS_LDD
-    URL = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
+    NAME: ClassVar[SourceName] = SourceName.EUROBRICKS_LDD
+    URL: ClassVar[str] = "https://www.eurobricks.com/forum/forums/topic/41226-key-topic-official-lego-sets-made-in-ldd/"
 
     class Selectors(EurobricksBlueprint.Selectors):
         COMMENT_IDS: ClassVar[list[str]] = [

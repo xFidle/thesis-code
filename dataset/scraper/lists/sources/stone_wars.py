@@ -23,8 +23,8 @@ class StoneWarsSource(Source, register=True):
     Is considered as source of truth when other catalogs are compared against it
     """
 
-    NAME = SourceName.STONE_WARS
-    URL = "https://stonewars.com/star-wars/all-sets/"
+    NAME: ClassVar[SourceName] = SourceName.STONE_WARS
+    URL: ClassVar[str] = "https://stonewars.com/star-wars/all-sets/"
 
     class Selectors:
         TABLE_ID: ClassVar[str] = "table_1"
@@ -129,6 +129,6 @@ class StoneWarsSource(Source, register=True):
         release_pattern = "%Y, %m"
 
         try:
-            return datetime.strptime(text, release_pattern).astimezone()
+            return datetime.strptime(text, release_pattern).astimezone().date()
         except ValueError:
             raise HTMLTextFormatError(f"Release {text!r} does not match the '<year>, <month>' format") from None
