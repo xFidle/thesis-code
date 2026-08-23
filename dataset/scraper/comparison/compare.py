@@ -1,6 +1,5 @@
 import json
 import logging
-from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -24,10 +23,11 @@ class ComparisionResult:
 
     def save(self, filename: Path) -> None:
         with open(filename, "w") as file_handle:
-            default_fn: Callable[[str | set[str]], list[str] | str] = lambda o: (
-                sorted(o) if isinstance(o, set) else str(o)
-            )
-            json.dump(asdict(self), file_handle, indent=2, default=default_fn)
+
+            def fn(o: str | set[str]) -> list[str] | str:
+                return sorted(o) if isinstance(o, set) else str(o)
+
+            json.dump(asdict(self), file_handle, indent=2, default=fn)
 
     @property
     def reference_count(self) -> int:

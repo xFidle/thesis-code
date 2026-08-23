@@ -12,7 +12,6 @@ from scraper.lists.models import ScrapeResult
 from scraper.models import SourceName
 
 _REGISTRY: dict[SourceName, type[Source]] = {}
-logger = logging.getLogger(__name__)
 
 
 class Source(ABC):
@@ -30,7 +29,7 @@ class Source(ABC):
         super().__init_subclass__(**kw)
         if register:
             _REGISTRY[cls.NAME] = cls
-            cls.logger = logging.LoggerAdapter(logger, {"scope": cls.NAME})
+            cls.logger = logging.LoggerAdapter(logging.getLogger(cls.__module__), {"scope": cls.NAME})
 
     def scrape(self, session: requests.Session) -> ScrapeResult:
         results = [self._extract(soup) for soup in self._soups(session)]

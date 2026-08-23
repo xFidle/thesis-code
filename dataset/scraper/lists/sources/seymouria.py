@@ -64,7 +64,7 @@ class SeymouriaBlueprint(Source, register=False):
         kept = 0
         skipped = 0
 
-        for nodes in set_nodes:
+        for row, nodes in enumerate(set_nodes, start=1):
             try:
                 id_name_text = nodes.id_name.get_text(strip=True)
 
@@ -76,7 +76,7 @@ class SeymouriaBlueprint(Source, register=False):
                 kept += 1
 
             except HTMLError as e:
-                self.logger.debug(f"{e}")
+                self.logger.debug(f"Row {row}: {e}")
                 skipped += 1
 
         scrape_metadata = ScrapeMetadata(seen=kept + skipped, kept=kept, skipped=skipped)

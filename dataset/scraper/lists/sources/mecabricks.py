@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 import re
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import ClassVar, override
@@ -44,9 +44,11 @@ class MecabricksSource(Source, register=True):
         with ThreadPoolExecutor(max_workers=self.Config.MAX_CONCURRENCY) as pool:
             for first in itertools.count(1, self.Config.MAX_CONCURRENCY):
                 pages = range(first, first + self.Config.MAX_CONCURRENCY)
-                map_fn: Callable[[int], BeautifulSoup] = lambda page: self._get_soup(session, page=str(page))
-                soups = pool.map(map_fn, pages)
 
+                def fetch(page: int, session: requests.Session = session) -> BeautifulSoup:
+                    return self._get_soup(session, page=str(page))
+
+                soups = pool.map(fetch, pages)
                 for page, soup in zip(pages, soups):
                     list = self._extract_list(soup)
                     n = len(list.find_all(recursive=False))
@@ -93,7 +95,7 @@ class MecabricksSource(Source, register=True):
         kept = 0
         skipped = 0
 
-        for nodes in set_nodes:
+        for row, nodes in enumerate(set_nodes, start=1):
             try:
                 id_text = nodes.id.get_text(strip=True)
 
@@ -106,7 +108,7 @@ class MecabricksSource(Source, register=True):
                 kept += 1
 
             except HTMLError as e:
-                self.logger.debug(f"{e}")
+                self.logger.debug(f"Row {row}: {e}")
                 skipped += 1
 
         scrape_metadata = ScrapeMetadata(seen=kept + skipped, kept=kept, skipped=skipped)

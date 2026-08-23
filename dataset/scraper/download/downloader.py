@@ -5,10 +5,10 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, ClassVar
 
+from scraper.download.models import DownloadMetadata, ProgressTracker
 from scraper.models import SetsCatalog, SourceName
 
 _REGISTRY: dict[SourceName, type[Downloader]] = {}
-logger = logging.getLogger(__name__)
 
 
 class Downloader(ABC):
@@ -28,10 +28,12 @@ class Downloader(ABC):
         super().__init_subclass__(**kw)
         if register:
             _REGISTRY[cls.NAME] = cls
-            cls.logger = logging.LoggerAdapter(logger, {"scope": cls.NAME})
+            cls.logger = logging.LoggerAdapter(logging.getLogger(cls.__module__), {"scope": cls.NAME})
 
     @abstractmethod
-    async def download_batch(self, set_ids: list[str], output_dir: Path) -> tuple[int, int]: ...
+    async def download_batch(
+        self, set_ids: list[str], output_dir: Path, tracker: ProgressTracker
+    ) -> DownloadMetadata: ...
 
 
 def get_downloader_by_name(name: SourceName) -> type[Downloader]:

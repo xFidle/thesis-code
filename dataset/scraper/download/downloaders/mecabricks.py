@@ -5,13 +5,15 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from http.cookiejar import Cookie
 from pathlib import Path
-from typing import ClassVar, override
+from typing import ClassVar, cast, override
 
 import browser_cookie3  # pyright: ignore[reportMissingTypeStubs]
 import playwright.async_api as playwright
 from playwright._impl._api_structures import SetCookieParam
 
 from scraper.download.downloader import Downloader
+from scraper.download.exceptions import LimitExhausted
+from scraper.download.models import DownloadMetadata, ProgressTracker
 from scraper.models import SourceName
 
 
@@ -27,6 +29,7 @@ class MecabricksDownloader(Downloader, register=True):
     class Config:
         MAX_CONCURRENCY: ClassVar[int] = 8
         TIMEOUT_MS: ClassVar[float] = 60_000
+        ALERT_TIMEOUT_MS: ClassVar[float] = 5_000
 
     class Selectors:
         MENU_FILE: ClassVar[str] = "#menu-file span"
@@ -34,21 +37,21 @@ class MecabricksDownloader(Downloader, register=True):
         EXPORT_FORMAT: ClassVar[str] = "#export-format select"
         EXPORT_BUTTON: ClassVar[str] = "#export-button"
         EXPORT_FORMAT_VALUE: ClassVar[str] = "mbx"
+        ALERT: ClassVar[str] = ".alert"
+        ALERT_MESSAGE: ClassVar[str] = ".message"
 
     @override
-    async def download_batch(self, set_ids: list[str], output_dir: Path) -> tuple[int, int]:
+    async def download_batch(self, set_ids: list[str], output_dir: Path, tracker: ProgressTracker) -> DownloadMetadata:
         if not set_ids:
-            return 0, 0
+            return tracker.info.to_metadata()
 
         semaphore = asyncio.Semaphore(self.Config.MAX_CONCURRENCY)
         async with self._open_context() as context:
-            outcomes = await asyncio.gather(
-                *(self._download_guarded(semaphore, context, set_id, output_dir) for set_id in set_ids)
+            await asyncio.gather(
+                *(self._download_guarded(semaphore, context, set_id, output_dir, tracker) for set_id in set_ids)
             )
 
-        successes = sum(1 for outcome in outcomes if outcome)
-        failures = len(outcomes) - successes
-        return successes, failures
+        return tracker.info.to_metadata()
 
     @asynccontextmanager
     async def _open_context(self) -> AsyncGenerator[playwright.BrowserContext]:
@@ -64,9 +67,14 @@ class MecabricksDownloader(Downloader, register=True):
                 await browser.close()
 
     async def _download_guarded(
-        self, semaphore: asyncio.Semaphore, context: playwright.BrowserContext, set_id: str, output_dir: Path
+        self,
+        semaphore: asyncio.Semaphore,
+        context: playwright.BrowserContext,
+        set_id: str,
+        output_dir: Path,
+        tracker: ProgressTracker,
     ) -> bool:
-        async with semaphore:
+        async with semaphore, tracker.track():
             try:
                 url = self.catalog_as_dict[set_id].url
                 assert url is not None
@@ -79,11 +87,18 @@ class MecabricksDownloader(Downloader, register=True):
                 self.logger.info(f"Succesfully downloaded set {set_id!r}")
                 return True
 
+            except LimitExhausted as e:
+                tracker.info.failure_kinds[type(e).__name__] += 1
+                self.logger.error(f"{e}")
+                return False
+
             except playwright.TimeoutError as e:
+                tracker.info.failure_kinds[type(e).__name__] += 1
                 self.logger.error(f"Timed out while downloading {set_id!r}: {e}")
                 return False
 
             except playwright.Error as e:
+                tracker.info.failure_kinds[type(e).__name__] += 1
                 self.logger.error(f"Browser failed while downloading {set_id!r}: {e}")
                 return False
 
@@ -92,13 +107,28 @@ class MecabricksDownloader(Downloader, register=True):
         await page.click(self.Selectors.MENU_EXPORT)
         await page.select_option(self.Selectors.EXPORT_FORMAT, self.Selectors.EXPORT_FORMAT_VALUE)
 
-        async with page.expect_download() as download_info:
+        download_task = asyncio.ensure_future(page.wait_for_event("download"))
+        try:
             await page.click(self.Selectors.EXPORT_BUTTON)
+            await self._raise_if_limit_exhausted(page)
+            download = await download_task
+        except BaseException:
+            download_task.cancel()
+            raise
 
-        download = await download_info.value
         filepath = output_dir / f"{set_id}.zmbx"
         await download.save_as(filepath)
         self.logger.debug(f"Saved {download.suggested_filename!r} as {filepath}")
+
+    async def _raise_if_limit_exhausted(self, page: playwright.Page) -> None:
+        alert = page.locator(self.Selectors.ALERT)
+        try:
+            await alert.wait_for(state="visible", timeout=self.Config.ALERT_TIMEOUT_MS)
+        except playwright.TimeoutError:
+            return
+
+        msg = await alert.locator(self.Selectors.ALERT_MESSAGE).text_content()
+        raise LimitExhausted(self.NAME, cast(str, msg))
 
     def _get_user_cookies(self) -> list[SetCookieParam]:
         jar = browser_cookie3.firefox(domain_name=self.DOMAIN_NAME)  # pyright: ignore[reportUnknownMemberType]

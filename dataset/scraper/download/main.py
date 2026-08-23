@@ -8,9 +8,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli_utils import ALL, add_log_level_argument, existing_directory
+from scraper.cli_utils import ALL, add_log_level_argument, existing_directory, timed
 from scraper.comparison import compare_against
 from scraper.download import get_downloader_by_name
+from scraper.download.models import ProgressInfo, ProgressTracker
 from scraper.models import SetsCatalog, SourceName
 
 logger = logging.getLogger(__name__)
@@ -58,9 +59,13 @@ async def _download(args: DownloadArgs) -> int:
         sets_to_download = sorted(comparison.common.data - present)
         downloader.logger.info(f"Downloading {len(sets_to_download)} to fill missing data in reference")
 
-        s, f = await downloader.download_batch(sets_to_download, args.output_dir)
-        successes += s
-        failures += f
+        with timed() as timer:
+            tracker = ProgressTracker(downloader.logger, info=ProgressInfo(total=len(sets_to_download)))
+            metadata = await downloader.download_batch(sets_to_download, args.output_dir, tracker)
+            downloader.logger.info(f"Download summary: {metadata.summary} in {timer.elapsed:.1f}s")
+
+        successes += 1 if metadata.successes > 0 else 0
+        failures += 1 if metadata.failures > 0 else 0
 
     logger.info(f"Download results: successes={successes} failures={failures}")
     return 1 if failures > 0 else 0
@@ -113,11 +118,11 @@ def _parse_args() -> argparse.Namespace:
 def main() -> int:
     args = _parse_args()
 
-    output = Path(args.output)
-    output.mkdir(exist_ok=True, parents=True)
-
     logger_config = LoggerConfig(args.log_level)
     setup_root_logger(logger_config)
+
+    output = Path(args.output)
+    output.mkdir(exist_ok=True, parents=True)
 
     reference = SourceName(args.reference)
     downloaders = [SourceName(name) for name in args.downloaders] if ALL not in args.downloaders else [*_DOWNLOADABLE]

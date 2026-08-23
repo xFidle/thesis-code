@@ -10,12 +10,14 @@ import requests
 from fake_useragent import UserAgent
 
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli_utils import ALL, add_log_level_argument
+from scraper.cli_utils import ALL, add_log_level_argument, timed
 from scraper.lists import Source, get_source_by_name
 from scraper.lists.exceptions import HTMLError
 from scraper.models import SourceName
 
 logger = logging.getLogger(__name__)
+
+SKIP_RATE_WARNING_THRESHOLD = 0.25
 
 
 @dataclass(frozen=True)
@@ -26,22 +28,37 @@ class ScrapeArguments:
 
 
 def _scrape(args: ScrapeArguments) -> int:
-    successes, failures = 0, 0
-    for name in args.source_names:
-        source = get_source_by_name(name)
-        if not _scrape_guarded(source(), args.session, args.output_dir):
-            failures += 1
-            continue
-        successes += 1
+    logger.debug(f"Scraping {', '.join(args.source_names)} into {args.output_dir}")
 
-    logger.info(f"Scraping results: successes={successes} failures={failures}")
+    successes, failures = 0, 0
+    with timed() as timer:
+        for name in args.source_names:
+            source = get_source_by_name(name)
+            if not _scrape_guarded(source(), args.session, args.output_dir):
+                failures += 1
+                continue
+            successes += 1
+
+    logger.info(f"Scraping results: successes={successes} failures={failures} in {timer.elapsed:.1f}s")
     return 1 if failures > 0 else 0
 
 
 def _scrape_guarded(source: Source, session: requests.Session, output_dir: Path) -> bool:
     try:
-        result = source.scrape(session)
-        source.logger.info(f"Scraped {source.URL!r}: {result.summary}")
+        source.logger.info(f"Scraping {source.URL!r}")
+        with timed() as timer:
+            result = source.scrape(session)
+        source.logger.info(f"Scraped {source.URL!r} in {timer.elapsed:.1f}s: {result.summary}")
+
+        if result.catalog.unique_count == 0:
+            source.logger.warning(f"Scraped {source.URL!r} but found no sets at all")
+
+        skip_rate = result.metadata.skip_rate
+        if skip_rate > SKIP_RATE_WARNING_THRESHOLD:
+            source.logger.warning(
+                f"Skipped {skip_rate:.1%} of the rows at {source.URL!r}, "
+                f"above the {SKIP_RATE_WARNING_THRESHOLD:.0%} threshold: the selectors may be stale"
+            )
 
         filepath = output_dir / source.NAME.catalog_filename
         result.catalog.save(filepath)
@@ -85,11 +102,11 @@ def _parse_args() -> argparse.Namespace:
 def main() -> int:
     args = _parse_args()
 
-    output: Path = args.output
-    output.mkdir(exist_ok=True, parents=True)
-
     logger_config = LoggerConfig(level=args.log_level)
     setup_root_logger(logger_config)
+
+    output: Path = args.output
+    output.mkdir(exist_ok=True, parents=True)
 
     with requests.Session() as session:
         ua = UserAgent()

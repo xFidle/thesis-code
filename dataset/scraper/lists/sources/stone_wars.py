@@ -102,7 +102,7 @@ class StoneWarsSource(Source, register=True):
         kept = 0
         skipped = 0
 
-        for nodes in set_nodes:
+        for row, nodes in enumerate(set_nodes, start=1):
             try:
                 id = nodes.id.get_text(strip=True)
                 name = nodes.name.get_text(strip=True)
@@ -119,7 +119,7 @@ class StoneWarsSource(Source, register=True):
                 kept += 1
 
             except HTMLError as e:
-                self.logger.debug(f"{e}")
+                self.logger.debug(f"Row {row}: {e}")
                 skipped += 1
 
         scrape_metadata = ScrapeMetadata(seen=kept + skipped, kept=kept, skipped=skipped)
@@ -129,6 +129,6 @@ class StoneWarsSource(Source, register=True):
         release_pattern = "%Y, %m"
 
         try:
-            return datetime.strptime(text, release_pattern).astimezone(tz=UTC).date()
+            return datetime.strptime(text, release_pattern).replace(tzinfo=UTC).date()
         except ValueError:
             raise HTMLTextFormatError(f"Release {text!r} does not match the '<year>, <month>' format") from None
