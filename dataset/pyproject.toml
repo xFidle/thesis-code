@@ -53,6 +53,3 @@ extraPaths = ["."]
 line-length = 120
 indent-width = 4
 
-[tool.ruff.lint]
-select = ["I"]
-ignore = ["I001"]
