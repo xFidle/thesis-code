@@ -63,7 +63,7 @@ class MecabricksAuthService:
     URL: ClassVar[str] = "https://www.mecabricks.com/en/login"
 
     class Config:
-        TIMEOUT_MS: ClassVar[int] = 10_000
+        TIMEOUT_MS: ClassVar[int] = 3_000
 
     class Selectors:
         USERNAME_INPUT: ClassVar[str] = "#field-identifier"

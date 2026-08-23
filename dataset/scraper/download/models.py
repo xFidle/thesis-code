@@ -20,11 +20,6 @@ class DownloadMetadata:
         return self.successes + self.failures
 
     @property
-    def unaccounted(self) -> int:
-        """Sets that neither finished nor were skipped, i.e. workers died holding them."""
-        return self.total - self.attempted - self.not_attempted
-
-    @property
     def success_percent(self) -> float:
         return self.successes / self.attempted * 100 if self.attempted else 0.0
 
@@ -34,12 +29,9 @@ class DownloadMetadata:
             "total": self.total,
             "successes": self.successes,
             "failures": self.failures,
+            "not_attempted": self.not_attempted,
             "success_rate": f"{self.success_percent:.2f}%",
         }
-        if self.not_attempted:
-            fields["not_attempted"] = self.not_attempted
-        if self.unaccounted:
-            fields["unaccounted"] = self.unaccounted
         if self.failure_kinds:
             fields["failure_kinds"] = " ".join(f"{kind}:{count}" for kind, count in self.failure_kinds.most_common())
 

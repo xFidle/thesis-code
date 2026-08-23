@@ -61,8 +61,7 @@ class SeymouriaBlueprint(Source, register=False):
 
     def _extract_results(self, set_nodes: Iterator[SetNodes], domain: str) -> tuple[list[SetOverview], ScrapeMetadata]:
         results: list[SetOverview] = []
-        kept = 0
-        skipped = 0
+        kept, skipped = 0, 0
 
         for row, nodes in enumerate(set_nodes, start=1):
             try:

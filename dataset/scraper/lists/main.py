@@ -28,7 +28,7 @@ class ScrapeArguments:
 
 
 def _scrape(args: ScrapeArguments) -> int:
-    logger.debug(f"Scraping {', '.join(args.source_names)} into {args.output_dir}")
+    logger.info(f"Scraping {', '.join(args.source_names)} into {args.output_dir}")
 
     successes, failures = 0, 0
     with timed() as timer:
@@ -51,7 +51,8 @@ def _scrape_guarded(source: Source, session: requests.Session, output_dir: Path)
         source.logger.info(f"Scraped {source.URL!r} in {timer.elapsed:.1f}s: {result.summary}")
 
         if result.catalog.unique_count == 0:
-            source.logger.warning(f"Scraped {source.URL!r} but found no sets at all")
+            source.logger.error(f"Scraped {source.URL!r} but found no sets at all")
+            return False
 
         skip_rate = result.metadata.skip_rate
         if skip_rate > SKIP_RATE_WARNING_THRESHOLD:

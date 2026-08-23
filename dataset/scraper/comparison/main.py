@@ -57,7 +57,7 @@ def _compare(reference_bundle: CatalogBundle, candidate_bundle: CatalogBundle, o
 
 
 def _compare_individual(args: CompareArguments) -> int:
-    logger.debug(f"Comparing {', '.join(args.candidates)} against {args.reference} one by one, into {args.output_dir}")
+    logger.info(f"Comparing {', '.join(args.candidates)} against {args.reference} one by one, into {args.output_dir}")
 
     reference_bundle = _load_bundle_guarded([args.reference], args.lists_dir)
     if reference_bundle is None:
@@ -72,7 +72,7 @@ def _compare_individual(args: CompareArguments) -> int:
         _compare(reference_bundle, candidate_bundle, args.output_dir)
         successes += 1
 
-    logger.info(f"Comparison results ({Mode.INDIVIDUAL}): successes={successes} failures={failures}")
+    logger.info(f"Comparison results: successes={successes} failures={failures}")
     return 1 if failures > 0 else 0
 
 
