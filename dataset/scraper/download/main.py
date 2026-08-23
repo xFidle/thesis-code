@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import asyncio
 import logging
 import sys
 from dataclasses import dataclass
@@ -45,7 +46,7 @@ def _load_catalogs(args: DownloadArgs) -> tuple[SetsCatalog, list[SetsCatalog]] 
         return None
 
 
-def _download_individual(args: DownloadArgs) -> int:
+async def _download_individual(args: DownloadArgs) -> int:
     catalogs = _load_catalogs(args)
     if catalogs is None:
         return 1
@@ -59,7 +60,7 @@ def _download_individual(args: DownloadArgs) -> int:
         downloader = get_downloader_by_name(downloader_name)(catalog)
 
         sets_to_download = sorted(comparison.common.data - present)
-        s, f = downloader.download_batch(sets_to_download, args.output_dir)
+        s, f = await downloader.download_batch(sets_to_download, args.output_dir)
 
         successes += s
         failures += f
@@ -125,7 +126,7 @@ def main() -> int:
     downloaders = [SourceName(name) for name in args.downloaders] if ALL not in args.downloaders else [*_DOWNLOADABLE]
 
     args = DownloadArgs(reference, downloaders, args.lists, output)
-    return _download_individual(args)
+    return asyncio.run(_download_individual(args))
 
 
 if __name__ == "__main__":

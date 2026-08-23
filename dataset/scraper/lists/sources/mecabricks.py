@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import itertools
 import re
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import ClassVar, override
 
@@ -25,6 +26,9 @@ class MecabricksSource(Source, register=True):
     NAME: ClassVar[SourceName] = SourceName.MECABRICKS
     URL: ClassVar[str] = "https://www.mecabricks.com/en/library/sets/star-wars?page={page}"
 
+    class Config:
+        MAX_CONCURRENCY: ClassVar[int] = 8
+
     class Selectors:
         LIST_ID: ClassVar[str] = "models-grid"
         ID_CLASS: ClassVar[str] = "reference"
@@ -37,16 +41,21 @@ class MecabricksSource(Source, register=True):
 
     @override
     def _soups(self, session: requests.Session) -> Iterator[BeautifulSoup]:
-        for page in itertools.count(1):
-            soup = self._get_soup(session, page=str(page))
-            list = self._extract_list(soup)
-            n = len(list.find_all(recursive=False))
-            if n == 0:
-                self.logger.debug(f"Finished scraping at {self.display_url(page - 1)!r}")
-                return
+        with ThreadPoolExecutor(max_workers=self.Config.MAX_CONCURRENCY) as pool:
+            for first in itertools.count(1, self.Config.MAX_CONCURRENCY):
+                pages = range(first, first + self.Config.MAX_CONCURRENCY)
+                map_fn: Callable[[int], BeautifulSoup] = lambda page: self._get_soup(session, page=str(page))
+                soups = pool.map(map_fn, pages)
 
-            self.logger.debug(f"Found {n} sets on page {self.display_url(page)!r}")
-            yield soup
+                for page, soup in zip(pages, soups):
+                    list = self._extract_list(soup)
+                    n = len(list.find_all(recursive=False))
+                    if n == 0:
+                        self.logger.debug(f"Finished scraping at {self.display_url(page - 1)!r}")
+                        return
+
+                    self.logger.debug(f"Found {n} sets on page {self.display_url(page)!r}")
+                    yield soup
 
     @override
     def _extract(self, soup: BeautifulSoup) -> ScrapeResult:

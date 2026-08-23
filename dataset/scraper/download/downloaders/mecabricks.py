@@ -1,14 +1,15 @@
 from __future__ import annotations
 
-from collections.abc import Generator
-from contextlib import contextmanager
+import asyncio
+from collections.abc import AsyncGenerator
+from contextlib import asynccontextmanager
 from http.cookiejar import Cookie
 from pathlib import Path
 from typing import ClassVar, override
 
 import browser_cookie3  # pyright: ignore[reportMissingTypeStubs]
 from playwright._impl._api_structures import SetCookieParam
-from playwright.sync_api import Page, sync_playwright
+from playwright.async_api import BrowserContext, Page, async_playwright
 
 from scraper.download.downloader import Downloader
 from scraper.models import SourceName
@@ -18,6 +19,10 @@ class MecabricksDownloader(Downloader, register=True):
     NAME: ClassVar[SourceName] = SourceName.MECABRICKS
     DOMAIN_NAME: ClassVar[str] = ".mecabricks.com"
 
+    class Config:
+        MAX_CONCURRENCY: ClassVar[int] = 8
+        TIMEOUT_MS: ClassVar[float] = 60_000
+
     class Selectors:
         MENU_FILE: ClassVar[str] = "#menu-file span"
         MENU_EXPORT: ClassVar[str] = "#menu-export"
@@ -26,36 +31,71 @@ class MecabricksDownloader(Downloader, register=True):
         EXPORT_FORMAT_VALUE: ClassVar[str] = "mbx"
 
     @override
-    def download(self, url: str, set_id: str, output_dir: Path) -> None:
-        with self._open_workshop(url) as page:
-            self._export_model(page, set_id, output_dir)
-        self.logger.info(f"Downloaded {set_id}")
+    async def download_batch(self, set_ids: list[str], output_dir: Path) -> tuple[int, int]:
+        if not set_ids:
+            return 0, 0
 
-    @contextmanager
-    def _open_workshop(self, url: str) -> Generator[Page]:
-        with sync_playwright() as playwright:
-            browser = playwright.firefox.launch(headless=True)
+        self.logger.info(
+            f"Downloading {len(set_ids)} to fill missing data in reference, {self.Config.MAX_CONCURRENCY} at a time"
+        )
+
+        semaphore = asyncio.Semaphore(self.Config.MAX_CONCURRENCY)
+        async with self._open_context() as context:
+            outcomes = await asyncio.gather(
+                *(self._download_guarded(semaphore, context, set_id, output_dir) for set_id in set_ids)
+            )
+
+        successes = sum(1 for outcome in outcomes if outcome)
+        failures = len(outcomes) - successes
+        return successes, failures
+
+    @asynccontextmanager
+    async def _open_context(self) -> AsyncGenerator[BrowserContext]:
+        cookies = self._get_user_cookies()
+        async with async_playwright() as playwright:
+            browser = await playwright.firefox.launch(headless=True)
             try:
-                context = browser.new_context(accept_downloads=True)
-                context.add_cookies(self._get_user_cookies())
-                page = context.new_page()
-                page.goto(url)
-                page.wait_for_load_state("networkidle")
-                yield page
+                context = await browser.new_context(accept_downloads=True)
+                context.set_default_timeout(self.Config.TIMEOUT_MS)
+                await context.add_cookies(cookies)
+                yield context
             finally:
-                browser.close()
+                await browser.close()
 
-    def _export_model(self, page: Page, set_id: str, output_dir: Path) -> None:
-        page.click(self.Selectors.MENU_FILE)
-        page.click(self.Selectors.MENU_EXPORT)
-        page.select_option(self.Selectors.EXPORT_FORMAT, self.Selectors.EXPORT_FORMAT_VALUE)
+    async def _download_guarded(
+        self, semaphore: asyncio.Semaphore, context: BrowserContext, set_id: str, output_dir: Path
+    ) -> bool:
+        async with semaphore:
+            try:
+                url = self.catalog_as_dict[set_id].url
+                assert url is not None
 
-        with page.expect_download() as download_info:
-            page.click(self.Selectors.EXPORT_BUTTON)
+                page = await context.new_page()
+                try:
+                    await page.goto(url)
+                    await page.wait_for_load_state("networkidle")
+                    await self._export_model(page, set_id, output_dir)
+                finally:
+                    await page.close()
 
-        download = download_info.value
+                self.logger.info(f"Succesfully downloaded set {set_id!r}")
+                return True
+
+            except Exception:
+                self.logger.exception(f"Encountered unknown error while downloading {set_id!r}")
+                return False
+
+    async def _export_model(self, page: Page, set_id: str, output_dir: Path) -> None:
+        await page.click(self.Selectors.MENU_FILE)
+        await page.click(self.Selectors.MENU_EXPORT)
+        await page.select_option(self.Selectors.EXPORT_FORMAT, self.Selectors.EXPORT_FORMAT_VALUE)
+
+        async with page.expect_download() as download_info:
+            await page.click(self.Selectors.EXPORT_BUTTON)
+
+        download = await download_info.value
         filepath = output_dir / f"{set_id}.zmbx"
-        download.save_as(filepath)
+        await download.save_as(filepath)
         self.logger.debug(f"Saved {download.suggested_filename!r} as {filepath}")
 
     def _get_user_cookies(self) -> list[SetCookieParam]:
