@@ -8,12 +8,12 @@ dependencies = [
     "beautifulsoup4>=4.15.0",
     "blenderproc>=2.8.0",
     "bpy>=5.1.2",
-    "browser-cookie3>=0.20.1",
     "diffusers>=0.37.1",
     "fake-useragent>=2.2.0",
     "httpx>=0.28.1",
     "lxml>=6.1.1",
     "playwright>=1.62.0",
+    "python-dotenv>=1.2.3",
     "torch>=2.12.0",
     "torchvision>=0.27.0",
 ]

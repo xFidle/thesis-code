@@ -11,6 +11,7 @@ from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli_utils import ALL, add_log_level_argument, existing_directory, timed
 from scraper.comparison import compare_against
 from scraper.download import get_downloader_by_name
+from scraper.download.exceptions import DownloadError
 from scraper.download.models import ProgressInfo, ProgressTracker
 from scraper.models import SetsCatalog, SourceName
 
@@ -50,25 +51,30 @@ async def _download(args: DownloadArgs) -> int:
 
     reference_catalog, downloader_catalogs = catalogs
 
-    successes, failures = 0, 0
-    for downloader_name, catalog in zip(args.downloader_names, downloader_catalogs):
-        present = {f.stem for f in args.output_dir.iterdir() if f.is_file()}
-        comparison = compare_against(reference_catalog, catalog)
-        downloader = get_downloader_by_name(downloader_name)(catalog)
+    successes, aborted = 0, 0
+    with timed() as t1:
+        for downloader_name, catalog in zip(args.downloader_names, downloader_catalogs):
+            present = {f.stem for f in args.output_dir.iterdir() if f.is_file()}
+            comparison = compare_against(reference_catalog, catalog)
+            downloader = get_downloader_by_name(downloader_name)(catalog)
 
-        sets_to_download = sorted(comparison.common.data - present)
-        downloader.logger.info(f"Downloading {len(sets_to_download)} to fill missing data in reference")
+            sets_to_download = sorted(comparison.common.data - present)
+            downloader.logger.info(f"Downloading {len(sets_to_download)} to fill missing data in reference")
 
-        with timed() as timer:
-            tracker = ProgressTracker(downloader.logger, info=ProgressInfo(total=len(sets_to_download)))
-            metadata = await downloader.download_batch(sets_to_download, args.output_dir, tracker)
-            downloader.logger.info(f"Download summary: {metadata.summary} in {timer.elapsed:.1f}s")
+            tracker = ProgressTracker(info=ProgressInfo(total=len(sets_to_download)), logger=downloader.logger)
+            try:
+                with timed() as t2:
+                    metadata = await downloader.download_batch(sets_to_download, args.output_dir, tracker)
 
-        successes += 1 if metadata.successes > 0 else 0
-        failures += 1 if metadata.failures > 0 else 0
+                downloader.logger.info(f"Downloaded from {downloader_name} in {t2.elapsed:.1f}s: {metadata.summary}")
+                successes += 1
 
-    logger.info(f"Download results: successes={successes} failures={failures}")
-    return 1 if failures > 0 else 0
+            except DownloadError as e:
+                downloader.logger.error(f"Aborted {downloader_name}: {e}")
+                aborted += 1
+
+    logger.info(f"Download results: successes={successes} downloaders_aborted={aborted} in {t1.elapsed:.1f}s")
+    return 1 if aborted > 0 else 0
 
 
 def _parse_args() -> argparse.Namespace:

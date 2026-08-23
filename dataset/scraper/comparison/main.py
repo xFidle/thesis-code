@@ -8,7 +8,7 @@ from enum import StrEnum
 from pathlib import Path
 
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli_utils import ALL, add_log_level_argument, timed
+from scraper.cli_utils import ALL, add_log_level_argument
 from scraper.comparison import compare_against
 from scraper.models import SetsCatalog, SourceName, combine_source_names
 
@@ -64,18 +64,15 @@ def _compare_individual(args: CompareArguments) -> int:
         return 1
 
     successes, failures = 0, 0
-    with timed() as timer:
-        for candidate in args.candidates:
-            candidate_bundle = _load_bundle_guarded([candidate], args.lists_dir)
-            if candidate_bundle is None:
-                failures += 1
-                continue
-            _compare(reference_bundle, candidate_bundle, args.output_dir)
-            successes += 1
+    for candidate in args.candidates:
+        candidate_bundle = _load_bundle_guarded([candidate], args.lists_dir)
+        if candidate_bundle is None:
+            failures += 1
+            continue
+        _compare(reference_bundle, candidate_bundle, args.output_dir)
+        successes += 1
 
-    logger.info(
-        f"Comparison results ({Mode.INDIVIDUAL}): successes={successes} failures={failures} in {timer.elapsed:.1f}s"
-    )
+    logger.info(f"Comparison results ({Mode.INDIVIDUAL}): successes={successes} failures={failures}")
     return 1 if failures > 0 else 0
 
 
@@ -83,19 +80,16 @@ def _compare_combined(args: CompareArguments) -> int:
     logger.debug(f"Comparing {', '.join(args.candidates)} combined against {args.reference}, into {args.output_dir}")
 
     successes, failures = 0, 0
-    with timed() as timer:
-        reference_bundle = _load_bundle_guarded([args.reference], args.lists_dir)
-        candidate_bundle = _load_bundle_guarded(args.candidates, args.lists_dir)
+    reference_bundle = _load_bundle_guarded([args.reference], args.lists_dir)
+    candidate_bundle = _load_bundle_guarded(args.candidates, args.lists_dir)
 
-        if reference_bundle is None or candidate_bundle is None:
-            failures += 1
-        else:
-            _compare(reference_bundle, candidate_bundle, args.output_dir)
-            successes += 1
+    if reference_bundle is None or candidate_bundle is None:
+        failures += 1
+    else:
+        _compare(reference_bundle, candidate_bundle, args.output_dir)
+        successes += 1
 
-    logger.info(
-        f"Comparison results ({Mode.COMBINED}): successes={successes} failures={failures} in {timer.elapsed:.1f}s"
-    )
+    logger.info(f"Comparison results ({Mode.COMBINED}): successes={successes} failures={failures}")
     return 1 if failures > 0 else 0
 
 
