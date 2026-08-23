@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
@@ -62,7 +63,7 @@ def _compare(reference_bundle: CatalogBundle, candidate_bundle: CatalogBundle, o
 def _compare_individual(args: CompareArguments) -> int:
     reference_bundle = _load_bundle([args.reference], args.lists_dir)
     if reference_bundle is None:
-        return len(args.candidates)
+        return 1
 
     successes, failures = 0, 0
     for candidate in args.candidates:
@@ -74,7 +75,7 @@ def _compare_individual(args: CompareArguments) -> int:
         successes += 1
 
     logger.info(f"Comparison results: successes={successes} failures={failures}")
-    return failures
+    return 1 if failures > 0 else 0
 
 
 def _compare_combined(args: CompareArguments) -> int:
@@ -159,7 +160,7 @@ def main() -> int:
 
     reference = SourceName(args.reference)
     candidates = [SourceName(name) for name in args.candidates] if ALL not in args.candidates else [*SourceName]
-    compare_args = CompareArguments(reference, candidates, args.lists, output)
+    compare_args = CompareArguments(reference, [c for c in candidates if c not in reference], args.lists, output)
 
     match Mode(args.mode):
         case Mode.INDIVIDUAL:
@@ -169,4 +170,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

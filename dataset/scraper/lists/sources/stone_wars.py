@@ -129,6 +129,6 @@ class StoneWarsSource(Source, register=True):
         release_pattern = "%Y, %m"
 
         try:
-            return datetime.strptime(text, release_pattern).astimezone().date()
+            return datetime.strptime(text, release_pattern).astimezone(tz=UTC).date()
         except ValueError:
             raise HTMLTextFormatError(f"Release {text!r} does not match the '<year>, <month>' format") from None

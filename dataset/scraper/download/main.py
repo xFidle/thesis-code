@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -57,7 +58,7 @@ def _download_individual(args: DownloadArgs) -> int:
         comparison = compare_against(reference_catalog, catalog)
         downloader = get_downloader_by_name(downloader_name)(catalog)
 
-        sets_to_download = comparison.common.data - present
+        sets_to_download = sorted(comparison.common.data - present)
         s, f = downloader.download_batch(sets_to_download, args.output_dir)
 
         successes += s
@@ -128,4 +129,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

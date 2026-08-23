@@ -9,5 +9,5 @@ class EurobricksLDRDownloader(EurobricksBlueprint, register=False):
     pass
 
 
-class EurobircksLDDDownloader(EurobricksBlueprint, register=False):
+class EurobricksLDDDownloader(EurobricksBlueprint, register=False):
     pass

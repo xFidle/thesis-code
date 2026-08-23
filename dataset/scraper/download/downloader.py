@@ -30,15 +30,15 @@ class Downloader(ABC):
             _REGISTRY[cls.NAME] = cls
             cls.logger = logging.LoggerAdapter(logger, {"scope": cls.NAME})
 
-    def download_batch(self, set_ids: set[str], output_dir: Path) -> tuple[int, int]:
+    def download_batch(self, set_ids: list[str], output_dir: Path) -> tuple[int, int]:
         self.logger.info(f"Downloading {len(set_ids)} to fill missing data in reference")
 
         successes, failures = 0, 0
-        for i, set_id in enumerate(sorted(set_ids)):
-            url = self.catalog_as_dict[set_id].url
-            assert url is not None
-
+        for i, set_id in enumerate(set_ids):
             try:
+                url = self.catalog_as_dict[set_id].url
+                assert url is not None
+
                 self.download(url, set_id, output_dir)
                 self.logger.info(f"{i}. Succesfully downloaded {set_id}")
                 successes += 1

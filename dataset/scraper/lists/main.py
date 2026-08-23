@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import logging
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -28,7 +29,7 @@ def _scrape_individual(args: ScrapeArguments) -> int:
     successes, failures = 0, 0
     for name in args.source_names:
         source = get_source_by_name(name)
-        if not _scrape(source, args.session, args.output_dir):
+        if not _scrape(source(), args.session, args.output_dir):
             failures += 1
             continue
         successes += 1
@@ -104,4 +105,4 @@ def main() -> int:
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
