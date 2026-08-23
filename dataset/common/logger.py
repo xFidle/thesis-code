@@ -8,11 +8,14 @@ COLORS = {"WARNING": YELLOW, "INFO": GREEN, "DEBUG": BLUE, "CRITICAL": RED, "ERR
 LEVELNAME_WIDTH = max(len(levelname) for levelname in COLORS)
 
 
+QUIET_LOGGERS = ("urllib3", "charset_normalizer", "httpx", "httpcore", "asyncio", "playwright", "browser_cookie3")
+
+
 @dataclass
 class LoggerConfig:
     level: str = logging.getLevelName(logging.INFO)
     format_string: str = "%(levelname)s [%(asctime)s]:%(scope)s %(message)s"
-    quiet_loggers: tuple[str, ...] = ()
+    quiet_loggers: tuple[str, ...] = QUIET_LOGGERS
     quiet_level: str = logging.getLevelName(logging.WARNING)
 
 
@@ -48,7 +51,7 @@ class ColoredFormatter(logging.Formatter):
         return padding_left, padding_right
 
 
-def configrue_root_logger(logger: logging.Logger, config: LoggerConfig) -> None:
+def configure_root_logger(logger: logging.Logger, config: LoggerConfig) -> None:
     handler = logging.StreamHandler()
     handler.setLevel(config.level)
     handler.setFormatter(ColoredFormatter(config.format_string))
@@ -64,5 +67,5 @@ def silence_third_party_loggers(config: LoggerConfig) -> None:
 def setup_root_logger(config: LoggerConfig) -> None:
     logger = logging.getLogger()
     logger.handlers.clear()
-    configrue_root_logger(logger, config)
+    configure_root_logger(logger, config)
     silence_third_party_loggers(config)
