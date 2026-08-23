@@ -34,7 +34,7 @@ class CatalogBundle:
     catalog: SetsCatalog
 
 
-def _load_bundle(names: list[SourceName], lists_dir: Path) -> CatalogBundle | None:
+def _load_bundle_guarded(names: list[SourceName], lists_dir: Path) -> CatalogBundle | None:
     name = combine_source_names(*names)
     try:
         catalogs = [SetsCatalog.load(lists_dir / source.catalog_filename) for source in names]
@@ -44,10 +44,6 @@ def _load_bundle(names: list[SourceName], lists_dir: Path) -> CatalogBundle | No
         logger.error(
             f"No scraped list at {e.filename}. Download the lists first using 'uv run lists --sources {e.filename}'"
         )
-        return None
-
-    except Exception:
-        logger.exception(f"Failed to load the catalog of {name}")
         return None
 
 
@@ -61,13 +57,13 @@ def _compare(reference_bundle: CatalogBundle, candidate_bundle: CatalogBundle, o
 
 
 def _compare_individual(args: CompareArguments) -> int:
-    reference_bundle = _load_bundle([args.reference], args.lists_dir)
+    reference_bundle = _load_bundle_guarded([args.reference], args.lists_dir)
     if reference_bundle is None:
         return 1
 
     successes, failures = 0, 0
     for candidate in args.candidates:
-        candidate_bundle = _load_bundle([candidate], args.lists_dir)
+        candidate_bundle = _load_bundle_guarded([candidate], args.lists_dir)
         if candidate_bundle is None:
             failures += 1
             continue
@@ -79,8 +75,8 @@ def _compare_individual(args: CompareArguments) -> int:
 
 
 def _compare_combined(args: CompareArguments) -> int:
-    reference_bundle = _load_bundle([args.reference], args.lists_dir)
-    candidate_bundle = _load_bundle(args.candidates, args.lists_dir)
+    reference_bundle = _load_bundle_guarded([args.reference], args.lists_dir)
+    candidate_bundle = _load_bundle_guarded(args.candidates, args.lists_dir)
 
     successes, failures = 0, 0
     if reference_bundle is None or candidate_bundle is None:

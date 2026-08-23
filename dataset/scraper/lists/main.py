@@ -25,11 +25,11 @@ class ScrapeArguments:
     output_dir: Path
 
 
-def _scrape_individual(args: ScrapeArguments) -> int:
+def _scrape(args: ScrapeArguments) -> int:
     successes, failures = 0, 0
     for name in args.source_names:
         source = get_source_by_name(name)
-        if not _scrape(source(), args.session, args.output_dir):
+        if not _scrape_guarded(source(), args.session, args.output_dir):
             failures += 1
             continue
         successes += 1
@@ -38,7 +38,7 @@ def _scrape_individual(args: ScrapeArguments) -> int:
     return 1 if failures > 0 else 0
 
 
-def _scrape(source: Source, session: requests.Session, output_dir: Path) -> bool:
+def _scrape_guarded(source: Source, session: requests.Session, output_dir: Path) -> bool:
     try:
         result = source.scrape(session)
         source.logger.info(f"Scraped {source.URL!r}: {result.summary}")
@@ -54,10 +54,6 @@ def _scrape(source: Source, session: requests.Session, output_dir: Path) -> bool
 
     except requests.RequestException as e:
         source.logger.error(f"Could not reach {source.URL!r}: {e}")
-        return False
-
-    except Exception:
-        source.logger.exception("Encountered unknown error")
         return False
 
 
@@ -101,7 +97,7 @@ def main() -> int:
 
         sources = [SourceName(name) for name in args.sources] if ALL not in args.sources else [*SourceName]
         args = ScrapeArguments(sources, session, output)
-        return _scrape_individual(args)
+        return _scrape(args)
 
 
 if __name__ == "__main__":

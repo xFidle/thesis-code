@@ -26,7 +26,7 @@ class DownloadArgs:
     output_dir: Path
 
 
-def _load_catalogs(args: DownloadArgs) -> tuple[SetsCatalog, list[SetsCatalog]] | None:
+def _load_catalogs_guarded(args: DownloadArgs) -> tuple[SetsCatalog, list[SetsCatalog]] | None:
     downloader_catalogs: list[SetsCatalog] = []
     try:
         reference_catalog = SetsCatalog.load(args.lists_dir / args.reference.catalog_filename)
@@ -41,13 +41,9 @@ def _load_catalogs(args: DownloadArgs) -> tuple[SetsCatalog, list[SetsCatalog]] 
         )
         return None
 
-    except Exception:
-        logger.exception("Failed to load the catalog")
-        return None
 
-
-async def _download_individual(args: DownloadArgs) -> int:
-    catalogs = _load_catalogs(args)
+async def _download(args: DownloadArgs) -> int:
+    catalogs = _load_catalogs_guarded(args)
     if catalogs is None:
         return 1
 
@@ -60,8 +56,9 @@ async def _download_individual(args: DownloadArgs) -> int:
         downloader = get_downloader_by_name(downloader_name)(catalog)
 
         sets_to_download = sorted(comparison.common.data - present)
-        s, f = await downloader.download_batch(sets_to_download, args.output_dir)
+        downloader.logger.info(f"Downloading {len(sets_to_download)} to fill missing data in reference")
 
+        s, f = await downloader.download_batch(sets_to_download, args.output_dir)
         successes += s
         failures += f
 
@@ -126,7 +123,7 @@ def main() -> int:
     downloaders = [SourceName(name) for name in args.downloaders] if ALL not in args.downloaders else [*_DOWNLOADABLE]
 
     args = DownloadArgs(reference, downloaders, args.lists, output)
-    return asyncio.run(_download_individual(args))
+    return asyncio.run(_download(args))
 
 
 if __name__ == "__main__":
