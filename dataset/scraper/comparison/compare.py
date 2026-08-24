@@ -10,6 +10,11 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class ComparisionRecord:
+    """
+    One bucket of a comparison, kept alongside its share of the set it was measured against.
+    The percent is relative to whichever catalog defines the bucket, so it is not comparable across buckets.
+    """
+
     count: int
     percent: float
     data: set[str]
@@ -17,6 +22,11 @@ class ComparisionRecord:
 
 @dataclass(frozen=True)
 class ComparisionResult:
+    """
+    Coverage of a candidate source against the reference one.
+    The download stage reads 'common' to decide which sets a downloader is able to fetch.
+    """
+
     common: ComparisionRecord
     missing: ComparisionRecord
     extra: ComparisionRecord
@@ -80,6 +90,10 @@ def _calc_extra(reference_ids: set[str], candidate_ids: set[str]) -> Comparision
 
 
 def compare_against(reference: SetsCatalog, candidate: SetsCatalog) -> ComparisionResult:
+    """
+    Entry point of the comparison stage: measures a candidate catalog against the reference one.
+    Sets are matched by id alone, so differing URLs or titles never split a match.
+    """
     reference_ids = {set.id for set in reference.sets}
     candidate_ids = {set.id for set in candidate.sets}
     return ComparisionResult(

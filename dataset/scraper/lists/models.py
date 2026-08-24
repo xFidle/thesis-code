@@ -7,6 +7,11 @@ from scraper.models import SetsCatalog
 
 @dataclass(frozen=True)
 class ScrapeMetadata:
+    """
+    Counters describing how much of a source was rejected while scraping, used for run reporting only.
+    Addable so per-page or per-source runs can be folded into one total.
+    """
+
     seen: int
     kept: int
     skipped: int
@@ -29,6 +34,11 @@ class ScrapeMetadata:
 
 @dataclass(frozen=True)
 class ScrapeResult:
+    """
+    What a source returns from a scrape: the catalog itself plus the counters that explain how it was reached.
+    Addable, so a source split over several pages reports as a single run.
+    """
+
     catalog: SetsCatalog
     metadata: ScrapeMetadata
 

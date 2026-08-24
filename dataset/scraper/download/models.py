@@ -6,6 +6,11 @@ from dataclasses import dataclass, field
 
 @dataclass
 class DownloadMetadata:
+    """
+    Immutable outcome of one downloader's batch, returned to the CLI for reporting.
+    Failures are grouped by kind so a systematic breakage stands out from scattered per-set errors.
+    """
+
     total: int
     successes: int
     failure_kinds: Counter[str] = field(default_factory=Counter)
@@ -40,6 +45,11 @@ class DownloadMetadata:
 
 @dataclass
 class ProgressInfo:
+    """
+    Mutable counters a batch accumulates while it runs, frozen into DownloadMetadata once it ends.
+    Shared by every worker of a batch, so only the tracker that owns it should write to it.
+    """
+
     total: int
     successes: int = 0
     not_attempted: int = 0

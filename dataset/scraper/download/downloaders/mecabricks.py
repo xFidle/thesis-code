@@ -14,13 +14,13 @@ from dotenv import load_dotenv
 
 from scraper.download.downloader import Downloader
 from scraper.download.exceptions import DownloadError
-from scraper.download.models import DownloadMetadata, ProgressTracker
+from scraper.download.models import DownloadMetadata, ProgressInfo, ProgressTracker
 from scraper.models import SourceName
 
 
 class MecabricksLimitExhausted(DownloadError):
-    def __init__(self, name: SourceName, message: str) -> None:
-        super().__init__(f"Download limit on {name} has been exhausted: {message}")
+    def __init__(self, name: SourceName, account: MecabricksAccount, message: str) -> None:
+        super().__init__(f"Download limit on {name} for {account.username!r} has been exhausted: {message}")
 
 
 class MecabricksMissingCredentials(DownloadError):
@@ -35,8 +35,20 @@ class MecabricksInvalidCredentials(DownloadError):
         super().__init__(f"Password for {account.username!r} is not valid")
 
 
+class MecabricksNoUsableAccounts(DownloadError):
+    def __init__(self, accounts: list[MecabricksAccount]) -> None:
+        super().__init__(
+            f"None of the  configured Mecabricks ({', '.join(a.username for a in accounts)}) account(s) could be logged in"
+        )
+
+
 @dataclass(frozen=True)
 class MecabricksAccount:
+    """
+    One set of Mecabricks credentials, read from the environment.
+    Several accounts may be configured, since each carries its own daily export allowance.
+    """
+
     username: str
     password: str
 
@@ -59,7 +71,24 @@ class MecabricksAccount:
         return f"Account {self.username}"
 
 
+@dataclass(frozen=True)
+class MecabricksUserContext:
+    """
+    A logged-in browser context bound to the account whose allowance it spends.
+    The event is the pool's retirement flag: once set, workers stop taking work on this account.
+    """
+
+    account: MecabricksAccount
+    playwright_ctx: playwright.BrowserContext
+    exhausted: asyncio.Event = field(default_factory=asyncio.Event)
+
+
 class MecabricksAuthService:
+    """
+    Turns a browser context into a logged-in one, isolating the login page's markup from the downloader.
+    The session lives in the context's cookies, so nothing is returned.
+    """
+
     URL: ClassVar[str] = "https://www.mecabricks.com/en/login"
 
     class Config:
@@ -70,24 +99,17 @@ class MecabricksAuthService:
         PASSWORD_INPUT: ClassVar[str] = "#field-password"
         LOGIN_BUTTON: ClassVar[str] = "#button"
 
-    async def login(self, ctx: playwright.BrowserContext, account: MecabricksAccount) -> None:
-        async with await ctx.new_page() as page:
+    async def login(self, ctx: MecabricksUserContext) -> None:
+        async with await ctx.playwright_ctx.new_page() as page:
             await page.goto(self.URL)
-            await page.fill(self.Selectors.USERNAME_INPUT, account.username)
-            await page.fill(self.Selectors.PASSWORD_INPUT, account.password)
+            await page.fill(self.Selectors.USERNAME_INPUT, ctx.account.username)
+            await page.fill(self.Selectors.PASSWORD_INPUT, ctx.account.password)
             await page.click(self.Selectors.LOGIN_BUTTON)
 
             try:
                 await page.wait_for_url(lambda url: "login" not in url, timeout=self.Config.TIMEOUT_MS)
             except playwright.TimeoutError:
-                raise MecabricksInvalidCredentials(account)
-
-
-@dataclass(frozen=True)
-class MecabricksUserContext:
-    account: MecabricksAccount
-    playwright_ctx: playwright.BrowserContext
-    exhausted: asyncio.Event = field(default_factory=asyncio.Event)
+                raise MecabricksInvalidCredentials(ctx.account)
 
 
 class MecabricksDownloader(Downloader, register=True):
@@ -115,7 +137,12 @@ class MecabricksDownloader(Downloader, register=True):
         POPUP_CLOSE: ClassVar[str] = "#popup-helper .button"
 
     @override
-    async def download_batch(self, set_ids: list[str], output_dir: Path, tracker: ProgressTracker) -> DownloadMetadata:
+    async def download_batch(self, set_ids: list[str], output_dir: Path) -> DownloadMetadata:
+        """
+        Spreads the batch over one worker per logged-in account, since each account's export allowance runs out
+        on its own. Ends early once every account is exhausted, leaving the untried sets for a later run.
+        """
+        tracker = ProgressTracker(info=ProgressInfo(total=len(set_ids)), logger=self.logger)
         if not set_ids:
             return tracker.info.to_metadata()
 
@@ -123,7 +150,7 @@ class MecabricksDownloader(Downloader, register=True):
         if not accounts:
             raise MecabricksMissingCredentials()
 
-        q: asyncio.Queue[str] = asyncio.Queue()
+        q: asyncio.Queue[str] = asyncio.Queue(maxsize=len(set_ids))
         for set_id in set_ids:
             await q.put(set_id)
 
@@ -148,24 +175,20 @@ class MecabricksDownloader(Downloader, register=True):
             try:
                 contexts: list[MecabricksUserContext] = []
                 for account in accounts:
-                    ctx = await browser.new_context(accept_downloads=True)
-                    ctx.set_default_timeout(self.Config.TIMEOUT_MS)
+                    playwright_ctx = await browser.new_context(accept_downloads=True)
+                    playwright_ctx.set_default_timeout(self.Config.TIMEOUT_MS)
 
                     try:
-                        await auth_service.login(ctx, account)
+                        ctx = MecabricksUserContext(account, playwright_ctx)
+                        await auth_service.login(ctx)
                         self.logger.info(f"Assigned credentials of {account.username!r} to context")
-                        contexts.append(
-                            MecabricksUserContext(
-                                account=account,
-                                playwright_ctx=ctx,
-                            )
-                        )
+                        contexts.append(ctx)
 
                     except MecabricksInvalidCredentials as e:
                         self.logger.warning(f"{e}")
 
                 if not contexts:
-                    raise MecabricksMissingCredentials()
+                    raise MecabricksNoUsableAccounts(accounts)
 
                 yield contexts
 
@@ -187,7 +210,7 @@ class MecabricksDownloader(Downloader, register=True):
             except MecabricksLimitExhausted as e:
                 if not ctx.exhausted.is_set():
                     ctx.exhausted.set()
-                    self.logger.warning(f"Allowance exhausted for {ctx.account.username!r}, retiring account: {e}")
+                    self.logger.warning(f"{e}")
                 q.put_nowait(set_id)
                 return
 
@@ -200,10 +223,11 @@ class MecabricksDownloader(Downloader, register=True):
         try:
             await asyncio.wait({join, all_workers_quit}, return_when=asyncio.FIRST_COMPLETED)
         finally:
-            join.cancel()
+            _ = join.cancel()
             for worker in workers:
-                worker.cancel()
-            await asyncio.gather(*workers, return_exceptions=True)
+                _ = worker.cancel()
+            # Wait for CancellationError to propagate
+            _ = await asyncio.gather(*workers, return_exceptions=True)
 
     def _mark_remaining_as_not_attempted(self, q: asyncio.Queue[str], tracker: ProgressTracker) -> None:
         sets_left = 0
@@ -225,15 +249,15 @@ class MecabricksDownloader(Downloader, register=True):
             async with await ctx.playwright_ctx.new_page() as page:
                 await page.goto(url)
                 await page.wait_for_load_state("networkidle")
-                await self._export_model(page, set_id, output_dir)
-
+                await self._export_model(page, ctx, set_id, output_dir)
             tracker.succeeded(set_id)
 
         except playwright.Error as e:
             tracker.failed(set_id, type(e).__name__, str(e).split("\nCall log:", 1)[0].strip())
-            self.logger.debug(f"Playwright error for {set_id!r}: {e}", exc_info=True)
 
-    async def _export_model(self, page: playwright.Page, set_id: str, output_dir: Path) -> None:
+    async def _export_model(
+        self, page: playwright.Page, ctx: MecabricksUserContext, set_id: str, output_dir: Path
+    ) -> None:
         popup = page.locator(self.Selectors.POPUP_WINDOW)
         if await popup.count() > 0:
             await page.click(self.Selectors.POPUP_CLOSE)
@@ -242,17 +266,17 @@ class MecabricksDownloader(Downloader, register=True):
         await page.click(self.Selectors.MENU_EXPORT)
         await page.select_option(self.Selectors.EXPORT_FORMAT, self.Selectors.EXPORT_FORMAT_VALUE)
 
-        download_task = asyncio.ensure_future(page.wait_for_event("download"))
+        download_task = asyncio.create_task(page.wait_for_event("download"))
 
         alert = page.locator(self.Selectors.ALERT)
-        alert_task = asyncio.ensure_future(alert.wait_for(state="visible", timeout=self.Config.ALERT_TIMEOUT_MS))
+        alert_task = asyncio.create_task(alert.wait_for(state="visible", timeout=self.Config.ALERT_TIMEOUT_MS))
 
         try:
             await page.click(self.Selectors.EXPORT_BUTTON)
             done, _ = await asyncio.wait({download_task, alert_task}, return_when=asyncio.FIRST_COMPLETED)
             if alert_task in done:
                 msg = await alert.locator(self.Selectors.ALERT_MESSAGE).text_content()
-                raise MecabricksLimitExhausted(self.NAME, cast(str, msg))
+                raise MecabricksLimitExhausted(self.NAME, ctx.account, cast(str, msg))
 
             download = await download_task
 
@@ -260,6 +284,7 @@ class MecabricksDownloader(Downloader, register=True):
             await download.save_as(filepath)
 
         finally:
-            download_task.cancel()
-            alert_task.cancel()
+            _ = download_task.cancel()
+            _ = alert_task.cancel()
+            # Wait for CancellationError to propagate
             _ = await asyncio.gather(download_task, alert_task, return_exceptions=True)

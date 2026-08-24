@@ -101,6 +101,10 @@ def _parse_args() -> argparse.Namespace:
 
 
 def main() -> int:
+    """
+    Console entry point of the 'lists' stage, which produces the '<source>.json' catalogs every later stage reads.
+    Owns process-wide setup (logging, output directory, shared HTTP session) so the scrapers stay free of it.
+    """
     args = _parse_args()
 
     logger_config = LoggerConfig(level=args.log_level)

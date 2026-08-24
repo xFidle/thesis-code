@@ -5,7 +5,7 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Any, ClassVar
 
-from scraper.download.models import DownloadMetadata, ProgressTracker
+from scraper.download.models import DownloadMetadata
 from scraper.models import SetsCatalog, SourceName
 
 _REGISTRY: dict[SourceName, type[Downloader]] = {}
@@ -31,9 +31,12 @@ class Downloader(ABC):
             cls.logger = logging.LoggerAdapter(logging.getLogger(cls.__module__), {"scope": cls.NAME})
 
     @abstractmethod
-    async def download_batch(
-        self, set_ids: list[str], output_dir: Path, tracker: ProgressTracker
-    ) -> DownloadMetadata: ...
+    async def download_batch(self, set_ids: list[str], output_dir: Path) -> DownloadMetadata:
+        """
+        Contract every downloader implements: fetch the given sets into 'output_dir' and report how it went.
+        A set that cannot be fetched must be counted, not raised; only DownloadError ends the batch.
+        """
+        ...
 
 
 def get_downloader_by_name(name: SourceName) -> type[Downloader]:

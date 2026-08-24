@@ -12,7 +12,6 @@ from scraper.cli_utils import ALL, add_log_level_argument, existing_directory, t
 from scraper.comparison import compare_against
 from scraper.download import get_downloader_by_name
 from scraper.download.exceptions import DownloadError
-from scraper.download.models import ProgressInfo, ProgressTracker
 from scraper.models import SetsCatalog, SourceName
 
 logger = logging.getLogger(__name__)
@@ -61,16 +60,15 @@ async def _download(args: DownloadArgs) -> int:
             sets_to_download = sorted(comparison.common.data - present)
             downloader.logger.info(f"Downloading {len(sets_to_download)} to fill missing data in reference")
 
-            tracker = ProgressTracker(info=ProgressInfo(total=len(sets_to_download)), logger=downloader.logger)
             try:
                 with timed() as t2:
-                    metadata = await downloader.download_batch(sets_to_download, args.output_dir, tracker)
+                    metadata = await downloader.download_batch(sets_to_download, args.output_dir)
 
                 downloader.logger.info(f"Downloaded from {downloader_name} in {t2.elapsed:.1f}s: {metadata.summary}")
                 successes += 1
 
             except DownloadError as e:
-                downloader.logger.error(f"Aborted {downloader_name}: {e}")
+                downloader.logger.error(f"Aborted: {e}")
                 aborted += 1
 
     logger.info(f"Download results: successes={successes} downloaders_aborted={aborted} in {t1.elapsed:.1f}s")

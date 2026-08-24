@@ -32,6 +32,10 @@ class Source(ABC):
             cls.logger = logging.LoggerAdapter(logging.getLogger(cls.__module__), {"scope": cls.NAME})
 
     def scrape(self, session: requests.Session) -> ScrapeResult:
+        """
+        Template method the CLI drives every source through, folding one result per page into a single run.
+        Subclasses supply the per-page extraction, and override paging by yielding more soups.
+        """
         results = [self._extract(soup) for soup in self._soups(session)]
         return sum(results, ScrapeResult.default())
 
