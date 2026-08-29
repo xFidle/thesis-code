@@ -137,7 +137,9 @@ class EurobricksBlueprint(Downloader, register=False):
             collected = await asyncio.gather(*collect_tasks)
 
             downloaded_sets = [s for post_sets in collected for s in post_sets]
-            download_tasks = [asyncio.create_task(self._download_guarded(s, session, tracker)) for s in downloaded_sets]
+            download_tasks = [
+                asyncio.create_task(self._download_guarded(s, session, output_dir, tracker)) for s in downloaded_sets
+            ]
             _ = await asyncio.gather(*download_tasks)
 
         return tracker.info.to_metadata()
@@ -195,9 +197,21 @@ class EurobricksBlueprint(Downloader, register=False):
         return post_ids[0]
 
     async def _download_guarded(
-        self, downloaded_set: DownloadedSet, session: aiohttp.ClientSession, tracker: ProgressTracker
+        self, downloaded_set: DownloadedSet, session: aiohttp.ClientSession, output_dir: Path, tracker: ProgressTracker
     ) -> None:
-        pass
+        try:
+            async with session.get(downloaded_set.direct_download_url) as response:
+                response.raise_for_status()
+                main_extension = self.MODEL_EXTENSIONS[0]
+                file = output_dir / f"{downloaded_set.set_id}{main_extension}"
+                with file.open("wb") as f:
+                    async for chunk in response.content.iter_chunked(n=1 << 13):
+                        f.write(chunk)
+
+            tracker.succeeded(downloaded_set.set_id)
+
+        except aiohttp.ClientResponseError as e:
+            tracker.failed(downloaded_set.set_id, type(e).__name__, str(e))
 
 
 class EurobricksLDRDownloader(EurobricksBlueprint, register=True):
