@@ -456,6 +456,7 @@ scraper = [
     { name = "lxml" },
     { name = "playwright" },
     { name = "python-dotenv" },
+    { name = "requests" },
 ]
 
 [package.metadata]
@@ -482,6 +483,7 @@ scraper = [
     { name = "lxml", specifier = ">=6.1.1" },
     { name = "playwright", specifier = ">=1.62.0" },
     { name = "python-dotenv", specifier = ">=1.2.3" },
+    { name = "requests", specifier = ">=2.34.2" },
 ]
 
 [[package]]
