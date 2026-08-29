@@ -4,20 +4,6 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
-dependencies = [
-    "aiohttp>=3.14.3",
-    "beautifulsoup4>=4.15.0",
-    "blenderproc>=2.8.0",
-    "bpy>=5.1.2",
-    "diffusers>=0.37.1",
-    "fake-useragent>=2.2.0",
-    "httpx>=0.28.1",
-    "lxml>=6.1.1",
-    "playwright>=1.62.0",
-    "python-dotenv>=1.2.3",
-    "torch>=2.12.0",
-    "torchvision>=0.27.0",
-]
 
 [project.scripts]
 lists = "scraper.lists.main:main"
@@ -33,8 +19,26 @@ packages = ["scraper"]
 
 [dependency-groups]
 dev = [
-    "fake-bpy-module-5-0>=20260128",
+    "basedpyright>=1.39.10",
     "pytest>=8.4",
+    "ruff>=0.16.5",
+]
+renderer = [
+    "blenderproc>=2.8.0",
+    "bpy>=5.1.2",
+]
+scraper = [
+    "aiohttp>=3.14.3",
+    "beautifulsoup4>=4.15.0",
+    "fake-useragent>=2.2.0",
+    "httpx>=0.28.1",
+    "lxml>=6.1.1",
+    "playwright>=1.62.0",
+    "python-dotenv>=1.2.3",
+]
+ml = [
+    "torch>=2.12.0",
+    "torchvision>=0.27.0",
 ]
 
 [tool.pytest.ini_options]

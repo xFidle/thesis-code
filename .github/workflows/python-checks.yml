@@ -1,0 +1,56 @@
+name: Python checks
+
+on:
+  workflow_call:
+    inputs:
+      working-directory:
+        description: Project directory containing pyproject.toml
+        required: true
+        type: string
+      groups:
+        description: Space-separated uv dependency groups to install
+        required: false
+        default: dev
+        type: string
+      paths:
+        description: Space-separated paths passed to ruff and basedpyright
+        required: false
+        default: .
+        type: string
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ${{ inputs.working-directory }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          enable-cache: true
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install dependencies
+        env:
+          GROUPS: ${{ inputs.groups }}
+        run: |
+          args=""
+          for group in $GROUPS; do args="$args --group $group"; done
+          uv sync --frozen $args
+
+      - name: Ruff lint
+        run: uv run ruff check ${{ inputs.paths }}
+
+      - name: Ruff format check
+        run: uv run ruff format --check ${{ inputs.paths }}
+
+      - name: basedpyright
+        run: uv run basedpyright ${{ inputs.paths }}
+
+      - name: pytest
+        run: uv run pytest

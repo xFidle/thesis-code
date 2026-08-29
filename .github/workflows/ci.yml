@@ -3,36 +3,20 @@ name: CI
 on:
   push:
     branches: [main]
+    paths:
+      - "dataset/**"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/python-checks.yml"
   pull_request:
+    paths:
+      - "dataset/**"
+      - ".github/workflows/ci.yml"
+      - ".github/workflows/python-checks.yml"
 
 jobs:
-  check:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: dataset
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install uv
-        uses: astral-sh/setup-uv@v5
-        with:
-          enable-cache: true
-
-      - name: Set up Python
-        run: uv python install
-
-      - name: Install dependencies
-        run: uv sync --frozen --group dev --group scraper
-
-      - name: Ruff lint
-        run: uv run ruff check common scraper tests
-
-      - name: Ruff format check
-        run: uv run ruff format --check common scraper tests
-
-      - name: basedpyright
-        run: uv run basedpyright common scraper tests
-
-      - name: pytest
-        run: uv run pytest
+  dataset:
+    uses: ./.github/workflows/python-checks.yml
+    with:
+      working-directory: dataset
+      groups: dev scraper
+      paths: common scraper tests
