@@ -33,7 +33,12 @@ class DownloadedSet:
 
 @dataclass(frozen=True)
 class SetHTMLBlock:
-    """COMMENT"""
+    """
+    The slice of a forum comment that belongs to one set, since a single post usually offers many of them
+    with no markup separating one from the next.
+    A block runs from the tag naming the set until the tag naming a different one, and the anchors caught
+    in between are the files the post offers for it.
+    """
 
     class Selectors:
         COMMENT_WRAP: ClassVar[str] = "div#comment-{post_id}_wrap"
@@ -104,8 +109,6 @@ class SetHTMLBlock:
         return match is not None and match.group(1) != current_block_set_id
 
 
-# TODO: add dry-run which resolves collections
-# TODO: write tests
 class EurobricksBlueprint(Downloader, register=False):
     """
     Shared logic for the Eurobricks key topics, whose catalog entries link to a forum post rather than a model.
@@ -116,7 +119,11 @@ class EurobricksBlueprint(Downloader, register=False):
 
     @override
     async def download_batch(self, set_ids: list[str], output_dir: Path) -> DownloadMetadata:
-        """COMMENT"""
+        """
+        Runs the two phases separately so that the posts are fetched once each: sets are grouped by the post
+        that hosts them, every post is parsed for the URLs of all its sets, and only then are the files pulled.
+        Phase one decides what is reachable, so a set lost there is 'not attempted' rather than a failure.
+        """
         tracker = ProgressTracker(info=ProgressInfo(total=len(set_ids)), logger=self.logger)
         if not set_ids:
             return tracker.info.to_metadata()
@@ -137,7 +144,11 @@ class EurobricksBlueprint(Downloader, register=False):
 
     @override
     async def dry_run(self, set_ids: list[str]) -> list[str]:
-        """COMMENT"""
+        """
+        Which sets this source can actually serve is only known once its posts are parsed, so the dry-run
+        still runs the resolving phase of 'download_batch' and stops before anything is written to disk.
+        The reported ids let the caller see what the next source in line would be left to cover.
+        """
         dummy_tracker = ProgressTracker(info=ProgressInfo(total=len(set_ids)), logger=self.logger)
         posts = self._group_by_post(set_ids)
         async with aiohttp.ClientSession() as session:

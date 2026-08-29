@@ -37,7 +37,10 @@ class Downloader(ABC, DryRunable):
 
     @override
     async def dry_run(self, set_ids: list[str]) -> list[str]:
-        """COMMENT"""
+        """
+        Default answer for a source whose sets need no resolving: every asked set is one this downloader would fetch.
+        Sources that only learn what they can offer by hitting the network override this and report what they resolved.
+        """
         for set_id in set_ids:
             self.logger.debug(f"Would download {set_id!r}")
         return set_ids

@@ -7,6 +7,11 @@ from pathlib import Path
 
 
 class SourceName(StrEnum):
+    """
+    Every source the pipeline knows, shared by the lists, comparison and download stages.
+    STONE_WARS is reference-only: it has no downloader, so 'main.py' excludes it from '_DOWNLOADABLE'.
+    """
+
     EUROBRICKS_LDR = "EUROBRICKS_LDR"
     EUROBRICKS_LDD = "EUROBRICKS_LDD"
     SEYMOURIA_LDR = "SEYMOURIA_LDR"
@@ -29,6 +34,11 @@ def combine_source_names(*names: SourceName) -> str:
 
 @dataclass(frozen=True)
 class SetOverview:
+    """
+    One LEGO set as a single source lists it, before it's merged across sources into a catalog.
+    'url' is the model download link, missing for sources that only confirm a set exists.
+    """
+
     id: str
     name: str
     source: SourceName
@@ -37,6 +47,11 @@ class SetOverview:
 
 @dataclass(frozen=True)
 class SetsCatalog:
+    """
+    Persisted output of the lists stage and shared input to comparison and download.
+    Counts total vs. unique because a source can list the same set twice.
+    """
+
     total_count: int
     unique_count: int
     sets: list[SetOverview]
