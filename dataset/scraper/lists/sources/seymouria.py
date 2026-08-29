@@ -27,6 +27,9 @@ class SeymouriaBlueprint(Source, register=False):
     class Selectors:
         TABLE_ID: ClassVar[str]
 
+    class Patterns:
+        FILENAME: ClassVar[str] = r"^(\d+(?:-\d+)?)[\s_]+(.+)\.[A-Za-z0-9]+$"
+
     @dataclass(frozen=True)
     class SetNodes:
         id_name: Tag
@@ -82,8 +85,7 @@ class SeymouriaBlueprint(Source, register=False):
         return results, scrape_metadata
 
     def _resolve_set_id_and_name(self, filename: str) -> tuple[str, str]:
-        filename_pattern = r"^(\d+(?:-\d+)?)[\s_]+(.+)\.[A-Za-z0-9]+$"
-        match = re.match(filename_pattern, filename)
+        match = re.match(self.Patterns.FILENAME, filename)
         if match is None:
             raise HTMLTextFormatError(
                 f"Filename {filename!r} does not match the '<set-number> <set-name>.<extension>' format"

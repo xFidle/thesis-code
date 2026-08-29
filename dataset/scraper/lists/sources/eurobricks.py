@@ -26,6 +26,10 @@ class EurobricksBlueprint(Source, register=False):
         COMMENT_IDS: ClassVar[list[str]]
         HEADER_PATTERN: ClassVar[str]
 
+    class Patterns:
+        SET_NUMBER: ClassVar[str] = r"^\d+(?:-\d+)?$"
+        SET_NAME: ClassVar[str] = r"^-\s*(.+?)\s*-\s*by\s*$"
+
     @dataclass(frozen=True)
     class SetNodes:
         name: PageElement
@@ -111,17 +115,13 @@ class EurobricksBlueprint(Source, register=False):
         return results, scrape_metadata
 
     def _resolve_set_id(self, text: str) -> str:
-        set_number_pattern = r"^\d+(?:-\d+)?$"
-
-        if not re.match(set_number_pattern, text):
+        if not re.match(self.Patterns.SET_NUMBER, text):
             raise HTMLTextFormatError(f"Anchor text {text!r} is not a set number")
 
         return text
 
     def _resolve_set_name(self, text: str) -> str:
-        set_name_pattern = r"^-\s*(.+?)\s*-\s*by\s*$"
-
-        match = re.match(set_name_pattern, text)
+        match = re.match(self.Patterns.SET_NAME, text)
         if match is None:
             raise HTMLTextFormatError(f"Set name {text!r} does not match the '- <name> - by' format")
 

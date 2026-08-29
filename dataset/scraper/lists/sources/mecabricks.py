@@ -34,6 +34,9 @@ class MecabricksSource(Source, register=True):
         ID_CLASS: ClassVar[str] = "reference"
         TITLE_CLASS: ClassVar[str] = "title"
 
+    class Patterns:
+        SET_NUMBER: ClassVar[str] = r"^(\d+)(?:\s*-\s*\d+)?$"
+
     @dataclass(frozen=True)
     class SetNodes:
         id: Tag
@@ -123,9 +126,7 @@ class MecabricksSource(Source, register=True):
         return nodes[0]
 
     def _resolve_set_id(self, text: str) -> str:
-        set_number_pattern = r"^(\d+)(?:\s*-\s*\d+)?$"
-
-        match = re.match(set_number_pattern, text)
+        match = re.match(self.Patterns.SET_NUMBER, text)
         if match is None:
             raise HTMLTextFormatError(f"Reference {text!r} does not match the '<number>[-<variant>]' format")
 
