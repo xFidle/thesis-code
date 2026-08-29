@@ -4,6 +4,7 @@ import json
 from dataclasses import asdict, dataclass
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 
 class SourceName(StrEnum):
@@ -64,6 +65,14 @@ class SetsCatalog:
     def load(cls, filepath: Path) -> SetsCatalog:
         with open(filepath) as file_handle:
             payload = json.load(file_handle)
+        return cls._from_dict(payload)
+
+    def save(self, filepath: Path) -> None:
+        with open(filepath, "w") as file_handle:
+            json.dump(self._to_dict(), file_handle, indent=2, ensure_ascii=True)
+
+    @classmethod
+    def _from_dict(cls, payload: dict[str, Any]) -> SetsCatalog:
         return cls(
             total_count=payload["total_count"],
             unique_count=payload["unique_count"],
@@ -78,10 +87,8 @@ class SetsCatalog:
             ],
         )
 
-    def save(self, filepath: Path) -> None:
-        payload = asdict(self, dict_factory=lambda x: {k: v for (k, v) in x if v is not None})
-        with open(filepath, "w") as file_handle:
-            json.dump(payload, file_handle, indent=2, ensure_ascii=True)
+    def _to_dict(self) -> dict[str, Any]:
+        return asdict(self, dict_factory=lambda x: {k: v for (k, v) in x if v is not None})
 
     def __add__(self, other: SetsCatalog) -> SetsCatalog:
         return convert_results_to_catalog([*self.sets, *other.sets])
