@@ -1,14 +1,20 @@
 import logging
 from dataclasses import dataclass
+from enum import StrEnum
 
 RESET_SEQ = "\033[0m"
 COLOR_SEQ = "\033[1;%dm"
 BLACK, RED, GREEN, YELLOW, BLUE, MAGENTA, CYAN, WHITE = range(8)
 COLORS = {"WARNING": YELLOW, "INFO": GREEN, "DEBUG": BLUE, "CRITICAL": RED, "ERROR": RED}
 LEVELNAME_WIDTH = max(len(levelname) for levelname in COLORS)
-
+DRY_RUN = "DRY-RUN"
 
 QUIET_LOGGERS = ("urllib3", "charset_normalizer", "httpx", "httpcore", "asyncio", "playwright", "browser_cookie3")
+
+
+class ScopePosition(StrEnum):
+    FIRST = "FIRST"
+    LAST = "LAST"
 
 
 @dataclass
@@ -20,15 +26,28 @@ class LoggerConfig:
 
 
 class ColoredFormatter(logging.Formatter):
+    def __init__(self, fmt: str | None = None, extra_scopes: tuple[str, ...] = ()) -> None:
+        super().__init__(fmt)
+        self.extra_scopes = list(extra_scopes)
+
+    def add_scope(self, scope: str, pos: ScopePosition = ScopePosition.LAST) -> None:
+        if scope not in self.extra_scopes:
+            match pos:
+                case ScopePosition.FIRST:
+                    self.extra_scopes.insert(0, scope)
+                case ScopePosition.LAST:
+                    self.extra_scopes.append(scope)
+
     def format(self, record: logging.LogRecord) -> str:
         levelname = record.levelname
         scope = getattr(record, "scope", None)
+        scopes = [*([scope] if scope is not None else []), *self.extra_scopes]
 
         color = COLOR_SEQ % (30 + COLORS.get(levelname, 0))
         padding_left, padding_right = self._caluclate_padding(levelname)
 
         record.levelname = f"{padding_left * ' '}{color}{levelname}{RESET_SEQ}{padding_right * ' '}"
-        record.scope = f" ({scope})" if scope is not None else ""
+        record.scope = f" {' '.join(f'[{scope}]' for scope in scopes)}" if scopes else ""
         try:
             return super().format(record)
         finally:
@@ -49,6 +68,17 @@ class ColoredFormatter(logging.Formatter):
         else:
             padding_left, padding_right = padding + 1, padding
         return padding_left, padding_right
+
+
+def add_scope(logger: logging.Logger, scope: str, pos: ScopePosition = ScopePosition.LAST) -> None:
+    for handler in logger.handlers:
+        formatter = handler.formatter
+        if isinstance(formatter, ColoredFormatter):
+            formatter.add_scope(scope, pos)
+
+
+def add_dry_run_scope(logger: logging.Logger) -> None:
+    add_scope(logger, DRY_RUN, ScopePosition.FIRST)
 
 
 def configure_root_logger(logger: logging.Logger, config: LoggerConfig) -> None:
