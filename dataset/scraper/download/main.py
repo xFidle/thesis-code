@@ -9,11 +9,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from common.logger import LoggerConfig, add_dry_run_scope, setup_root_logger
-from scraper.cli_utils import ALL, add_log_level_argument, existing_directory, timed
+from scraper.cli_utils import ALL, add_log_level_argument, existing_directory
 from scraper.comparison import compare_against
 from scraper.download import Downloader, get_downloader_by_name
 from scraper.download.exceptions import DownloadError
 from scraper.models import SetsCatalog, SourceName
+from scraper.timer import timed
 
 logger = logging.getLogger(__name__)
 
