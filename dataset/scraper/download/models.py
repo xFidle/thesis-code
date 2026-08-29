@@ -68,7 +68,7 @@ class ProgressTracker:
 
     info: ProgressInfo
     logger: logging.LoggerAdapter[logging.Logger]
-    every_seconds: float = 15.0
+    every_seconds: float = 5.0
     _started: float = field(default_factory=time.monotonic, init=False)
     _last_log: float = field(default_factory=time.monotonic, init=False)
 
