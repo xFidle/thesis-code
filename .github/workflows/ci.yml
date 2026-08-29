@@ -19,4 +19,3 @@ jobs:
     with:
       working-directory: dataset
       groups: dev scraper
-      paths: common scraper tests
