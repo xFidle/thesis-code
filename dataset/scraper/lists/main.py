@@ -11,8 +11,8 @@ from fake_useragent import UserAgent
 
 from common.logger import LoggerConfig, setup_root_logger
 from scraper.cli_utils import ALL, add_log_level_argument, timed
+from scraper.exceptions import HTMLError
 from scraper.lists import Source, get_source_by_name
-from scraper.lists.exceptions import HTMLError
 from scraper.models import SourceName
 
 logger = logging.getLogger(__name__)

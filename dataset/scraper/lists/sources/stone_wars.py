@@ -7,7 +7,7 @@ from typing import ClassVar, override
 
 from bs4 import BeautifulSoup, Tag
 
-from scraper.lists.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound, HTMLTextFormatError
+from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound, HTMLTextFormatError
 from scraper.lists.models import ScrapeMetadata, ScrapeResult
 from scraper.lists.source import Source
 from scraper.models import (

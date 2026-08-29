@@ -21,8 +21,8 @@ class HTMLError(Exception):
 
 
 class HTMLNodeNotFound(HTMLError):
-    def __init__(self, scope: Tag, resource: str) -> None:
-        msg = f"{resource!r} not found under {self._describe(scope)}"
+    def __init__(self, scope: Tag | None, resource: str) -> None:
+        msg = f"{resource!r} not found under {self._describe(scope)}" if scope else f"{resource!r} not found in HTML"
         super().__init__(msg, HTMLAssumption.NODES_EXISTANCE)
 
     @staticmethod

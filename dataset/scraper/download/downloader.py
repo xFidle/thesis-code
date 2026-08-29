@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import logging
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from pathlib import Path
-from typing import Any, ClassVar
+from typing import Any, ClassVar, Protocol, override
 
 from scraper.download.models import DownloadMetadata
 from scraper.models import SetsCatalog, SourceName
@@ -11,7 +12,11 @@ from scraper.models import SetsCatalog, SourceName
 _REGISTRY: dict[SourceName, type[Downloader]] = {}
 
 
-class Downloader(ABC):
+class DryRunable(Protocol):
+    dry_run: Callable[..., Any]
+
+
+class Downloader(ABC, DryRunable):
     """
     Base for a single downloadable LEGO sets.
     Subclasses self-register in DOWNLOADERS.
@@ -29,6 +34,13 @@ class Downloader(ABC):
         if register:
             _REGISTRY[cls.NAME] = cls
             cls.logger = logging.LoggerAdapter(logging.getLogger(cls.__module__), {"scope": cls.NAME})
+
+    @override
+    async def dry_run(self, set_ids: list[str]) -> list[str]:
+        """COMMENT"""
+        for set_id in set_ids:
+            self.logger.debug(f"Would download {set_id!r}")
+        return set_ids
 
     @abstractmethod
     async def download_batch(self, set_ids: list[str], output_dir: Path) -> DownloadMetadata:

@@ -82,8 +82,9 @@ class ProgressTracker:
         self.logger.warning(f"Failed to download set {set_id!r}: {kind}: {reason}")
         self._log_progress()
 
-    def not_attempted(self, count: int) -> None:
-        self.info.not_attempted += count
+    def not_attempted(self, set_id: str, reason: str) -> None:
+        self.info.not_attempted += 1
+        self.logger.warning(f"Not attempted to download set {set_id!r}: {reason}")
 
     def _log_progress(self) -> None:
         now = time.monotonic()

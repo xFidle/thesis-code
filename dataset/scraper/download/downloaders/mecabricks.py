@@ -230,21 +230,21 @@ class MecabricksDownloader(Downloader, register=True):
             _ = await asyncio.gather(*workers, return_exceptions=True)
 
     def _mark_remaining_as_not_attempted(self, q: asyncio.Queue[str], tracker: ProgressTracker) -> None:
-        sets_left = 0
+        sets_left: list[str] = []
         while not q.empty():
-            _ = q.get_nowait()
-            sets_left += 1
+            s = q.get_nowait()
+            sets_left.append(s)
 
-        if sets_left > 0:
-            tracker.not_attempted(sets_left)
-            self.logger.warning(f"{sets_left} set(s) not attempted, no account with allowance left")
+        if len(sets_left) > 0:
+            for set_left in sets_left:
+                tracker.not_attempted(set_left, "No account with allowance left")
 
     async def _download_guarded(
         self, ctx: MecabricksUserContext, set_id: str, output_dir: Path, tracker: ProgressTracker
     ) -> None:
         try:
             url = self.catalog_as_dict[set_id].url
-            assert url is not None
+            assert url is not None, f"Missing url for {set_id}; every set in {self.NAME} should have url attached"
 
             async with await ctx.playwright_ctx.new_page() as page:
                 await page.goto(url)

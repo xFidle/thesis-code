@@ -4,13 +4,14 @@ import argparse
 import asyncio
 import logging
 import sys
+from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from common.logger import LoggerConfig, setup_root_logger
+from common.logger import LoggerConfig, add_dry_run_scope, setup_root_logger
 from scraper.cli_utils import ALL, add_log_level_argument, existing_directory, timed
 from scraper.comparison import compare_against
-from scraper.download import get_downloader_by_name
+from scraper.download import Downloader, get_downloader_by_name
 from scraper.download.exceptions import DownloadError
 from scraper.models import SetsCatalog, SourceName
 
@@ -24,7 +25,8 @@ class DownloadArgs:
     reference: SourceName
     downloader_names: list[SourceName]
     lists_dir: Path
-    output_dir: Path
+    dry_run: bool
+    output_dir: Path | None
 
 
 def _load_catalogs_guarded(args: DownloadArgs) -> tuple[SetsCatalog, list[SetsCatalog]] | None:
@@ -43,36 +45,68 @@ def _load_catalogs_guarded(args: DownloadArgs) -> tuple[SetsCatalog, list[SetsCa
         return None
 
 
+def _pending_downloads(
+    already_downloaded: set[str],
+    reference_catalog: SetsCatalog,
+    downloader_names: list[SourceName],
+    downloader_catalogs: list[SetsCatalog],
+) -> Iterator[tuple[Downloader, list[str]]]:
+    for downloader_name, catalog in zip(downloader_names, downloader_catalogs):
+        comparison = compare_against(reference_catalog, catalog)
+        downloader = get_downloader_by_name(downloader_name)(catalog)
+
+        yield downloader, sorted(comparison.common.data - already_downloaded)
+
+
 async def _download(args: DownloadArgs) -> int:
     catalogs = _load_catalogs_guarded(args)
     if catalogs is None:
         return 1
 
-    reference_catalog, downloader_catalogs = catalogs
+    refrence_catalog, downloader_catalogs = catalogs
 
     successes, aborted = 0, 0
     with timed() as t1:
-        for downloader_name, catalog in zip(args.downloader_names, downloader_catalogs):
-            present = {f.stem for f in args.output_dir.iterdir() if f.is_file()}
-            comparison = compare_against(reference_catalog, catalog)
-            downloader = get_downloader_by_name(downloader_name)(catalog)
+        assert args.output_dir is not None, "Missing output dir; every run but a dry-run should have --output attached"
+        present = {f.stem for f in args.output_dir.iterdir() if f.is_file()}
 
-            sets_to_download = sorted(comparison.common.data - present)
-            downloader.logger.info(f"Downloading {len(sets_to_download)} to fill missing data in reference")
-
+        for downloader, sets_to_download in _pending_downloads(
+            present, refrence_catalog, args.downloader_names, downloader_catalogs
+        ):
             try:
+                downloader.logger.info(f"Downloading {len(sets_to_download)} to fill missing data in reference")
                 with timed() as t2:
                     metadata = await downloader.download_batch(sets_to_download, args.output_dir)
 
-                downloader.logger.info(f"Downloaded from {downloader_name} in {t2.elapsed:.1f}s: {metadata.summary}")
+                downloader.logger.info(f"Downloaded from {downloader.NAME} in {t2.elapsed:.1f}s: {metadata.summary}")
                 successes += 1
 
             except DownloadError as e:
                 downloader.logger.error(f"Aborted: {e}")
                 aborted += 1
 
-    logger.info(f"Download results: successes={successes} downloaders_aborted={aborted} in {t1.elapsed:.1f}s")
+    logger.info(
+        f"Download results: downloaders_successed={successes} downloaders_aborted={aborted} in {t1.elapsed:.1f}s"
+    )
     return 1 if aborted > 0 else 0
+
+
+async def _dry_run(args: DownloadArgs) -> int:
+    catalogs = _load_catalogs_guarded(args)
+    if catalogs is None:
+        return 1
+
+    refrence_catalog, downloader_catalogs = catalogs
+
+    present = set[str]()
+    for downloader, sets_to_download in _pending_downloads(
+        present, refrence_catalog, args.downloader_names, downloader_catalogs
+    ):
+        downloader.logger.info(f"Would download {len(sets_to_download)} to fill missing data in reference")
+        downloaded_ids = await downloader.dry_run(sets_to_download)
+        present |= set(downloaded_ids)
+
+    return 0
 
 
 def _parse_args() -> argparse.Namespace:
@@ -108,13 +142,20 @@ def _parse_args() -> argparse.Namespace:
         metavar="LISTS_DIR",
         help="Directory holding the scraped '<source>.json' lists that map sets to their model URLs",
     )
-    parser.add_argument(
+
+    group = parser.add_mutually_exclusive_group(required=True)
+    group.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Run downloader in dry-run mode",
+    )
+    group.add_argument(
         "--output",
         type=Path,
-        required=True,
         metavar="OUTPUT_DIR",
         help="Output directory where downloaded models are saved, one file per set",
     )
+
     add_log_level_argument(parser)
     return parser.parse_args()
 
@@ -124,15 +165,20 @@ def main() -> int:
 
     logger_config = LoggerConfig(args.log_level)
     setup_root_logger(logger_config)
+    if args.dry_run:
+        add_dry_run_scope(logging.getLogger())
 
-    output = Path(args.output)
-    output.mkdir(exist_ok=True, parents=True)
+    if args.output is not None:
+        output = Path(args.output)
+        output.mkdir(exist_ok=True, parents=True)
+    else:
+        output = None
 
     reference = SourceName(args.reference)
     downloaders = [SourceName(name) for name in args.downloaders] if ALL not in args.downloaders else [*_DOWNLOADABLE]
 
-    args = DownloadArgs(reference, downloaders, args.lists, output)
-    return asyncio.run(_download(args))
+    args = DownloadArgs(reference, downloaders, args.lists, args.dry_run, output)
+    return asyncio.run(_dry_run(args) if args.dry_run else _download(args))
 
 
 if __name__ == "__main__":
