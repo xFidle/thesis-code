@@ -72,7 +72,7 @@ class LEGOModel:
 
     def _load_model(self) -> None:
         bpy.ops.import_mecabricks.zmbx(filepath=str(self.path))  # pyright: ignore
-        if self.name not in bpy.data.collections.keys():
+        if self.name not in bpy.data.collections:
             raise ModelNotFoundException(self.name)
 
         collection = bpy.data.collections[self.name].objects
@@ -144,7 +144,7 @@ def main() -> None:
                 model = LEGOModel(item, load=True)
                 model.preprocess(output)
                 model.destroy()
-            except Exception as e:
+            except RuntimeError as e:
                 logger.error(f"Preprocessing failed for {item.name}: {e}")
 
 
