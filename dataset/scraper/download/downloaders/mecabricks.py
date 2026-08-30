@@ -250,9 +250,9 @@ class MecabricksDownloader(Downloader, register=True):
                 await page.goto(url)
                 await page.wait_for_load_state("networkidle")
                 await self._export_model(page, ctx, set_id, output_dir)
-            tracker.succeeded(set_id)
+            tracker.succeeded(f"{set_id}.zmbx")
 
-        except playwright.Error as e:
+        except (playwright.Error, OSError) as e:
             tracker.failed(set_id, type(e).__name__, str(e).split("\nCall log:", 1)[0].strip())
 
     async def _export_model(

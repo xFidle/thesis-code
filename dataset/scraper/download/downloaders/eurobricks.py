@@ -12,6 +12,7 @@ import aiohttp
 from bs4 import BeautifulSoup, Tag
 
 from scraper.download.downloader import Downloader
+from scraper.download.exceptions import InvalidContentTypeError
 from scraper.download.models import DownloadMetadata, ProgressInfo, ProgressTracker
 from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound
 from scraper.models import SourceName
@@ -29,6 +30,7 @@ async def _get_soup(url: str, session: aiohttp.ClientSession) -> BeautifulSoup:
 class DownloadedSet:
     set_id: str
     direct_download_url: str
+    ext: str
 
 
 @dataclass(frozen=True)
@@ -58,7 +60,7 @@ class SetHTMLBlock:
         anchor_tags = cls._find_block_anchors(block_start, set_id)
         return cls(set_id=set_id, tags=anchor_tags)
 
-    def find_download_url(self, extensions: list[str]) -> str:
+    def find_download_url(self, extensions: list[str]) -> tuple[str, str]:
         if not self.tags:
             raise HTMLMalformedError(f"No tags found for block {self.set_id}")
 
@@ -67,8 +69,9 @@ class SetHTMLBlock:
 
             href = str(tag.get("href"))
             path = urlparse(href).path.lower()
-            if any(path.endswith(ext.lower()) for ext in extensions):
-                return href
+            for ext in extensions:
+                if path.endswith(ext.lower()):
+                    return href, ext
 
         raise HTMLNodeNotFound(None, "anchor holding download URL")
 
@@ -182,8 +185,8 @@ class EurobricksBlueprint(Downloader, register=False):
         for set_id in set_ids:
             try:
                 block = SetHTMLBlock.from_soup(soup, set_id, post_id)
-                download_url = block.find_download_url(self.MODEL_EXTENSIONS)
-                collected.append(DownloadedSet(set_id=set_id, direct_download_url=download_url))
+                download_url, ext = block.find_download_url(self.MODEL_EXTENSIONS)
+                collected.append(DownloadedSet(set_id=set_id, direct_download_url=download_url, ext=ext))
                 self.logger.debug(f"Found download url {download_url!r} for {set_id!r}")
 
             except HTMLError as e:
@@ -202,15 +205,18 @@ class EurobricksBlueprint(Downloader, register=False):
         try:
             async with session.get(downloaded_set.direct_download_url) as response:
                 response.raise_for_status()
-                main_extension = self.MODEL_EXTENSIONS[0]
-                file = output_dir / f"{downloaded_set.set_id}{main_extension}"
+                expected_type = "application/octet-stream"
+                if response.content_type != expected_type:
+                    raise InvalidContentTypeError(response, expected_type)
+
+                file = output_dir / f"{downloaded_set.set_id}{downloaded_set.ext}"
                 with file.open("wb") as f:
                     async for chunk in response.content.iter_chunked(n=1 << 13):
                         f.write(chunk)
 
-            tracker.succeeded(downloaded_set.set_id)
+            tracker.succeeded(f"{downloaded_set.set_id}{downloaded_set.ext}")
 
-        except aiohttp.ClientResponseError as e:
+        except (aiohttp.ClientResponseError, InvalidContentTypeError, OSError) as e:
             tracker.failed(downloaded_set.set_id, type(e).__name__, str(e))
 
 
