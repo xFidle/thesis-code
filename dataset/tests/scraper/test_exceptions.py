@@ -8,8 +8,7 @@ from scraper.exceptions import (
     HTMLNodeNotFound,
     HTMLTextFormatError,
 )
-
-from .conftest import TagFactory
+from tests.scraper.conftest import TagFactory
 
 
 # ===========
@@ -42,5 +41,5 @@ def test_node_not_found_without_a_scope_points_at_the_whole_document() -> None:
         pytest.param("<div>", "div"),
     ],
 )
-def test_node_not_found_describes_the_scope_it_searched(scope: str, expected: str, make_tag: TagFactory) -> None:
-    assert str(HTMLNodeNotFound(make_tag(scope), "a.title")).endswith(f"'a.title' not found under {expected}")
+def test_node_not_found_describes_the_scope_it_searched(scope: str, expected: str, tag: TagFactory) -> None:
+    assert str(HTMLNodeNotFound(tag(scope), "a.title")).endswith(f"'a.title' not found under {expected}")

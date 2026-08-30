@@ -11,7 +11,9 @@ from bs4 import BeautifulSoup
 from scraper.lists.models import ScrapeResult
 from scraper.models import SourceName
 
-_REGISTRY: dict[SourceName, type[Source]] = {}
+type Registry = dict[SourceName, type[Source]]
+
+_REGISTRY: Registry = {}
 
 
 class Source(ABC):

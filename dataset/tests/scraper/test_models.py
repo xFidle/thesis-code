@@ -11,17 +11,17 @@ from scraper.models import (
     convert_results_to_catalog,
 )
 
-from .conftest import OverviewFactory
+from .conftest import CatalogFactory, OverviewFactory
 
 
 # ============================
 # `convert_results_to_catalog`
 # ============================
-def test_convert_results_counts_rows_and_distinct_ids(make_overview: OverviewFactory) -> None:
+def test_convert_results_counts_rows_and_distinct_ids(overview: OverviewFactory) -> None:
     results = [
-        make_overview(id="75192", source=SourceName.SEYMOURIA_LDR),
-        make_overview(id="75192", source=SourceName.EUROBRICKS_LDR),
-        make_overview(id="10179", source=SourceName.MECABRICKS),
+        overview(id="75192", source=SourceName.SEYMOURIA_LDR),
+        overview(id="75192", source=SourceName.EUROBRICKS_LDR),
+        overview(id="10179", source=SourceName.MECABRICKS),
     ]
     catalog = convert_results_to_catalog(results)
     assert (catalog.total_count, catalog.unique_count) == (3, 2)
@@ -33,15 +33,35 @@ def test_convert_results_of_nothing_is_the_default() -> None:
 
 
 # =====================
+# `SetsCatalog.__add__`
+# =====================
+def test_merge_concatenates_rows_and_recomputes_counts(overview: OverviewFactory, catalog: CatalogFactory) -> None:
+    left = catalog(overview("75192"), overview("10179"))
+    right = catalog(overview("75192"))
+    merged = left + right
+
+    assert merged.sets == left.sets + right.sets
+    assert (merged.total_count, merged.unique_count) == (3, 2)
+
+
+@pytest.mark.parametrize(
+    ("ids"),
+    [[], ["75192", "10179"]],
+)
+def test_merging_with_the_default_catalog_does_nothing(
+    ids: list[str], overview: OverviewFactory, catalog: CatalogFactory
+) -> None:
+    c = catalog(*[overview(id) for id in ids])
+
+    assert c + SetsCatalog.default() == c
+
+
+# =====================
 # `SetsCatalog.to_dict`
 # =====================
-def test_to_dict_omits_missing_urls_but_keeps_zero_counts(make_overview: OverviewFactory) -> None:
-    sets = [
-        make_overview("75192"),
-        make_overview("10179", url="http://x/10179"),
-    ]
-    catalog = convert_results_to_catalog(sets)
-    payload = catalog._to_dict()
+def test_to_dict_omits_missing_urls_but_keeps_zero_counts(overview: OverviewFactory, catalog: CatalogFactory) -> None:
+    c = catalog(overview("75192"), overview("10179", url="http://x/10179"))
+    payload = c._to_dict()
 
     assert payload["total_count"] == 2
     s1, s2 = payload["sets"]
@@ -86,10 +106,10 @@ def test_from_dict_rejects_an_unknown_source() -> None:
 # =======================
 # `save / load` roundtrip
 # =======================
-def test_save_then_load_round_trips_through_ascii_json(tmp_path: Path, make_overview: OverviewFactory) -> None:
+def test_save_then_load_round_trips_through_ascii_json(tmp_path: Path, overview: OverviewFactory) -> None:
     sets = [
-        make_overview("10182", name="Café Corner", source=SourceName.MECABRICKS),
-        make_overview("75192", url="http://x/75192", source=SourceName.MECABRICKS),
+        overview("10182", name="Café Corner", source=SourceName.MECABRICKS),
+        overview("75192", url="http://x/75192", source=SourceName.MECABRICKS),
     ]
     catalog = convert_results_to_catalog(sets)
     filepath = tmp_path / SourceName.MECABRICKS.catalog_filename
@@ -98,16 +118,3 @@ def test_save_then_load_round_trips_through_ascii_json(tmp_path: Path, make_over
     assert "\\u00e9" in filepath.read_text()
     assert json.loads(filepath.read_text())["total_count"] == 2
     assert SetsCatalog.load(filepath) == catalog
-
-
-# =====================
-# `SetsCatalog.__add__`
-# =====================
-def test_merge_concatenates_rows_and_recomputes_counts(make_overview: OverviewFactory) -> None:
-    left = convert_results_to_catalog([make_overview("75192", source=SourceName.EUROBRICKS_LDR)])
-    right = convert_results_to_catalog([make_overview("75192", source=SourceName.EUROBRICKS_LDD)])
-    merged = left + right
-
-    assert merged.sets == left.sets + right.sets
-    assert (merged.total_count, merged.unique_count) == (2, 1)
-    assert left + SetsCatalog.default() == left

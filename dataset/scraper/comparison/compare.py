@@ -2,6 +2,7 @@ import json
 import logging
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from typing import Any
 
 from scraper.models import SetsCatalog
 
@@ -9,7 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
-class ComparisionRecord:
+class ComparisonRecord:
     """
     One bucket of a comparison, kept alongside its share of the set it was measured against.
     The percent is relative to whichever catalog defines the bucket, so it is not comparable across buckets.
@@ -27,17 +28,19 @@ class ComparisionResult:
     The download stage reads 'common' to decide which sets a downloader is able to fetch.
     """
 
-    common: ComparisionRecord
-    missing: ComparisionRecord
-    extra: ComparisionRecord
+    common: ComparisonRecord
+    missing: ComparisonRecord
+    extra: ComparisonRecord
 
     def save(self, filename: Path) -> None:
         with open(filename, "w") as file_handle:
+            json.dump(self._to_dict(), file_handle, indent=2, ensure_ascii=True)
 
-            def fn(o: str | set[str]) -> list[str] | str:
-                return sorted(o) if isinstance(o, set) else str(o)
+    def _to_dict(self) -> dict[str, Any]:
+        def fn(items: list[tuple[str, str | set[str]]]) -> dict[str, Any]:
+            return {key: sorted(value) if isinstance(value, set) else value for key, value in items}
 
-            json.dump(asdict(self), file_handle, indent=2, default=fn)
+        return asdict(self, dict_factory=fn)
 
     @property
     def reference_count(self) -> int:
@@ -60,17 +63,17 @@ class ComparisionResult:
         return " ".join(f"{key}={value}" for key, value in fields.items())
 
 
-def _calc_common(reference_ids: set[str], candidate_ids: set[str]) -> ComparisionRecord:
+def _calc_common(reference_ids: set[str], candidate_ids: set[str]) -> ComparisonRecord:
     intersection = reference_ids & candidate_ids
     intersection_percent = len(intersection) / len(reference_ids) * 100 if reference_ids else 0.0
-    common = ComparisionRecord(count=len(intersection), percent=intersection_percent, data=intersection)
+    common = ComparisonRecord(count=len(intersection), percent=intersection_percent, data=intersection)
     return common
 
 
-def _calc_missing(reference_ids: set[str], candidate_ids: set[str]) -> ComparisionRecord:
+def _calc_missing(reference_ids: set[str], candidate_ids: set[str]) -> ComparisonRecord:
     difference = reference_ids - candidate_ids
     difference_percent = len(difference) / len(reference_ids) * 100 if reference_ids else 0.0
-    missing = ComparisionRecord(
+    missing = ComparisonRecord(
         count=len(difference),
         percent=difference_percent,
         data=difference,
@@ -78,10 +81,10 @@ def _calc_missing(reference_ids: set[str], candidate_ids: set[str]) -> Comparisi
     return missing
 
 
-def _calc_extra(reference_ids: set[str], candidate_ids: set[str]) -> ComparisionRecord:
+def _calc_extra(reference_ids: set[str], candidate_ids: set[str]) -> ComparisonRecord:
     difference = candidate_ids - reference_ids
     difference_percent = len(difference) / len(candidate_ids) * 100 if candidate_ids else 0.0
-    extra = ComparisionRecord(
+    extra = ComparisonRecord(
         count=len(difference),
         percent=difference_percent,
         data=difference,
@@ -90,6 +93,7 @@ def _calc_extra(reference_ids: set[str], candidate_ids: set[str]) -> Comparision
 
 
 def compare_against(reference: SetsCatalog, candidate: SetsCatalog) -> ComparisionResult:
+    # TODO: test
     """
     Entry point of the comparison stage: measures a candidate catalog against the reference one.
     Sets are matched by id alone, so differing URLs or titles never split a match.

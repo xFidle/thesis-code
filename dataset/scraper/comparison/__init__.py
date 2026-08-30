@@ -1,7 +1,7 @@
-from scraper.comparison.compare import ComparisionRecord, ComparisionResult, compare_against
+from scraper.comparison.compare import ComparisionResult, ComparisonRecord, compare_against
 
 __all__ = [
-    "ComparisionRecord",
     "ComparisionResult",
+    "ComparisonRecord",
     "compare_against",
 ]

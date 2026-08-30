@@ -6,13 +6,11 @@ from typing import Protocol
 import pytest
 from bs4 import BeautifulSoup, Tag
 
-from scraper.models import SetOverview, SourceName
+from scraper.models import SetOverview, SetsCatalog, SourceName, convert_results_to_catalog
 
-_DEFAULT_SOURCE = next(iter(SourceName))
-
-_HTML_DIR = Path(__file__).parent / "fixtures"
-_PAGE_PARSER = "lxml"
-_FRAGMENT_PARSER = "html.parser"
+HTML_DIR = Path(__file__).parent / "fixtures"
+DEFAULT_SOURCE = next(iter(SourceName))
+DUMMY_URL = "https://www.dummy.com"
 
 
 class SoupFactory(Protocol):
@@ -24,20 +22,20 @@ class TagFactory(Protocol):
 
 
 @pytest.fixture
-def make_soup() -> SoupFactory:
+def soup() -> SoupFactory:
 
     def _make(source: str | Path) -> BeautifulSoup:
-        markup = (_HTML_DIR / source).read_text(encoding="utf-8") if isinstance(source, Path) else source
-        return BeautifulSoup(markup, _PAGE_PARSER)
+        markup = (HTML_DIR / source).read_text(encoding="utf-8") if isinstance(source, Path) else source
+        return BeautifulSoup(markup, "lxml")
 
     return _make
 
 
 @pytest.fixture
-def make_tag() -> TagFactory:
+def tag() -> TagFactory:
 
     def _make(markup: str) -> Tag:
-        tag = BeautifulSoup(markup, _FRAGMENT_PARSER).contents[0]
+        tag = BeautifulSoup(markup, "html.parser").contents[0]
         assert isinstance(tag, Tag), f"{markup!r} is not a single tag"
         return tag
 
@@ -51,14 +49,27 @@ class OverviewFactory(Protocol):
 
 
 @pytest.fixture
-def make_overview() -> OverviewFactory:
+def overview() -> OverviewFactory:
 
     def _make(
         id: str,
-        source: SourceName = _DEFAULT_SOURCE,
+        source: SourceName = DEFAULT_SOURCE,
         name: str | None = None,
         url: str | None = None,
     ) -> SetOverview:
         return SetOverview(id=id, name=name if name is not None else id, source=source, url=url)
+
+    return _make
+
+
+class CatalogFactory(Protocol):
+    def __call__(self, *sets: SetOverview) -> SetsCatalog: ...
+
+
+@pytest.fixture
+def catalog(overview: OverviewFactory) -> CatalogFactory:
+
+    def _make(*sets: SetOverview) -> SetsCatalog:
+        return convert_results_to_catalog([s for s in sets])
 
     return _make
