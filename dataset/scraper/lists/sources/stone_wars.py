@@ -7,7 +7,7 @@ from typing import ClassVar, override
 
 from bs4 import BeautifulSoup, Tag
 
-from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound, HTMLTextFormatError
+from scraper.exceptions import HTMLError, HTMLNodeNotFound, HTMLTextFormatError
 from scraper.lists.models import ScrapeMetadata, ScrapeResult
 from scraper.lists.source import Source
 from scraper.models import (
@@ -28,9 +28,14 @@ class StoneWarsSource(Source, register=True):
 
     class Selectors:
         TABLE_ID: ClassVar[str] = "table_1"
+
+    class Headers:
         SETNR_COLUMN: ClassVar[str] = "Setnr."
         NAME_COLUMN: ClassVar[str] = "Name"
         RELEASE_COLUMN: ClassVar[str] = "Release"
+
+    class Patterns:
+        DATE_FORMAT: ClassVar[str] = "%Y, %m"
 
     @dataclass(frozen=True)
     class TableIndices:
@@ -63,15 +68,15 @@ class StoneWarsSource(Source, register=True):
     def _extract_column_indices(self, table: Tag) -> TableIndices:
         headers = [th.get_text(strip=True) for th in table.select("thead th")]
 
-        setnr_column = self.Selectors.SETNR_COLUMN
+        setnr_column = self.Headers.SETNR_COLUMN
         if setnr_column not in headers:
             raise HTMLNodeNotFound(table, setnr_column)
 
-        name_column = self.Selectors.NAME_COLUMN
+        name_column = self.Headers.NAME_COLUMN
         if name_column not in headers:
             raise HTMLNodeNotFound(table, name_column)
 
-        release_column = self.Selectors.RELEASE_COLUMN
+        release_column = self.Headers.RELEASE_COLUMN
         if release_column not in headers:
             raise HTMLNodeNotFound(table, release_column)
 
@@ -81,7 +86,7 @@ class StoneWarsSource(Source, register=True):
             headers.index(release_column),
         )
 
-    def _extract_nodes(self, table: Tag, indices: TableIndices) -> Iterator[SetNodes]:
+    def _extract_nodes(self, table: Tag, indices: TableIndices) -> Iterator[SetNodes | None]:
         rows = table.select("tbody tr")
         self.logger.debug(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
 
@@ -89,7 +94,9 @@ class StoneWarsSource(Source, register=True):
         for i, row in enumerate(rows, start=1):
             cells = row.select("td")
             if len(cells) < required_cells:
-                raise HTMLMalformedError(f"Table row {i} does not contain at least {required_cells} columns")
+                self.logger.warning(f"Table row {i} does not contain at least {required_cells} columns")
+                yield None
+                continue
 
             id_node = cells[indices.setnr]
             name_node = cells[indices.name]
@@ -97,11 +104,15 @@ class StoneWarsSource(Source, register=True):
 
             yield self.SetNodes(id_node, name_node, release_node)
 
-    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> tuple[list[SetOverview], ScrapeMetadata]:
+    def _extract_results(self, set_nodes: Iterator[SetNodes | None]) -> tuple[list[SetOverview], ScrapeMetadata]:
         results: list[SetOverview] = []
         kept, skipped = 0, 0
 
         for row, nodes in enumerate(set_nodes, start=1):
+            if nodes is None:
+                skipped += 1
+                continue
+
             try:
                 id = nodes.id.get_text(strip=True)
                 name = nodes.name.get_text(strip=True)
@@ -125,9 +136,7 @@ class StoneWarsSource(Source, register=True):
         return results, scrape_metadata
 
     def _resolve_release_date(self, text: str) -> date:
-        release_pattern = "%Y, %m"
-
         try:
-            return datetime.strptime(text, release_pattern).replace(tzinfo=UTC).date()
+            return datetime.strptime(text, self.Patterns.DATE_FORMAT).replace(tzinfo=UTC).date()
         except ValueError:
             raise HTMLTextFormatError(f"Release {text!r} does not match the '<year>, <month>' format") from None
