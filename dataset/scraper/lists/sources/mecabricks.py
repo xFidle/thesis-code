@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import itertools
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from typing import ClassVar, override
@@ -65,8 +65,7 @@ class MecabricksSource(Source, register=True):
     @override
     def _extract(self, soup: BeautifulSoup) -> ScrapeResult:
         list = self._extract_list(soup)
-        records = self._extract_nodes(list)
-        results, metadata = self._extract_results(records)
+        results, metadata = self._extract_results(list.select("li"))
         return ScrapeResult(convert_results_to_catalog(results), metadata)
 
     def display_url(self, page: int) -> str:
@@ -79,27 +78,27 @@ class MecabricksSource(Source, register=True):
             raise HTMLNodeNotFound(soup, list_selector)
         return list
 
-    def _extract_nodes(self, list: Tag) -> Iterator[SetNodes]:
-        records = list.select("li")
-        for record in records:
-            id_selector = self.Selectors.ID_CLASS
-            id_node = self._select_exactly_one(record, f"div.{id_selector}")
+    def _extract_nodes(self, record: Tag) -> SetNodes:
+        id_selector = self.Selectors.ID_CLASS
+        id_node = self._select_exactly_one(record, f"div.{id_selector}")
 
-            title_selector = self.Selectors.TITLE_CLASS
-            title_node = self._select_exactly_one(record, f"div.{title_selector}")
+        title_selector = self.Selectors.TITLE_CLASS
+        title_node = self._select_exactly_one(record, f"div.{title_selector}")
 
-            anchor_selector = "a[href]"
-            name_url_node = self._select_exactly_one(title_node, anchor_selector)
+        anchor_selector = "a[href]"
+        name_url_node = self._select_exactly_one(title_node, anchor_selector)
 
-            yield self.SetNodes(id=id_node, name_url=name_url_node)
+        return self.SetNodes(id=id_node, name_url=name_url_node)
 
-    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> tuple[list[SetOverview], ScrapeMetadata]:
+    def _extract_results(self, records: Sequence[Tag]) -> tuple[list[SetOverview], ScrapeMetadata]:
         results: list[SetOverview] = []
         kept = 0
         skipped = 0
 
-        for row, nodes in enumerate(set_nodes, start=1):
+        for row, record in enumerate(records, start=1):
             try:
+                nodes = self._extract_nodes(record)
+
                 id_text = nodes.id.get_text(strip=True)
 
                 id = self._resolve_set_id(id_text)

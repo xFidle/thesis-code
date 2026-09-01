@@ -38,8 +38,7 @@ class EurobricksBlueprint(Source, register=False):
     @override
     def _extract(self, soup: BeautifulSoup) -> ScrapeResult:
         comments = self._extract_comments(soup)
-        paragraphs = self._extract_paragraphs(comments)
-        anchors = self._extract_nodes(paragraphs)
+        anchors = self._extract_anchors(comments)
         results, metadata = self._extract_results(anchors)
         return ScrapeResult(convert_results_to_catalog(results), metadata)
 
@@ -51,51 +50,41 @@ class EurobricksBlueprint(Source, register=False):
                 raise HTMLNodeNotFound(soup, commment_selector)
             yield comment
 
-    def _extract_paragraphs(self, comments: Iterator[Tag]) -> Iterator[Tag]:
+    def _extract_anchors(self, comments: Iterator[Tag]) -> Iterator[Tag]:
         header_pattern = self.Selectors.HEADER_PATTERN
         for comment in comments:
             ps = comment.select("p")
             for paragraph in ps:
-                search = paragraph
-                while True:
-                    first_child = search.find(True, recursive=False)
-                    if first_child is None or first_child.name != "br":
-                        break
-                    search = first_child
+                node = paragraph.find(True, recursive=False)
+                while node is not None and node.name == "br":
+                    node = node.find_next_sibling(True)
 
-                if first_child is None or first_child.name != "strong":
+                if node is None or node.name != "strong":
                     continue
 
-                header = first_child.get_text(strip=True)
+                header = node.get_text(strip=True)
                 if header_pattern not in header:
                     continue
 
-                yield paragraph
+                anchors = paragraph.select("a[href]")
+                self.logger.debug(f"Found {len(anchors)} sets under paragraph {header!r}")
 
-    def _extract_nodes(self, paragraphs: Iterator[Tag]) -> Iterator[SetNodes]:
-        for paragraph in paragraphs:
-            strong = paragraph.find("strong")
-            assert strong is not None
+                yield from anchors
 
-            header = strong.get_text(strip=True)
-            assert header is not None
+    def _extract_nodes(self, anchor: Tag) -> SetNodes:
+        sibling = anchor.next_sibling
+        if sibling is None:
+            raise HTMLMalformedError(f"Anchor {anchor.get_text(strip=True)!r} is not followed by a name")
 
-            anchors = paragraph.select("a[href]")
-            self.logger.debug(f"Found {len(anchors)} sets under paragraph {header!r}")
+        return self.SetNodes(name=sibling, url_id=anchor)
 
-            for anchor in anchors:
-                sibling = anchor.next_sibling
-                if sibling is None:
-                    raise HTMLMalformedError(f"Anchor {anchor.get_text(strip=True)!r} is not followed by a name")
-
-                yield self.SetNodes(name=sibling, url_id=anchor)
-
-    def _extract_results(self, set_nodes: Iterator[SetNodes]) -> tuple[list[SetOverview], ScrapeMetadata]:
+    def _extract_results(self, anchors: Iterator[Tag]) -> tuple[list[SetOverview], ScrapeMetadata]:
         results: list[SetOverview] = []
         kept, skipped = 0, 0
 
-        for row, nodes in enumerate(set_nodes, start=1):
+        for i, anchor in enumerate(anchors, start=1):
             try:
+                nodes = self._extract_nodes(anchor)
                 id_text = nodes.url_id.get_text(strip=True)
                 name_text = str(nodes.name).strip()
 
@@ -108,7 +97,7 @@ class EurobricksBlueprint(Source, register=False):
                 kept += 1
 
             except HTMLError as e:
-                self.logger.debug(f"Row {row}: {e}")
+                self.logger.debug(f"Row {i}: {e}")
                 skipped += 1
 
         scrape_metadata = ScrapeMetadata(seen=kept + skipped, kept=kept, skipped=skipped)

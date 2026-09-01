@@ -15,6 +15,7 @@ from tests.scraper.conftest import CatalogFactory, OverviewFactory
         (10, 3, 0.3),
         (0, 0, 0.0),
     ],
+    ids=["some-skipped", "nothing-seen"],
 )
 def test_skip_rate_is_the_skipped_share_of_seen(seen: int, skipped: int, expected: float) -> None:
     metadata = ScrapeMetadata(seen=seen, kept=seen - skipped, skipped=skipped)
@@ -36,6 +37,7 @@ def test_adding_metadata_sums_the_counters() -> None:
         (ScrapeMetadata.default()),
         (ScrapeMetadata(seen=5, kept=2, skipped=3)),
     ],
+    ids=["default", "populated"],
 )
 def test_adding_default_results_does_nothing(metadata: ScrapeMetadata) -> None:
     assert metadata + ScrapeMetadata.default() == metadata

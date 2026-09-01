@@ -28,6 +28,7 @@ CalcFn = Callable[[set[str], set[str]], ComparisonRecord]
         (_calc_missing, {"75192", "21309"}, 50.0),
         (_calc_extra, {"31120"}, 100 / 3),
     ],
+    ids=["common", "missing", "extra"],
 )
 def test_calc_splits_ids_into_buckets_against_their_own_denominator(
     calc: CalcFn, expected_data: set[str], expected_percent: float
@@ -48,6 +49,7 @@ def test_calc_splits_ids_into_buckets_against_their_own_denominator(
         (_calc_missing, set[str](), {"10179"}),
         (_calc_extra, {"10179"}, set[str]()),
     ],
+    ids=["common", "missing", "extra"],
 )
 def test_calc_percent_is_zero_when_its_denominator_is_empty(
     calc: CalcFn, reference: set[str], candidate: set[str]

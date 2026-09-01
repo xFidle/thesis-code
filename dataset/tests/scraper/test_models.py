@@ -47,6 +47,7 @@ def test_merge_concatenates_rows_and_recomputes_counts(overview: OverviewFactory
 @pytest.mark.parametrize(
     ("ids"),
     [[], ["75192", "10179"]],
+    ids=["empty", "two-sets"],
 )
 def test_merging_with_the_default_catalog_does_nothing(
     ids: list[str], overview: OverviewFactory, catalog: CatalogFactory

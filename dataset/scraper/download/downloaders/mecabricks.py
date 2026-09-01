@@ -223,11 +223,12 @@ class MecabricksDownloader(Downloader, register=True):
         try:
             await asyncio.wait({join, all_workers_quit}, return_when=asyncio.FIRST_COMPLETED)
         finally:
-            _ = join.cancel()
+            join.cancel()
+            all_workers_quit.cancel()
             for worker in workers:
-                _ = worker.cancel()
-            # Wait for CancellationError to propagate
-            _ = await asyncio.gather(*workers, return_exceptions=True)
+                worker.cancel()
+            # Await every future we cancelled so their CancelledError is retrieved
+            await asyncio.gather(join, all_workers_quit, *workers, return_exceptions=True)
 
     def _mark_remaining_as_not_attempted(self, q: asyncio.Queue[str], tracker: ProgressTracker) -> None:
         sets_left: list[str] = []
@@ -284,7 +285,7 @@ class MecabricksDownloader(Downloader, register=True):
             await download.save_as(filepath)
 
         finally:
-            _ = download_task.cancel()
-            _ = alert_task.cancel()
+            download_task.cancel()
+            alert_task.cancel()
             # Wait for CancellationError to propagate
-            _ = await asyncio.gather(download_task, alert_task, return_exceptions=True)
+            await asyncio.gather(download_task, alert_task, return_exceptions=True)

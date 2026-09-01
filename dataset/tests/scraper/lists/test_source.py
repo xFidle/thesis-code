@@ -38,6 +38,7 @@ class Unregisterd(Source, register=False):
         (Registered, True),
         (Unregisterd, False),
     ],
+    ids=["registered", "opted-out"],
 )
 def test_a_subclass_registers_itself_unless_it_opts_out(
     source: type[Source], expected: bool, registry: Registry

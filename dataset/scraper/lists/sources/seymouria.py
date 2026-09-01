@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from collections.abc import Iterator
+from collections.abc import Sequence
 from dataclasses import dataclass
 from typing import ClassVar, override
 from urllib.parse import urljoin
@@ -36,11 +36,11 @@ class SeymouriaBlueprint(Source, register=False):
         url: Tag
 
     def _extract_with_params(self, soup: BeautifulSoup, domain: str) -> ScrapeResult:
-        rows = self._extract_nodes(soup)
+        rows = self._extract_rows(soup)
         results, metadata = self._extract_results(rows, domain)
         return ScrapeResult(convert_results_to_catalog(results), metadata)
 
-    def _extract_nodes(self, soup: BeautifulSoup) -> Iterator[SetNodes]:
+    def _extract_rows(self, soup: BeautifulSoup) -> Sequence[Tag]:
         table_selector = f"table#{self.Selectors.TABLE_ID}"
         table = soup.select_one(table_selector)
         if table is None:
@@ -49,25 +49,28 @@ class SeymouriaBlueprint(Source, register=False):
         rows = table.select("tbody tr")
         self.logger.debug(f"Found {len(rows)} rows in table#{self.Selectors.TABLE_ID}")
 
-        for row in rows:
-            td_selector = "td"
-            filename_node = row.select_one(td_selector)
-            if filename_node is None:
-                raise HTMLNodeNotFound(row, td_selector)
+        return rows
 
-            anchor_selector = "a[href]"
-            url_node = row.select_one(anchor_selector)
-            if url_node is None:
-                raise HTMLNodeNotFound(row, anchor_selector)
+    def _extract_nodes(self, row: Tag) -> SetNodes:
+        td_selector = "td"
+        filename_node = row.select_one(td_selector)
+        if filename_node is None:
+            raise HTMLNodeNotFound(row, td_selector)
 
-            yield self.SetNodes(filename_node, url_node)
+        anchor_selector = "a[href]"
+        url_node = row.select_one(anchor_selector)
+        if url_node is None:
+            raise HTMLNodeNotFound(filename_node, anchor_selector)
 
-    def _extract_results(self, set_nodes: Iterator[SetNodes], domain: str) -> tuple[list[SetOverview], ScrapeMetadata]:
+        return self.SetNodes(filename_node, url_node)
+
+    def _extract_results(self, rows: Sequence[Tag], domain: str) -> tuple[list[SetOverview], ScrapeMetadata]:
         results: list[SetOverview] = []
         kept, skipped = 0, 0
 
-        for row, nodes in enumerate(set_nodes, start=1):
+        for i, row in enumerate(rows, start=1):
             try:
+                nodes = self._extract_nodes(row)
                 id_name_text = nodes.id_name.get_text(strip=True)
 
                 id, name = self._resolve_set_id_and_name(id_name_text)
@@ -78,7 +81,7 @@ class SeymouriaBlueprint(Source, register=False):
                 kept += 1
 
             except HTMLError as e:
-                self.logger.debug(f"Row {row}: {e}")
+                self.logger.debug(f"Row {i}: {e}")
                 skipped += 1
 
         scrape_metadata = ScrapeMetadata(seen=kept + skipped, kept=kept, skipped=skipped)

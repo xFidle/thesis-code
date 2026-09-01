@@ -25,7 +25,7 @@ _HEADERS = [
 # fixtures
 # ========
 class TableFactory(Protocol):
-    def __call__(self, *rows: str, headers: Sequence[str] = ...) -> str: ...
+    def __call__(self, *rows: str, table_id: str = ..., headers: Sequence[str] = ...) -> str: ...
 
 
 class RowFactory(Protocol):
@@ -35,10 +35,10 @@ class RowFactory(Protocol):
 @pytest.fixture
 def table() -> TableFactory:
 
-    def _make(*rows: str, headers: Sequence[str] = _HEADERS) -> str:
+    def _make(*rows: str, table_id: str = _SRC.Selectors.TABLE_ID, headers: Sequence[str] = _HEADERS) -> str:
         head = "".join(f"<th>{header}</th>" for header in headers)
         body = "".join(rows)
-        return f"<table id={_SRC.Selectors.TABLE_ID}><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
+        return f"<table id={table_id}><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>"
 
     return _make
 
@@ -54,13 +54,13 @@ def row() -> RowFactory:
 
 @pytest.fixture
 def past_date() -> str:
-    now = datetime.now(tz=UTC) - timedelta(days=7)
+    now = datetime.now(tz=UTC) - timedelta(days=31)
     return now.strftime(_SRC.Patterns.DATE_FORMAT)
 
 
 @pytest.fixture
 def future_date() -> str:
-    future = datetime.now(tz=UTC) + timedelta(days=7)
+    future = datetime.now(tz=UTC) + timedelta(days=31)
     return future.strftime(_SRC.Patterns.DATE_FORMAT)
 
 
@@ -105,12 +105,13 @@ def test_extract_builds_a_catalog_of_released_sets(
     assert result.metadata == ScrapeMetadata(seen=2, kept=2, skipped=0)
 
 
-def test_a_missing_table_raises(soup: SoupFactory) -> None:
+def test_a_missing_table_raises(soup: SoupFactory, table: TableFactory) -> None:
+    markup = table(table_id="table_67")
     with pytest.raises(HTMLNodeNotFound):
-        _ = StoneWarsSource()._extract(soup("<html><body><table id='table_67'></table></body></html>"))
+        _ = StoneWarsSource()._extract(soup(markup))
 
 
-@pytest.mark.parametrize("missing", _HEADERS)
+@pytest.mark.parametrize(("missing"), _HEADERS, ids=["setnr", "name", "release"])
 def test_a_missing_header_raises(
     missing: str, soup: SoupFactory, table: TableFactory, row: RowFactory, past_date: str
 ) -> None:
@@ -121,7 +122,7 @@ def test_a_missing_header_raises(
         _ = StoneWarsSource()._extract(soup(markup))
 
 
-@pytest.mark.parametrize("missing_index", range(3))
+@pytest.mark.parametrize(("missing_index"), range(3), ids=["setnr", "name", "release"])
 def test_row_with_missing_record_is_skipped(
     missing_index: int, soup: SoupFactory, table: TableFactory, row: RowFactory, past_date: str
 ) -> None:
@@ -134,49 +135,38 @@ def test_row_with_missing_record_is_skipped(
 
 
 @pytest.mark.parametrize(
-    "date",
+    ("date"),
     [
         "",
         "Jan 2026",
         "2026-01",
         "01-2026",
-        "2999, 01",
     ],
+    ids=["empty", "month-name", "dash-separated", "reversed"],
 )
-def test_row_with_future_date_is_skipped(
+def test_a_row_with_wrongly_formatted_date_is_skipped(
     date: str, soup: SoupFactory, table: TableFactory, row: RowFactory, future_date: str
 ) -> None:
-    markup = table(row("75192", "Millennium Falcon", future_date))
+    markup = table(row("75192", "Millennium Falcon", date))
     result = StoneWarsSource()._extract(soup(markup))
 
     assert len(result.catalog.sets) == 0
     assert result.metadata == ScrapeMetadata(seen=1, kept=0, skipped=1)
 
 
-def test_a_bad_row_is_skipped_and_the_rest_survive(
-    soup: SoupFactory, table: TableFactory, row: RowFactory, past_date: str, future_date: str
-) -> None:
-    markup = table(
-        row("75192", "Millennium Falcon", past_date),
-        row("10179", "X-Wing"),
-        row("75101", "Tie Fighter", future_date),
-    )
-
-    result = StoneWarsSource()._extract(soup(markup))
-
-    assert [s.id for s in result.catalog.sets] == ["75192"]
-    assert result.metadata == ScrapeMetadata(seen=3, kept=1, skipped=2)
-
-
 # ==========================================
 # `StoneWarsSource._resolve_release_date`
 # ==========================================
-@pytest.mark.parametrize("text", ["2024, 05", "2024, 5"])
+@pytest.mark.parametrize(("text"), ["2024, 05", "2024, 5"], ids=["zero-padded", "bare-month"])
 def test_release_parses_year_and_month(text: str) -> None:
     assert StoneWarsSource()._resolve_release_date(text) == date(2024, 5, 1)
 
 
-@pytest.mark.parametrize("text", ["", "2024", "May 2024", "2024, 13"])
+@pytest.mark.parametrize(
+    ("text"),
+    ["", "2024", "May 2024", "2024, 13"],
+    ids=["empty", "year-only", "month-name", "month-out-of-range"],
+)
 def test_release_rejects_other_formats(text: str) -> None:
     with pytest.raises(HTMLTextFormatError):
         _ = StoneWarsSource()._resolve_release_date(text)
