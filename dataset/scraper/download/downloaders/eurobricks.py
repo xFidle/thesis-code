@@ -106,7 +106,7 @@ class SetHTMLBlock:
         return tags
 
     @classmethod
-    def _is_another_block(cls, tag: Tag, current_block_set_id: str):
+    def _is_another_block(cls, tag: Tag, current_block_set_id: str) -> bool:
         regex = re.compile(cls.Patterns.UNKNOWN_SET)
         match = regex.match(tag.get_text(" ", strip=True))
         return match is not None and match.group(1) != current_block_set_id

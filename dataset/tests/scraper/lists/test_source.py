@@ -9,7 +9,7 @@ import requests
 from bs4 import BeautifulSoup
 
 from scraper.lists.models import ScrapeMetadata, ScrapeResult
-from scraper.lists.source import Registry, Source
+from scraper.lists.source import Registry, Source, get_source_by_name
 from tests.scraper.conftest import DEFAULT_SOURCE, DUMMY_URL, CatalogFactory, OverviewFactory
 
 
@@ -22,28 +22,29 @@ def _session(*pages: str) -> Mock:
 # ==============================
 # `Source.__init_subclass__`
 # ==============================
-class Registered(Source, register=True):
-    NAME = DEFAULT_SOURCE
-    URL = DUMMY_URL
-
-
-class Unregisterd(Source, register=False):
-    NAME = DEFAULT_SOURCE
-    URL = DUMMY_URL
 
 
 @pytest.mark.parametrize(
-    ("source", "expected"),
+    ("registerd"),
     [
-        (Registered, True),
-        (Unregisterd, False),
+        True,
+        False,
     ],
     ids=["registered", "opted-out"],
 )
-def test_a_subclass_registers_itself_unless_it_opts_out(
-    source: type[Source], expected: bool, registry: Registry
-) -> None:
-    assert (source in registry.values()) is expected
+def test_a_subclass_registers_itself_unless_it_opts_out(registerd: bool, registry: Registry) -> None:
+    class ChildSource(Source, register=registerd):
+        NAME = DEFAULT_SOURCE
+        URL = DUMMY_URL
+
+    assert (ChildSource in registry.values()) is registerd
+
+    name = ChildSource.NAME
+    if registerd:
+        assert get_source_by_name(name) is ChildSource
+    else:
+        with pytest.raises(KeyError):
+            _ = get_source_by_name(name)
 
 
 # ================

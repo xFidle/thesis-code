@@ -9,7 +9,9 @@ from typing import Any, ClassVar, Protocol, override
 from scraper.download.models import DownloadMetadata
 from scraper.models import SetsCatalog, SourceName
 
-_REGISTRY: dict[SourceName, type[Downloader]] = {}
+type Registry = dict[SourceName, type[Downloader]]
+
+_REGISTRY: Registry = {}
 
 
 class DryRunable(Protocol):

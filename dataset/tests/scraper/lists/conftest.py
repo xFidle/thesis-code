@@ -11,8 +11,8 @@ from scraper.lists.source import Registry
 @pytest.fixture
 def registry() -> Iterator[Registry]:
     original = dict(source_module._REGISTRY)
+    source_module._REGISTRY.clear()
 
     yield source_module._REGISTRY
 
-    source_module._REGISTRY.clear()
     source_module._REGISTRY.update(original)
