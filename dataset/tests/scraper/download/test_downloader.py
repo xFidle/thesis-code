@@ -14,7 +14,7 @@ class StubDownloader(Downloader, register=False):
     NAME = DEFAULT_SOURCE
 
     @override
-    def download_batch(self, set_ids: list[str], output_dir: Path) -> DownloadMetadata:
+    async def download_batch(self, set_ids: list[str], output_dir: Path) -> DownloadMetadata:
         return DownloadMetadata(total=len(set_ids), successes=0)
 
 
