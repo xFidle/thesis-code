@@ -203,7 +203,8 @@ class EurobricksBlueprint(Downloader, register=False):
         self, downloaded_set: DownloadedSet, session: aiohttp.ClientSession, output_dir: Path, tracker: ProgressTracker
     ) -> None:
         try:
-            async with session.get(downloaded_set.direct_download_url) as response:
+            download_timeout = aiohttp.ClientTimeout(total=30_000)
+            async with session.get(downloaded_set.direct_download_url, timeout=download_timeout) as response:
                 response.raise_for_status()
                 expected_type = "application/octet-stream"
                 if response.content_type != expected_type:
@@ -216,7 +217,7 @@ class EurobricksBlueprint(Downloader, register=False):
 
             tracker.succeeded(f"{downloaded_set.set_id}{downloaded_set.ext}")
 
-        except (aiohttp.ClientResponseError, InvalidContentTypeError, OSError) as e:
+        except (aiohttp.ClientResponseError, aiohttp.ConnectionTimeoutError, InvalidContentTypeError, OSError) as e:
             tracker.failed(downloaded_set.set_id, type(e).__name__, str(e))
 
 

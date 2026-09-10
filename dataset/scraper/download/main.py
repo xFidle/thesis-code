@@ -8,13 +8,13 @@ from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
-from common.logger import LoggerConfig, add_dry_run_scope, setup_root_logger
-from scraper.cli_utils import ALL, add_log_level_argument, existing_directory
+from common.cli_utils import ALL, add_log_level_argument, existing_directory
+from common.logger import LoggerConfig, LoggerScope, setup_root_logger
+from common.timer import timed
 from scraper.comparison import compare_against
 from scraper.download import Downloader, get_downloader_by_name
 from scraper.download.exceptions import DownloadError
 from scraper.models import SetsCatalog, SourceName
-from scraper.timer import timed
 
 logger = logging.getLogger(__name__)
 
@@ -85,6 +85,9 @@ async def _download(args: DownloadArgs) -> int:
             except DownloadError as e:
                 downloader.logger.error(f"Aborted: {e}")
                 aborted += 1
+
+            finally:
+                present |= {f.stem for f in args.output_dir.iterdir() if f.is_file()}
 
     logger.info(
         f"Download results: downloaders_successed={successes} downloaders_aborted={aborted} in {t1.elapsed:.1f}s"
@@ -167,7 +170,7 @@ def main() -> int:
     logger_config = LoggerConfig(args.log_level)
     setup_root_logger(logger_config)
     if args.dry_run:
-        add_dry_run_scope(logging.getLogger())
+        LoggerScope.add(logger, "DRY-RUN")
 
     if args.output is not None:
         output = Path(args.output)

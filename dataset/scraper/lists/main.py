@@ -9,12 +9,12 @@ from pathlib import Path
 import requests
 from fake_useragent import UserAgent
 
+from common.cli_utils import ALL, add_log_level_argument
 from common.logger import LoggerConfig, setup_root_logger
-from scraper.cli_utils import ALL, add_log_level_argument
+from common.timer import timed
 from scraper.exceptions import HTMLError
 from scraper.lists import Source, get_source_by_name
 from scraper.models import SourceName
-from scraper.timer import timed
 
 logger = logging.getLogger(__name__)
 

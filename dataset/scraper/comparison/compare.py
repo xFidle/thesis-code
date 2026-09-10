@@ -93,7 +93,6 @@ def _calc_extra(reference_ids: set[str], candidate_ids: set[str]) -> ComparisonR
 
 
 def compare_against(reference: SetsCatalog, candidate: SetsCatalog) -> ComparisionResult:
-    # TODO: test
     """
     Entry point of the comparison stage: measures a candidate catalog against the reference one.
     Sets are matched by id alone, so differing URLs or titles never split a match.
