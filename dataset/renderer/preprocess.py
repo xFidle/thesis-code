@@ -137,7 +137,7 @@
 #         if item.is_file() and item.suffix == ".zmbx":
 #             new_name = item.with_suffix(".blend").name
 #             output = config.preprocess.output_dir / new_name
-#             try:
+#             ery:
 #                 if output.exists():
 #                     logger.warning(f"Model {item.stem} already processed, {output.name} exists")
 #                     continue

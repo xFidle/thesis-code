@@ -1,8 +1,0 @@
-[preprocess]
-input_dir = "data/zbmx"
-output_dir = "models/blend"
-
-[blender]
-base_scene = "models/base_scene.blend"
-addons = ["mecabricks lite"]
-

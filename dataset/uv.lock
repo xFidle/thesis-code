@@ -151,6 +151,12 @@ wheels = [
 ]
 
 [[package]]
+name = "blender-stubs"
+version = "3.12.27"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/78/04/8cbba674b1abfb6d3f3bd05faeb59e02f305c13af0fdc853702455978835/blender-stubs-3.12.27.tar.gz", hash = "sha256:fecb3fc005d0171b051b1cd44427e4c47cc8d87dc48a3566f119f26c37478759", size = 461591, upload-time = "2022-04-11T11:07:09.443Z" }
+
+[[package]]
 name = "blenderproc"
 version = "2.8.0"
 source = { registry = "https://pypi.org/simple" }
@@ -171,7 +177,7 @@ wheels = [
 
 [[package]]
 name = "bpy"
-version = "5.1.2"
+version = "5.2.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "cattrs" },
@@ -181,10 +187,10 @@ dependencies = [
     { name = "zstandard" },
 ]
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/e8/05/b5507efb694cb7e032f9b856eb13b193cc591ab956620042bfb982ceb35a/bpy-5.1.2-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:2b3db49cf68f3b1fe931228f34e24fe5325288921a2f4c3192e9ed22aa79d865", size = 238532333, upload-time = "2026-05-19T14:05:51.823Z" },
-    { url = "https://files.pythonhosted.org/packages/40/a7/67c0be9783399f262e7195359553490c05aba38485590a225b23031fe406/bpy-5.1.2-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:2179229588cbb7c4a6c2b51dcf0526cbb800f8bd15f0d74558834d7df9f5a528", size = 390852947, upload-time = "2026-05-19T14:05:19.535Z" },
-    { url = "https://files.pythonhosted.org/packages/24/35/6782a9b37c83474054eec09127a0b947d56c20c4fee20886f8d3821c76f5/bpy-5.1.2-cp313-cp313-win_amd64.whl", hash = "sha256:907c9b0c6b2b371eeb5bb35f7536b31862422c3318a15610590e9894ed75b2cd", size = 350205778, upload-time = "2026-05-19T14:06:18.615Z" },
-    { url = "https://files.pythonhosted.org/packages/33/5d/da5db12767b99f80f3600d867e3d0410d4acd578fd5eb83827e0135e9729/bpy-5.1.2-cp313-cp313-win_arm64.whl", hash = "sha256:555804f08b6f2b836a27a6cd9ae5e48f1d167ebc3043bc25d739c1beaa6ed5e5", size = 205582007, upload-time = "2026-05-19T14:06:42.576Z" },
+    { url = "https://files.pythonhosted.org/packages/00/3f/692445076cc58f7529af0683610401b947a2b50d54c7c76bfcc0baadd0bc/bpy-5.2.1-cp313-cp313-macosx_11_0_arm64.whl", hash = "sha256:b6a7f8df9bd6c46828a3e6b4a2ea247ef3a3afa7f31a6c7547cdea5aaee7316d", size = 245163979, upload-time = "2026-08-25T11:41:50.387Z" },
+    { url = "https://files.pythonhosted.org/packages/e2/26/5ac58b6763071602fc097b57884f77e9826da6ee899614354928caa2ed89/bpy-5.2.1-cp313-cp313-manylinux_2_28_x86_64.whl", hash = "sha256:1027956fa65ce9fc0e3dc9b4ca410b8668a78be239202a133c9626b58fe92199", size = 401696706, upload-time = "2026-08-25T11:40:00.853Z" },
+    { url = "https://files.pythonhosted.org/packages/50/aa/0156ce4c788a7b616927b2970e81ab341a7d04cdcb7ff88f546c1e4884a8/bpy-5.2.1-cp313-cp313-win_amd64.whl", hash = "sha256:70fccb611c97d52710b1752ad1aad515cd24f831ddefbf7031ad8360032a7fc1", size = 338626460, upload-time = "2026-08-25T11:33:49.541Z" },
+    { url = "https://files.pythonhosted.org/packages/4c/7d/4ca277c269fe1cb2f2ea7b148d7677bea0a7c47b166a04c0768f427564a6/bpy-5.2.1-cp313-cp313-win_arm64.whl", hash = "sha256:f62f1619768408919e28383caccd6faa056550a1ba68e1af8384bd497f3460a7", size = 210628437, upload-time = "2026-08-25T11:36:07.269Z" },
 ]
 
 [[package]]
@@ -445,6 +451,7 @@ ml = [
     { name = "torchvision" },
 ]
 renderer = [
+    { name = "blender-stubs" },
     { name = "blenderproc" },
     { name = "bpy" },
 ]
@@ -472,6 +479,7 @@ ml = [
     { name = "torchvision", specifier = ">=0.27.0" },
 ]
 renderer = [
+    { name = "blender-stubs", specifier = ">=3.12.27" },
     { name = "blenderproc", specifier = ">=2.8.0" },
     { name = "bpy", specifier = ">=5.1.2" },
 ]

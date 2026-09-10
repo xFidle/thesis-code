@@ -9,6 +9,7 @@ requires-python = ">=3.13"
 lists = "scraper.lists.main:main"
 compare = "scraper.comparison.main:main"
 download = "scraper.download.main:main"
+standardize = "renderer.standardization.main:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -24,6 +25,7 @@ dev = [
     "ruff>=0.16.5",
 ]
 renderer = [
+    "blender-stubs>=3.12.27",
     "blenderproc>=2.8.0",
     "bpy>=5.1.2",
 ]
