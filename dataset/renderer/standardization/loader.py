@@ -15,7 +15,7 @@ import bpy
 from bpy.types import Object, World  # pyright: ignore[reportMissingModuleSource]
 from mathutils import Matrix, Vector
 
-from renderer.standardization.blender_utils import capture_blender_extension_logging
+from renderer.blender_utils import capture_blender_extension_logging
 from renderer.standardization.models import BoundingBox, LEGOModel, LEGOPart
 
 logger = logging.getLogger(__name__)

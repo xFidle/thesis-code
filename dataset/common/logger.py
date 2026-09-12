@@ -102,7 +102,9 @@ def scoped_logger(logger: logging.Logger, scope: str) -> Generator[None]:
 
 
 @contextmanager
-def capture_messages_from_stream(capture_regex: str, logger: logging.Logger, fd: Literal[1, 2]) -> Generator[None]:
+def capture_messages_from_stream(
+    capture_regex: str, logger: logging.Logger, level: str, fd: Literal[1, 2]
+) -> Generator[None]:
     logger_mapping = {
         "DEBUG": logger.debug,
         "INFO": logger.info,
@@ -129,13 +131,13 @@ def capture_messages_from_stream(capture_regex: str, logger: logging.Logger, fd:
                     message = rmatch.group(1).rstrip()
                     if not message:
                         continue
-                    logger.debug(message)
+                    logger_mapping[level](message)
 
                 if rexp.groups == 2:
-                    level, message = rmatch.group(1).upper(), rmatch.group(2).rstrip()
-                    if not level or not message:
+                    rlevel, message = rmatch.group(1).upper(), rmatch.group(2).rstrip()
+                    if not rlevel or not message:
                         continue
-                    logger_mapping[level](message)
+                    logger_mapping[rlevel](message)
 
     streams[fd].flush()
     r, w = os.pipe()
