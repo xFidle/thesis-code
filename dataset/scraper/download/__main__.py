@@ -95,7 +95,7 @@ async def _run(args: argparse.Namespace) -> int:
     return await run_stage_async(
         _resolve_downloaders(args),
         _resolve_action(args, reference),
-        errors=(DownloadError,),
+        errors=[DownloadError],
         label="Download",
         describe=lambda downloader: str(downloader.NAME),
     )

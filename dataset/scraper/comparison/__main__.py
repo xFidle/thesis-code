@@ -116,7 +116,7 @@ def main() -> int:
     return run_stage(
         catalogs,
         _resolve_action(args, reference),
-        errors=(OSError,),
+        errors=[OSError],
         label="Comparison",
         describe=lambda catalog: catalog.name,
     )

@@ -49,7 +49,7 @@ def run_stage[T](
     items: Iterable[T],
     action: Action[T],
     *,
-    errors: tuple[type[Exception], ...],
+    errors: list[type[Exception]],
     label: str,
     describe: Callable[[T], str] = str,
 ) -> int:
@@ -68,7 +68,7 @@ def run_stage[T](
                 results.successes += 1
                 logger.debug(f"Processed {name!r} in {item_timer.elapsed:.1f}s")
 
-            except errors as e:
+            except tuple(errors) as e:
                 results.failures += 1
                 logger.error(f"Could not process {name!r}: {e}")
 
@@ -81,7 +81,7 @@ async def run_stage_async[T](
     items: Iterable[T],
     action: AsyncAction[T],
     *,
-    errors: tuple[type[Exception], ...],
+    errors: list[type[Exception]],
     label: str,
     describe: Callable[[T], str] = str,
 ) -> int:
@@ -96,7 +96,7 @@ async def run_stage_async[T](
                 results.successes += 1
                 logger.debug(f"Processed {name!r} in {item_timer.elapsed:.1f}s")
 
-            except errors as e:
+            except tuple(errors) as e:
                 results.failures += 1
                 logger.error(f"Could not process {name!r}: {e}")
 
@@ -114,11 +114,11 @@ class _Outcome:
     error: str | None = None
 
 
-def _run_one[T](action: Action[T], item: T, errors: tuple[type[Exception], ...]) -> _Outcome:
+def _run_one[T](action: Action[T], item: T, errors: list[type[Exception]]) -> _Outcome:
     with timed() as item_timer:
         try:
             flagged = action(item)
-        except errors as e:
+        except tuple(errors) as e:
             return _Outcome(flagged=UNFLAGGED, elapsed=item_timer.elapsed, error=str(e))
     return _Outcome(flagged=flagged, elapsed=item_timer.elapsed)
 
@@ -127,7 +127,7 @@ def run_stage_parallel[T](
     items: Sequence[T],
     action: Action[T],
     *,
-    errors: tuple[type[Exception], ...],
+    errors: list[type[Exception]],
     label: str,
     jobs: int,
     describe: Callable[[T], str] = str,

@@ -69,7 +69,7 @@ def main() -> int:
         return run_stage(
             _resolve_sources(args),
             _resolve_action(args, session),
-            errors=(HTMLError, requests.RequestException),
+            errors=[HTMLError, requests.RequestException],
             label="Scraping",
         )
 
