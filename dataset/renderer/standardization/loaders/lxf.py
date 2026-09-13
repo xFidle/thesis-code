@@ -14,6 +14,8 @@ logger = logging.getLogger(__name__)
 
 
 class LXFLoader(LDRLoader, register=True):
+    """Loads LEGO Digital Designer files by converting them to LDraw with the lxf2ldr CLI first."""
+
     EXTENSIONS: ClassVar[list[FileExtension]] = [FileExtension.LXF]
 
     class EnvVar(LDRLoader.EnvVar):

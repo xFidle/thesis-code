@@ -20,6 +20,8 @@ logger = logging.getLogger(__name__)
 
 @dataclass(frozen=True)
 class StandardizeConfig:
+    """Size and placement that every model is normalized to."""
+
     target_size: float = 5
     target_location: tuple[float, float, float] = (0, 0, 0)
 
@@ -45,6 +47,8 @@ class StandardizeConfig:
 
 @dataclass(frozen=True)
 class StandardizationPlan:
+    """Precomputed standardization of one model: which submodel to keep, which to drop, and how to scale and move it."""
+
     to_keep: LEGOModel
     to_remove: list[LEGOModel]
     scaling_factor: float

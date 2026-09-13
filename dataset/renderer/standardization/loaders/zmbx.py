@@ -11,6 +11,8 @@ logger = logging.getLogger(__name__)
 
 
 class ZMBXLoader(BlenderLoader):
+    """Loads Mecabricks files through the Mecabricks Lite Blender addon."""
+
     ADDON: ClassVar[str] = "mecabricks lite"
     EXTENSIONS: ClassVar[list[FileExtension]] = [FileExtension.ZMBX]
 

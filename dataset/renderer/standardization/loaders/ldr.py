@@ -12,6 +12,8 @@ logger = logging.getLogger(__name__)
 
 
 class LDRLoader(BlenderLoader, register=True):
+    """Loads LDraw-family files through the ImportLDraw Blender addon."""
+
     ADDON: ClassVar[str] = "io_scene_importldraw"
     EXTENSIONS: ClassVar[list[FileExtension]] = [FileExtension.LDR, FileExtension.MPD, FileExtension.L3B]
 

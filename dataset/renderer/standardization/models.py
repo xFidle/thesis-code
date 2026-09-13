@@ -8,6 +8,8 @@ from mathutils import Matrix, Vector
 
 @dataclass(frozen=True)
 class BoundingBox:
+    """Axis-aligned bounding box in world space."""
+
     min_vertex: Vector
     max_vertex: Vector
     center: Vector
@@ -72,6 +74,8 @@ class BoundingBox:
 
 @dataclass(frozen=True)
 class LEGOPart:
+    """A single mesh object in the scene together with its world-space bounding box."""
+
     name: str
     bbox: BoundingBox
 
@@ -95,6 +99,7 @@ class LEGOModel:
         return [p.name for p in self.parts]
 
     def cluster(self) -> set[LEGOModel]:
+        """Group parts into connected components of overlapping bounding boxes, one submodel per component."""
         n = len(self.parts)
 
         adjacency: list[list[int]] = [[] for _ in range(n)]

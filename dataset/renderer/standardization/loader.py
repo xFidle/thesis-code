@@ -30,6 +30,8 @@ _REGISTRY: dict[FileExtension, type[BlenderLoader]] = {}
 
 
 class BlenderLoader(ABC):
+    """Base class for format-specific scene importers; subclasses register themselves for their file extensions."""
+
     ADDON: ClassVar[str]
     EXTENSIONS: ClassVar[list[FileExtension]]
 
