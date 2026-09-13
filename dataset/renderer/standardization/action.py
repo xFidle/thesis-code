@@ -74,7 +74,6 @@ class StandardizationPlan:
 
     @property
     def is_ambiguous(self) -> bool:
-        # Two comparable submodels mean 'divide' had no clear winner and may have kept the wrong one
         return self.runner_up_parts * 2 >= self.kept_parts
 
     @property
@@ -95,15 +94,12 @@ class StandardizationPlan:
         dims = self.to_keep.bbox.max_vertex - self.to_keep.bbox.min_vertex
         logger.log(
             level,
-            f"Kept for {set_id!r}: bbox={dims.x:.1f}x{dims.y:.1f}x{dims.z:.1f} anchor={self.to_keep.anchor_location.to_tuple(2)}, "
+            f"{set_id!r}: bbox={dims.x:.1f}x{dims.y:.1f}x{dims.z:.1f} anchor={self.to_keep.anchor_location.to_tuple(2)}, "
             f"moving to {self.target_location.to_tuple(2)} and scaling by {self.scaling_factor:.4f}",
         )
 
-        for submodel in self.to_remove:
-            logger.log(
-                level,
-                f"Removing {len(submodel.parts)} parts from {set_id!r} first={submodel.blender_parts[:3]}",
-            )
+        for i, submodel in enumerate(self.to_remove):
+            logger.debug(f"Submodel {i} of {set_id!r}: removing {len(submodel.parts)} loose parts")
 
         if self.is_ambiguous:
             logger.warning(

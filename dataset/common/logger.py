@@ -105,13 +105,6 @@ def scoped_logger(logger: logging.Logger, scope: str) -> Generator[None]:
 def capture_messages_from_stream(
     capture_regex: str, logger: logging.Logger, level: str, fd: Literal[1, 2]
 ) -> Generator[None]:
-    logger_mapping = {
-        "DEBUG": logger.debug,
-        "INFO": logger.info,
-        "WARNING": logger.warning,
-        "ERROR": logger.error,
-        "CRITICAL": logger.critical,
-    }
     streams = {
         1: sys.stdout,
         2: sys.stderr,
@@ -131,13 +124,13 @@ def capture_messages_from_stream(
                     message = rmatch.group(1).rstrip()
                     if not message:
                         continue
-                    logger_mapping[level](message)
+                    logger.log(logging.getLevelName(level), message)  # pyright: ignore
 
                 if rexp.groups == 2:
                     rlevel, message = rmatch.group(1).upper(), rmatch.group(2).rstrip()
                     if not rlevel or not message:
                         continue
-                    logger_mapping[rlevel](message)
+                    logger.log(logging.getLevelName(rlevel), message)  # pyright:ignore
 
     streams[fd].flush()
     r, w = os.pipe()
