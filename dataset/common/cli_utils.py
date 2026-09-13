@@ -32,6 +32,6 @@ def add_log_level_argument(parser: argparse.ArgumentParser) -> None:
         type=str.upper,
         choices=LOG_LEVELS,
         default=logging.getLevelName(logging.INFO),
-        metavar="LOG_LEVEL",
+        metavar="LEVEL",
         help=f"Logging level: {', '.join(LOG_LEVELS)} (default: INFO)",
     )

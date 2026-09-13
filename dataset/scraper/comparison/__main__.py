@@ -21,12 +21,9 @@ class Mode(StrEnum):
     COMBINED = "COMBINED"
 
 
-def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="compare",
-        description="Compare the scraped lists of sets against the reference list.",
-    )
-    parser.add_argument(
+def _shared_options() -> argparse.ArgumentParser:
+    shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument(
         "--reference",
         type=str.upper,
         choices=[*SourceName],
@@ -34,7 +31,7 @@ def _parse_args() -> argparse.Namespace:
         metavar="REFERENCE",
         help=f"Source the others are compared against: {', '.join(SourceName)} (default: {SourceName.STONE_WARS})",
     )
-    parser.add_argument(
+    shared.add_argument(
         "--candidates",
         type=str.upper,
         nargs="+",
@@ -43,29 +40,44 @@ def _parse_args() -> argparse.Namespace:
         metavar="CANDIDATE",
         help=f"Sources checked against the reference: {ALL}, {', '.join(SourceName)} (default: {ALL})",
     )
-    parser.add_argument(
-        "--mode",
-        type=str.upper,
-        choices=sorted(Mode),
-        required=True,
-        metavar="MODE",
-        help=f"Input layout: {Mode.INDIVIDUAL} compares one candidate list at a time, {Mode.COMBINED} compares a single list merged from all the candidates",
-    )
-    parser.add_argument(
+    shared.add_argument(
         "--lists",
         type=existing_directory,
         required=True,
         metavar="LISTS_DIR",
         help="Directory holding the scraped '<source>.json' lists",
     )
-    parser.add_argument(
+    shared.add_argument(
         "--output",
         type=Path,
         required=True,
         metavar="OUTPUT_DIR",
         help="Directory to write the '<candidate>_vs_<reference>.json' report to",
     )
-    add_log_level_argument(parser)
+    add_log_level_argument(shared)
+    return shared
+
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="compare",
+        description="Compare the scraped lists of sets against the reference list.",
+    )
+    modes = parser.add_subparsers(dest="mode", required=True, metavar="MODE")
+    shared = _shared_options()
+
+    _ = modes.add_parser(
+        Mode.INDIVIDUAL,
+        parents=[shared],
+        help="Compare one candidate list at a time",
+    )
+
+    _ = modes.add_parser(
+        Mode.COMBINED,
+        parents=[shared],
+        help="Compare a single list merged from all the candidates",
+    )
+
     return parser.parse_args()
 
 
