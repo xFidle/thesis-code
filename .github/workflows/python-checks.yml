@@ -54,4 +54,4 @@ jobs:
         run: uv run basedpyright ${{ inputs.paths }}
 
       - name: pytest
-        run: uv run pytest
+        run: uv run pytest tests/${{ inputs.paths }}
