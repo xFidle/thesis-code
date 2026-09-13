@@ -8,11 +8,11 @@ on its own without repeating the ones before it.
 
 ```mermaid
 flowchart TD
-    sites["source sites<br/>stonewars, eurobricks, mecabricks, seymouria"]
-    catalogs["data/lists/*.json<br/>one catalog of sets per source"]
-    reports["data/comparison/*.json<br/>how much of the reference a source covers"]
-    raw["data/raw_models/*<br/>.ldr .mpd .l3b .lxf .zmbx"]
-    scenes["data/models/*.blend<br/>centered, scaled, one submodel"]
+    sites["Source sites:<br/>STONE_WARS, <br/>EUROBRICKS, <br/>MECABRICKS, <br/>SEYMOURIA"]
+    catalogs["One catalog of sets per source showing possibly could be fetched."]
+    reports["Information about how much of the reference a source covers."]
+    raw["Raw models: <br/>.ldr <br/>.mpd <br/>.l3b <br/>.lxf <br/>.zmbx"]
+    scenes["Preprocessed (scaled, centered and pruned) submodels"]
 
     sites -->|lists| catalogs
     catalogs -->|compare| reports
@@ -22,21 +22,8 @@ flowchart TD
     reports -.->|what is worth downloading| raw
 ```
 
-`lists` and `compare` and `download` live in `scraper/`, `standardize` in `renderer/`. Each package's README
+Subprograms can be found in `scraper` and `renderer` packages. Each package's README
 documents its commands and arguments.
-
-One source is the reference the others are measured against, and the sets it lists are the ones worth
-downloading. The rest are candidates: sources that publish models for some part of that index.
-
-## Setup
-
-```bash
-uv sync
-cp .env.example .env
-```
-
-`.env` holds the Mecabricks accounts the downloader logs in with, and the paths to the two external tools the
-renderer needs: an LDraw parts library (`LDRAW_LIBARY`) and the `lxf2ldr` converter (`LXF2LDR`).
 
 ## The stage contract
 
@@ -65,3 +52,13 @@ What that means when running a command:
 
 Shared pieces live in `common/`: the runner, the logging setup and its scopes, argparse helpers such as
 `--log-level` and the directory and file validators, and a timer.
+
+## Setup
+
+```bash
+uv sync
+cp .env.example .env
+```
+
+`.env` holds the Mecabricks accounts the downloader logs in with, and the paths to the two external tools the
+renderer needs: an LDraw parts library (`LDRAW_LIBARY`) and the `lxf2ldr` converter (`LXF2LDR`).
