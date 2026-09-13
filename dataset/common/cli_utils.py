@@ -19,6 +19,13 @@ def existing_directory(value: str) -> Path:
     return path
 
 
+def exisiting_file(value: str) -> Path:
+    path = Path(value)
+    if not path.is_file():
+        raise argparse.ArgumentTypeError(f"{value!r} is not an exisiting file")
+    return path
+
+
 def add_log_level_argument(parser: argparse.ArgumentParser) -> None:
     parser.add_argument(
         "--log-level",

@@ -57,6 +57,14 @@ class SetsCatalog:
     unique_count: int
     sets: list[SetOverview]
 
+    @property
+    def sources(self) -> list[SourceName]:
+        return sorted({s.source for s in self.sets})
+
+    @property
+    def name(self) -> str:
+        return combine_source_names(*self.sources)
+
     @staticmethod
     def default() -> SetsCatalog:
         return SetsCatalog(total_count=0, unique_count=0, sets=[])

@@ -6,10 +6,10 @@ readme = "README.md"
 requires-python = ">=3.13"
 
 [project.scripts]
-lists = "scraper.lists.main:main"
-compare = "scraper.comparison.main:main"
-download = "scraper.download.main:main"
-standardize = "renderer.standardization.main:main"
+lists = "scraper.lists.__main__:main"
+compare = "scraper.comparison.__main__:main"
+download = "scraper.download.__main__:main"
+standardize = "renderer.standardization.__main__:main"
 
 [build-system]
 requires = ["hatchling"]

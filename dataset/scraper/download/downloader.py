@@ -29,6 +29,7 @@ class Downloader(ABC, DryRunable):
     logger: logging.LoggerAdapter[logging.Logger]
 
     def __init__(self, catalog: SetsCatalog) -> None:
+        self.catalog = catalog
         self.catalog_as_dict = {set.id: set for set in catalog.sets}
 
     def __init_subclass__(cls, register: bool = True, **kw: dict[str, Any]) -> None:

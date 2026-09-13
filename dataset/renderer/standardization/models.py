@@ -5,8 +5,6 @@ from typing import cast
 
 from mathutils import Matrix, Vector
 
-# This should be independent from blender envirionemt
-
 
 @dataclass(frozen=True)
 class BoundingBox:
@@ -33,6 +31,44 @@ class BoundingBox:
         )
         return cls(min_vertex=min_v, max_vertex=max_v, center=(min_v + max_v) / 2)
 
+    @staticmethod
+    def from_many_boxes(boxes: list[BoundingBox]) -> BoundingBox:
+        min_v = Vector(
+            (
+                min(b.min_vertex.x for b in boxes),
+                min(b.min_vertex.y for b in boxes),
+                min(b.min_vertex.z for b in boxes),
+            )
+        )
+        max_v = Vector(
+            (
+                max(b.max_vertex.x for b in boxes),
+                max(b.max_vertex.y for b in boxes),
+                max(b.max_vertex.z for b in boxes),
+            )
+        )
+        return BoundingBox(min_vertex=min_v, max_vertex=max_v, center=(min_v + max_v) / 2)
+
+    @property
+    def longest_dim(self) -> float:
+        d = self.max_vertex - self.min_vertex
+        return max(d.x, d.y, d.z)
+
+    def __and__(self, other: BoundingBox) -> BoundingBox | None:
+        min_x = max(self.min_vertex.x, other.min_vertex.x)
+        max_x = min(self.max_vertex.x, other.max_vertex.x)
+        min_y = max(self.min_vertex.y, other.min_vertex.y)
+        max_y = min(self.max_vertex.y, other.max_vertex.y)
+        min_z = max(self.min_vertex.z, other.min_vertex.z)
+        max_z = min(self.max_vertex.z, other.max_vertex.z)
+
+        if min_x > max_x or min_y > max_y or min_z > max_z:
+            return None
+
+        min_v = Vector((min_x, min_y, min_z))
+        max_v = Vector((max_x, max_y, max_z))
+        return BoundingBox(min_vertex=min_v, max_vertex=max_v, center=(min_v + max_v) / 2)
+
 
 @dataclass(frozen=True)
 class LEGOPart:
@@ -40,19 +76,64 @@ class LEGOPart:
     bbox: BoundingBox
 
 
-@dataclass(frozen=True)
 class LEGOModel:
-    parts: list[LEGOPart]
+    def __init__(self, parts: list[LEGOPart]) -> None:
+        self.parts = parts
+        self.bbox = BoundingBox.from_many_boxes([p.bbox for p in parts])
 
     @property
-    def center(self) -> Vector:
-        return Vector([0, 0, 0])
+    def anchor_location(self) -> Vector:
+        return Vector((self.bbox.center.x, self.bbox.center.y, self.bbox.min_vertex.z))
 
-    def translation_vector(self) -> Vector:
-        return Vector([0, 0, 0])
+    @property
+    def center_translation(self) -> Vector:
+        x, y, z = self.anchor_location
+        return Vector((-x, -y, -z))
 
-    def cluster(self) -> list[LEGOModel]:
-        return []
+    @property
+    def blender_parts(self) -> list[str]:
+        return [p.name for p in self.parts]
+
+    @property
+    def blender_roots(self) -> list[str]:
+        # Importers build their own hierarchies (root empty carries import scale and rotation),
+        # so transforms must be applied to the roots, not to the meshes themselves
+        return list(dict.fromkeys(p.root for p in self.parts))
+
+    def cluster(self) -> set[LEGOModel]:
+        n = len(self.parts)
+
+        adjacency: list[list[int]] = [[] for _ in range(n)]
+        for i in range(n):
+            for j in range(i + 1, n):
+                if (self.parts[i].bbox & self.parts[j].bbox) is not None:
+                    adjacency[i].append(j)
+                    adjacency[j].append(i)
+
+        visited: list[bool] = [False] * n
+        components: list[list[LEGOPart]] = []
+        for start in range(n):
+            if visited[start]:
+                continue
+            visited[start] = True
+            stack = [start]
+            component: list[LEGOPart] = []
+            while stack:
+                index = stack.pop()
+                component.append(self.parts[index])
+                for neighbor in adjacency[index]:
+                    if not visited[neighbor]:
+                        visited[neighbor] = True
+                        stack.append(neighbor)
+            components.append(component)
+
+        return {LEGOModel(parts) for parts in components}
+
+    def divide(self) -> tuple[LEGOModel, set[LEGOModel]]:
+        submodels = self.cluster()
+        to_keep = max(submodels, key=lambda x: len(x.parts))
+        to_remove = submodels - {to_keep}
+        return to_keep, to_remove
 
 
 # in one blender session

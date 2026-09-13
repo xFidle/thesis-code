@@ -72,9 +72,9 @@ class ProgressTracker:
     _started: float = field(default_factory=time.monotonic, init=False)
     _last_log: float = field(default_factory=time.monotonic, init=False)
 
-    def succeeded(self, filename: str) -> None:
+    def succeeded(self, set_id: str) -> None:
         self.info.successes += 1
-        self.logger.debug(f"Downloaded set {filename!r}")
+        self.logger.debug(f"Downloaded set {set_id!r}")
         self._log_progress()
 
     def failed(self, set_id: str, kind: str, reason: str) -> None:
