@@ -4,7 +4,7 @@ import logging
 import tomllib
 from collections.abc import Generator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
@@ -21,7 +21,7 @@ logger = logging.getLogger(__name__)
 @dataclass(frozen=True)
 class StandardizeConfig:
     target_size: float = 5
-    target_location: Vector = field(default_factory=lambda: Vector((0, 0, 0)))
+    target_location: tuple[float, float, float] = (0, 0, 0)
 
     @property
     def eye_location(self) -> Vector:
@@ -36,9 +36,11 @@ class StandardizeConfig:
     def from_toml(cls, path: Path) -> StandardizeConfig:
         with open(path, "rb") as file_handle:
             data = tomllib.load(file_handle)
-            target_size = data["standardization"]["target_size"]
-            target_location = Vector(data["standardization"]["target_location"])
-            return cls(target_size, target_location)
+            section = data["standardization"]
+            return cls(
+                target_size=section["target_size"],
+                target_location=section["target_location"],
+            )
 
 
 @dataclass(frozen=True)
@@ -55,7 +57,7 @@ class StandardizationPlan:
             to_keep=to_keep,
             to_remove=sorted(to_remove, key=lambda m: len(m.parts), reverse=True),
             scaling_factor=cfg.scaling_factor(to_keep.bbox),
-            target_location=cfg.target_location,
+            target_location=Vector(cfg.target_location),
         )
 
     @property
@@ -83,34 +85,34 @@ class StandardizationPlan:
     def is_suspicious(self) -> bool:
         return self.is_ambiguous or self.drops_majority
 
-    def report(self, level: int = logging.DEBUG) -> None:
+    def report(self, set_id: str, level: int = logging.DEBUG) -> None:
         logger.log(
             level,
-            f"{self.total_parts} parts split into {len(self.to_remove) + 1} submodels, "
+            f"{set_id!r} splits into {len(self.to_remove) + 1} submodels, "
             f"keeping {self.kept_parts} ({self.kept_parts / self.total_parts:.0%})",
         )
 
         dims = self.to_keep.bbox.max_vertex - self.to_keep.bbox.min_vertex
         logger.log(
             level,
-            f"Kept: bbox={dims.x:.1f}x{dims.y:.1f}x{dims.z:.1f} anchor={self.to_keep.anchor_location.to_tuple(2)}, "
+            f"Kept for {set_id!r}: bbox={dims.x:.1f}x{dims.y:.1f}x{dims.z:.1f} anchor={self.to_keep.anchor_location.to_tuple(2)}, "
             f"moving to {self.target_location.to_tuple(2)} and scaling by {self.scaling_factor:.4f}",
         )
 
         for submodel in self.to_remove:
-            d = submodel.bbox.max_vertex - submodel.bbox.min_vertex
             logger.log(
                 level,
-                f"Removing {len(submodel.parts)} parts, bbox={d.x:.1f}x{d.y:.1f}x{d.z:.1f}, "
-                f"first={submodel.blender_parts[:3]}",
+                f"Removing {len(submodel.parts)} parts from {set_id!r}first={submodel.blender_parts[:3]}...",
             )
 
         if self.is_ambiguous:
             logger.warning(
-                f"Ambiguous split: runner-up submodel has {self.runner_up_parts} parts vs kept {self.kept_parts}"
+                f"Ambiguous split for {set_id!r}: runner-up submodel has {self.runner_up_parts} parts vs kept {self.kept_parts}"
             )
         if self.drops_majority:
-            logger.warning(f"Dropping majority of model: {self.total_parts - self.kept_parts} of {self.total_parts}")
+            logger.warning(
+                f"Dropping majority of {set_id!r}: {self.total_parts - self.kept_parts} of {self.total_parts}"
+            )
 
 
 @contextmanager
@@ -120,7 +122,7 @@ def _planned(cfg: StandardizeConfig, input_file: Path, level: int) -> Generator[
 
     with loader().load(input_file) as model:
         plan = StandardizationPlan.build(cfg, model)
-        plan.report(level)
+        plan.report(input_file.stem, level)
         yield plan
 
 

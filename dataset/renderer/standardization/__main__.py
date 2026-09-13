@@ -9,7 +9,8 @@ from dotenv import load_dotenv
 
 from common import LoggerConfig, setup_root_logger
 from common.cli_utils import add_log_level_argument, exisiting_file, existing_directory
-from common.runner import Action, run_stage
+from common.runner import Action, default_jobs, run_stage, run_stage_parallel
+from renderer.blender_utils import path_without_bpy
 from renderer.exceptions import BlenderError
 from renderer.standardization import action
 from renderer.standardization.action import StandardizeConfig
@@ -22,63 +23,65 @@ class Mode(StrEnum):
     ALL = "ALL"
 
 
-def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="standardization",
-        description="Standardize raw models - keep only the biggest submodel, center and resize to same bounding box",
-    )
-    parser.add_argument(
-        "--models",
-        type=existing_directory,
-        required=False,
-        metavar="MODELS_DIR",
-        help=f"Directory holding raw models in different formats (.ldr, .lxf, .zmbx), required in {Mode.ALL}",
-    )
-    parser.add_argument(
-        "--config",
-        type=exisiting_file,
-        required=False,
-        metavar="CONFIG_FILE",
-        help="File holding .toml config needed for standardization",
-    )
-    parser.add_argument(
-        "--output",
-        type=Path,
-        required=False,
-        metavar="OUTPUT_DIR",
-        help="Output directory where processed models are saved, required unless --dry-run",
-    )
-    parser.add_argument(
-        "--mode",
-        choices=sorted(Mode),
-        required=True,
-        metavar="MODE",
-        help=f"Input type: {Mode.SINGLE} processes only one model at time while {Mode.ALL} do all of them",
-    )
-    parser.add_argument(
-        "--filename",
-        type=exisiting_file,
-        required=False,
-        metavar="FILE",
-        help=f"Path to a single model (required in {Mode.SINGLE})",
-    )
-    parser.add_argument(
+def _shared_options() -> argparse.ArgumentParser:
+    shared = argparse.ArgumentParser(add_help=False)
+
+    destination = shared.add_mutually_exclusive_group(required=True)
+    destination.add_argument(
         "--dry-run",
         action="store_true",
         help="Report what standardization would do without writing any .blend file",
     )
+    destination.add_argument(
+        "--output",
+        type=Path,
+        metavar="OUTPUT_DIR",
+        help="Output directory where the processed models are saved, created if missing",
+    )
 
-    add_log_level_argument(parser)
-    args = parser.parse_args()
+    shared.add_argument(
+        "--config",
+        type=exisiting_file,
+        metavar="CONFIG_FILE",
+        help="File holding the .toml config for standardization (default: built-in defaults)",
+    )
+    add_log_level_argument(shared)
 
-    if Mode(args.mode) is Mode.SINGLE and args.filename is None:
-        parser.error(f"--filename is required in {Mode.SINGLE}")
-    if Mode(args.mode) is Mode.ALL and args.models is None:
-        parser.error(f"--models is required in {Mode.ALL}")
-    if not args.dry_run and args.output is None:
-        parser.error("--output is required unless --dry-run is given")
+    return shared
 
-    return args
+
+def _parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        prog="standardize",
+        description="Standardize raw models - keep only the biggest submodel, center and resize to same bounding box",
+    )
+    modes = parser.add_subparsers(dest="mode", required=True, metavar="MODE")
+    shared = _shared_options()
+
+    single = modes.add_parser(Mode.SINGLE, parents=[shared], help="Standardize a single model")
+    single.add_argument(
+        "model",
+        type=exisiting_file,
+        metavar="MODEL_FILE",
+        help="Path to the model to standardize",
+    )
+
+    every = modes.add_parser(Mode.ALL, parents=[shared], help="Standardize every model in a directory")
+    every.add_argument(
+        "models",
+        type=existing_directory,
+        metavar="MODELS_DIR",
+        help="Directory holding raw models in different formats (.ldr, .mpd, .l3b, .lxf, .zmbx)",
+    )
+    every.add_argument(
+        "--jobs",
+        type=int,
+        default=default_jobs(),
+        metavar="N",
+        help=f"Worker processes to standardize with, each running its own Blender (default: {default_jobs()})",
+    )
+
+    return parser.parse_args()
 
 
 def _resolve_files(args: argparse.Namespace) -> list[Path]:
@@ -86,7 +89,7 @@ def _resolve_files(args: argparse.Namespace) -> list[Path]:
         case Mode.SINGLE:
             return [args.filename]
         case Mode.ALL:
-            return sorted(f for f in args.models.iterdir() if f.is_file())
+            return [f for f in Path(args.models).iterdir() if f.is_file()]
 
 
 def _resolve_action(args: argparse.Namespace) -> Action[Path]:
@@ -97,18 +100,36 @@ def _resolve_action(args: argparse.Namespace) -> Action[Path]:
     return functools.partial(action.standardize, cfg, output_dir=args.output)
 
 
+def _setup_worker(log_level: str) -> None:
+    load_dotenv()
+    setup_root_logger(LoggerConfig(level=log_level))
+
+
 def main() -> int:
     args = _parse_args()
-    load_dotenv()
-    setup_root_logger(LoggerConfig(level=args.log_level))
 
-    return run_stage(
-        _resolve_files(args),
-        _resolve_action(args),
-        errors=(BlenderError,),
-        label="Standardization",
-        describe=lambda file: file.stem,
-    )
+    files, action_to_run = _resolve_files(args), _resolve_action(args)
+    if args.jobs == 1:
+        _setup_worker(args.log_level)
+        return run_stage(
+            files,
+            action_to_run,
+            errors=(BlenderError,),
+            label="Standardization",
+            describe=lambda file: file.stem,
+        )
+
+    with path_without_bpy():
+        return run_stage_parallel(
+            files,
+            action_to_run,
+            errors=(BlenderError,),
+            label="Standardization",
+            describe=lambda file: file.stem,
+            jobs=min(args.jobs, len(files)),
+            initializer=_setup_worker,
+            initargs=(args.log_level,),
+        )
 
 
 if __name__ == "__main__":

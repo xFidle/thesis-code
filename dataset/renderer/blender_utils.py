@@ -2,7 +2,9 @@
 import copy
 import functools
 import logging
-from collections.abc import Callable, Mapping, Sequence
+import sys
+from collections.abc import Callable, Generator, Mapping, Sequence
+from contextlib import contextmanager
 from pathlib import Path
 from typing import cast
 
@@ -11,6 +13,7 @@ from bpy.types import Collection, Object
 from mathutils import Matrix, Vector
 
 from common.logger import capture_messages_from_stream, scoped_logger
+from renderer import SYS_PATH_WITHOUT_BLENDER
 from renderer.exceptions import catch_blender_exception
 
 
@@ -80,6 +83,16 @@ class BlenderUtils:
     @catch_blender_exception
     def register_blender_addon(addon: str) -> None:
         bpy.ops.preferences.addon_enable(module=addon)
+
+
+@contextmanager
+def path_without_bpy() -> Generator[None]:
+    original = sys.path
+    sys.path[:] = SYS_PATH_WITHOUT_BLENDER
+    try:
+        yield
+    finally:
+        sys.path = original
 
 
 def capture_blender_extension_logging[**P, R](
