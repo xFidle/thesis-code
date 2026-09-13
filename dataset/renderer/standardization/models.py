@@ -94,12 +94,6 @@ class LEGOModel:
     def blender_parts(self) -> list[str]:
         return [p.name for p in self.parts]
 
-    @property
-    def blender_roots(self) -> list[str]:
-        # Importers build their own hierarchies (root empty carries import scale and rotation),
-        # so transforms must be applied to the roots, not to the meshes themselves
-        return list(dict.fromkeys(p.root for p in self.parts))
-
     def cluster(self) -> set[LEGOModel]:
         n = len(self.parts)
 
@@ -134,11 +128,3 @@ class LEGOModel:
         to_keep = max(submodels, key=lambda x: len(x.parts))
         to_remove = submodels - {to_keep}
         return to_keep, to_remove
-
-
-# in one blender session
-# load -> cluster -> center -> transform? -> save_to_file -> destroy
-
-# związać pivotem w centrum i przesunąć o pivota o jeden wektor? tak byłoby najprościej
-# blender (loader) -> domain (models) -> blender (main)
-# w taki sposób łatwiej testowalne bez mockowania blendera w jakikolwiek sposób i guess
