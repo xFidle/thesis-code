@@ -6,13 +6,10 @@ measures how much of a reference set index each source covers, and downloads the
 There are three stages, each a console script declared in `pyproject.toml`. Each one reads the
 previous stage's JSON from disk, so any stage can be rerun on its own.
 
-## Pipeline
+All three implement the stage contract described in the root `README.md`: a `__main__.py` that resolves
+the items and the action, an `action.py` holding the per-item work, and `common/runner.py` driving the
+loop. 
 
-```
-lists     ->  <output>/<source>.json               catalog of sets per source
-compare   ->  <output>/<candidate>_vs_<ref>.json   coverage of a source against the reference
-download  ->  <output>/<set_id>.<ext>              one model file per set
-```
 
 ## Sources
 
@@ -27,8 +24,7 @@ download  ->  <output>/<set_id>.<ext>              one model file per set
 
 ## Usage
 
-Every command takes `--log-level` (`DEBUG`, `INFO`, `WARNING` or `ERROR`, default `INFO`) and exits
-`1` when any source failed, `0` otherwise. Source names are case-insensitive on the command line.
+Source names are case-insensitive on the command line.
 
 ### `lists`
 
