@@ -454,6 +454,8 @@ renderer = [
     { name = "blender-stubs" },
     { name = "blenderproc" },
     { name = "bpy" },
+    { name = "mathutils" },
+    { name = "python-dotenv" },
 ]
 scraper = [
     { name = "aiohttp" },
@@ -482,6 +484,8 @@ renderer = [
     { name = "blender-stubs", specifier = ">=3.12.27" },
     { name = "blenderproc", specifier = ">=2.8.0" },
     { name = "bpy", specifier = ">=5.1.2" },
+    { name = "mathutils", specifier = ">=5.1.0" },
+    { name = "python-dotenv", specifier = ">=1.2.3" },
 ]
 scraper = [
     { name = "aiohttp", specifier = ">=3.14.3" },
@@ -965,6 +969,16 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/fb/df/5bd7a48c256faecd1d36edc13133e51397e41b73bb77e1a69deab746ebac/markupsafe-3.0.3-cp314-cp314t-win32.whl", hash = "sha256:915c04ba3851909ce68ccc2b8e2cd691618c4dc4c4232fb7982bca3f41fd8c3d", size = 14819, upload-time = "2025-09-27T18:37:26.285Z" },
     { url = "https://files.pythonhosted.org/packages/1a/8a/0402ba61a2f16038b48b39bccca271134be00c5c9f0f623208399333c448/markupsafe-3.0.3-cp314-cp314t-win_amd64.whl", hash = "sha256:4faffd047e07c38848ce017e8725090413cd80cbc23d86e55c587bf979e579c9", size = 15426, upload-time = "2025-09-27T18:37:27.316Z" },
     { url = "https://files.pythonhosted.org/packages/70/bc/6f1c2f612465f5fa89b95bead1f44dcb607670fd42891d8fdcd5d039f4f4/markupsafe-3.0.3-cp314-cp314t-win_arm64.whl", hash = "sha256:32001d6a8fc98c8cb5c947787c5d08b0a50663d139f1305bac5885d98d9b40fa", size = 14146, upload-time = "2025-09-27T18:37:28.327Z" },
+]
+
+[[package]]
+name = "mathutils"
+version = "5.1.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/74/57/1b9ca6d44e0a79bac7702cd433191b58b6071d4b5167064c28a0e74e0402/mathutils-5.1.0.tar.gz", hash = "sha256:b171af9d6b54a12138c9dead4f5930a3faaf92387cc5ffaa82f18fbee1554168", size = 350638, upload-time = "2026-02-25T04:26:13.992Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/eb/4a/0a8b52b63f5bfd0e2d7b842014ac1d6df47fea57337a0d739f18cf502942/mathutils-5.1.0-cp313-cp313-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:77469262f83c976008fa8ed3e09a3e8ad95701058a8e3384116ac4f398daaaa9", size = 2655860, upload-time = "2026-02-25T04:26:36.149Z" },
+    { url = "https://files.pythonhosted.org/packages/3a/96/babe697bb06232a6d1662d4fcebbe487e2a8dc21200ffe9280e022ae5e9b/mathutils-5.1.0-cp314-cp314-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:5511a3fa173ddfc275416a77920f28bc31980cd65ff6354391a136e1d5ea9e15", size = 2655710, upload-time = "2026-02-25T04:26:40.113Z" },
 ]
 
 [[package]]
