@@ -87,7 +87,7 @@ def _parse_args() -> argparse.Namespace:
 def _resolve_files(args: argparse.Namespace) -> list[Path]:
     match Mode(args.mode):
         case Mode.SINGLE:
-            return [args.filename]
+            return [args.model]
         case Mode.ALL:
             return [f for f in Path(args.models).iterdir() if f.is_file()]
 
@@ -109,12 +109,12 @@ def main() -> int:
     args = _parse_args()
 
     files, action_to_run = _resolve_files(args), _resolve_action(args)
-    if args.jobs == 1:
+    if Mode(args.mode) == Mode.SINGLE or args.jobs == 1:
         _setup_worker(args.log_level)
         return run_stage(
             files,
             action_to_run,
-            errors=(BlenderError,),
+            errors=[BlenderError],
             label="Standardization",
             describe=lambda file: file.stem,
         )
@@ -123,7 +123,7 @@ def main() -> int:
         return run_stage_parallel(
             files,
             action_to_run,
-            errors=(BlenderError,),
+            errors=[BlenderError],
             label="Standardization",
             describe=lambda file: file.stem,
             jobs=min(args.jobs, len(files)),

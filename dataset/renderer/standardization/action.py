@@ -89,7 +89,7 @@ class StandardizationPlan:
         logger.log(
             level,
             f"{set_id!r} splits into {len(self.to_remove) + 1} submodels, "
-            f"keeping {self.kept_parts} ({self.kept_parts / self.total_parts:.0%})",
+            f"keeping {self.kept_parts}/{self.total_parts} ({self.kept_parts / self.total_parts:.0%})",
         )
 
         dims = self.to_keep.bbox.max_vertex - self.to_keep.bbox.min_vertex
@@ -102,7 +102,7 @@ class StandardizationPlan:
         for submodel in self.to_remove:
             logger.log(
                 level,
-                f"Removing {len(submodel.parts)} parts from {set_id!r}first={submodel.blender_parts[:3]}...",
+                f"Removing {len(submodel.parts)} parts from {set_id!r} first={submodel.blender_parts[:3]}",
             )
 
         if self.is_ambiguous:
