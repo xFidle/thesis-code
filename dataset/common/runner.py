@@ -170,6 +170,7 @@ def run_stage_parallel[T](
     context = get_context("spawn")
     log_queue = context.Queue()
 
+    args: tuple[Any, ...] = (log_queue, *initargs)
     with (
         timed() as timer,
         logging_redirect_tqdm() if use_tqdm else nullcontext(),
@@ -178,7 +179,7 @@ def run_stage_parallel[T](
             max_workers=jobs,
             mp_context=context,
             initializer=initializer,
-            initargs=(log_queue, *initargs),
+            initargs=args,
             max_tasks_per_child=max_tasks_per_child,
         ) as pool,
     ):
