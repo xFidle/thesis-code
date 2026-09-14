@@ -105,17 +105,30 @@ def scoped_logger(logger: logging.Logger, scope: str) -> Generator[None]:
         LoggerScope.remove(logger, scope)
 
 
-@contextmanager
-def capture_messages_from_stream(
-    capture_regex: str, logger: logging.Logger, level: str, fd: Literal[1, 2]
-) -> Generator[None]:
-    streams = {
-        1: sys.stdout,
-        2: sys.stderr,
-    }
+type _FD = Literal[1, 2]
+_STREAMS = {
+    1: sys.stdout,
+    2: sys.stderr,
+}
 
-    # \s - whitespace, \b - word boundary
-    rexp = re.compile(capture_regex)
+
+@contextmanager
+def silence(fd: _FD = 1) -> Generator[None]:
+    _STREAMS[fd].flush()
+    saved_fd = os.dup(fd)
+    try:
+        with open(os.devnull, "w") as devnull:
+            os.dup2(devnull.fileno(), fd)
+        yield
+    finally:
+        _STREAMS[fd].flush()
+        os.dup2(saved_fd, fd)
+        os.close(saved_fd)
+
+
+@contextmanager
+def capture_messages_from_stream(regex: str, logger: logging.Logger, level: str, fd: _FD = 1) -> Generator[None]:
+    rexp = re.compile(regex)
 
     def read() -> None:
         with open(r, "r", buffering=1) as descriptor:
@@ -128,15 +141,15 @@ def capture_messages_from_stream(
                     message = rmatch.group(1).rstrip()
                     if not message:
                         continue
-                    logger.log(logging.getLevelName(level), message)  # pyright: ignore
+                    logger.log(logging._nameToLevel[level], message)  # pyright: ignore[reportPrivateUsage]
 
                 if rexp.groups == 2:
                     rlevel, message = rmatch.group(1).upper(), rmatch.group(2).rstrip()
                     if not rlevel or not message:
                         continue
-                    logger.log(logging.getLevelName(rlevel), message)  # pyright:ignore
+                    logger.log(logging._nameToLevel[rlevel], message)  # pyright: ignore[reportPrivateUsage]
 
-    streams[fd].flush()
+    _STREAMS[fd].flush()
     r, w = os.pipe()
     saved_fd = os.dup(fd)
     os.dup2(w, fd)
@@ -146,7 +159,7 @@ def capture_messages_from_stream(
     try:
         yield
     finally:
-        streams[fd].flush()
+        _STREAMS[fd].flush()
         os.dup2(saved_fd, fd)
         os.close(saved_fd)
         os.close(w)

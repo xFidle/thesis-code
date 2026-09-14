@@ -8,7 +8,11 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import cast
 
-import bpy
+from common.logger import silence
+
+with silence():
+    import bpy
+
 from bpy.types import Collection, Object
 from mathutils import Matrix, Vector
 
@@ -103,7 +107,7 @@ def capture_blender_extension_logging[**P, R](
         def inner(*args: P.args, **kwargs: P.kwargs) -> R:
             with (
                 scoped_logger(dest_logger, "BLENDER"),
-                capture_messages_from_stream(regex, dest_logger, level, 1),
+                capture_messages_from_stream(regex, dest_logger, level),
             ):
                 return func(*args, **kwargs)
 

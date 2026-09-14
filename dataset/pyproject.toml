@@ -4,6 +4,10 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
+dependencies = [
+    "tqdm>=4.70.1",
+    "python-dotenv>=1.2.3",
+]
 
 [project.scripts]
 lists = "scraper.lists.__main__:main"
@@ -23,13 +27,13 @@ dev = [
     "basedpyright>=1.39.10",
     "pytest>=8.4",
     "ruff>=0.16.5",
+    "tqdm-stubs>=0.2.1",
 ]
 renderer = [
     "blender-stubs>=3.12.27",
     "blenderproc>=2.8.0",
     "bpy>=5.1.2",
     "mathutils>=5.1.0",
-    "python-dotenv>=1.2.3",
 ]
 scraper = [
     "aiohttp>=3.14.3",
@@ -38,7 +42,6 @@ scraper = [
     "httpx>=0.28.1",
     "lxml>=6.1.1",
     "playwright>=1.62.0",
-    "python-dotenv>=1.2.3",
     "requests>=2.34.2",
 ]
 ml = [

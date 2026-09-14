@@ -166,7 +166,6 @@ def run_stage_parallel[T](
     generator whose state the action feeds back into - use 'run_stage' for that.
     """
     results = StageResults()
-    pending = list(items)
     context = get_context("spawn")
     log_queue = context.Queue()
 
@@ -183,7 +182,7 @@ def run_stage_parallel[T](
             max_tasks_per_child=max_tasks_per_child,
         ) as pool,
     ):
-        futures = {pool.submit(_run_one, action, item, errors): item for item in pending}
+        futures = {pool.submit(_run_one, action, item, errors): item for item in items}
         logger.info(f"{label} running {len(futures)} items over {jobs} workers")
 
         try:

@@ -8,7 +8,11 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-import bpy
+from common.logger import silence
+
+with silence():
+    import bpy
+
 from bpy.types import Object, World  # pyright: ignore[reportMissingModuleSource]
 from mathutils import Matrix, Vector
 

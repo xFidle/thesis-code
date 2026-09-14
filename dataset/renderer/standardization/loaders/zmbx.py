@@ -2,7 +2,10 @@ import logging
 from pathlib import Path
 from typing import ClassVar, override
 
-import bpy
+from common.logger import silence
+
+with silence():
+    import bpy
 
 from renderer.blender_utils import BlenderUtils, capture_blender_extension_logging
 from renderer.standardization.loader import BlenderLoader, FileExtension
