@@ -2,13 +2,18 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Awaitable, Callable, Iterable, Sequence
+from collections.abc import Awaitable, Callable, Iterable, Sequence, Sized
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
+from contextlib import nullcontext
 from dataclasses import dataclass
 from multiprocessing import get_context
 from typing import Any
 
+from tqdm import tqdm
+from tqdm.contrib.logging import logging_redirect_tqdm
+
+from common.logger import worker_log_listener
 from common.timer import timed
 
 logger = logging.getLogger(__name__)
@@ -19,6 +24,18 @@ type Action[T] = Callable[[T], bool]
 type AsyncAction[T] = Callable[[T], Awaitable[bool]]
 
 UNFLAGGED = False
+
+
+def _bar[T](items: Iterable[T], label: str, total: int | None) -> Iterable[T]:
+    return tqdm(
+        items,
+        desc=label,
+        total=total,
+        dynamic_ncols=True,
+        leave=False,
+        colour="magenta",  # pyright: ignore
+        bar_format="{desc} {percentage:3.0f}% │{bar}│ {n_fmt}/{total_fmt} • {elapsed} • ETA {remaining}",
+    )
 
 
 @dataclass
@@ -52,6 +69,7 @@ def run_stage[T](
     errors: list[type[Exception]],
     label: str,
     describe: Callable[[T], str] = str,
+    use_tqdm: bool = False,
 ) -> int:
     """
     Drive 'action' over every item, keeping the stage-specific parts (what an item is, which errors are
@@ -59,8 +77,9 @@ def run_stage[T](
     back into stays valid.
     """
     results = StageResults()
-    with timed() as timer:
-        for item in items:
+    with timed() as timer, logging_redirect_tqdm() if use_tqdm else nullcontext():
+        iterable = _bar(items, label, len(items) if isinstance(items, Sized) else None) if use_tqdm else items
+        for item in iterable:
             name = describe(item)
             try:
                 with timed() as item_timer:
@@ -84,11 +103,13 @@ async def run_stage_async[T](
     errors: list[type[Exception]],
     label: str,
     describe: Callable[[T], str] = str,
+    use_tqdm: bool = False,
 ) -> int:
     """Same contract as 'run_stage', for stages whose per-item work is awaited."""
     results = StageResults()
-    with timed() as timer:
-        for item in items:
+    with timed() as timer, logging_redirect_tqdm() if use_tqdm else nullcontext():
+        iterable = _bar(items, label, len(items) if isinstance(items, Sized) else None) if use_tqdm else items
+        for item in iterable:
             name = describe(item)
             try:
                 with timed() as item_timer:
@@ -131,6 +152,7 @@ def run_stage_parallel[T](
     label: str,
     jobs: int,
     describe: Callable[[T], str] = str,
+    use_tqdm: bool = False,
     initializer: Callable[..., None] | None = None,
     initargs: tuple[Any, ...] = (),
     max_tasks_per_child: int | None = None,
@@ -146,21 +168,26 @@ def run_stage_parallel[T](
     results = StageResults()
     pending = list(items)
     context = get_context("spawn")
+    log_queue = context.Queue()
 
     with (
         timed() as timer,
+        logging_redirect_tqdm() if use_tqdm else nullcontext(),
+        worker_log_listener(log_queue),
         ProcessPoolExecutor(
             max_workers=jobs,
             mp_context=context,
             initializer=initializer,
-            initargs=initargs,
+            initargs=(log_queue, *initargs),
+            max_tasks_per_child=max_tasks_per_child,
         ) as pool,
     ):
         futures = {pool.submit(_run_one, action, item, errors): item for item in pending}
         logger.info(f"{label} running {len(futures)} items over {jobs} workers")
 
         try:
-            for future in as_completed(futures):
+            iterable = _bar(as_completed(futures), label, len(futures)) if use_tqdm else as_completed(futures)
+            for future in iterable:
                 name = describe(futures[future])
                 outcome = future.result()
                 if outcome.error is not None:

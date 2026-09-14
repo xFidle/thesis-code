@@ -7,7 +7,11 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from enum import StrEnum
+from logging.handlers import QueueHandler, QueueListener
+from multiprocessing.queues import Queue
 from typing import Literal
+
+type LogQueue = Queue[logging.LogRecord]
 
 RESET_SEQ = "\033[0m"
 COLOR_SEQ = "\033[1;%dm"
@@ -167,3 +171,25 @@ def setup_root_logger(config: LoggerConfig) -> None:
     logger.handlers.clear()
     configure_root_logger(logger, config)
     silence_third_party_loggers(config)
+
+
+def setup_worker_logger(queue: LogQueue, config: LoggerConfig) -> None:
+    logger = logging.getLogger()
+    logger.handlers.clear()
+    logger.setLevel(config.level)
+    logger.addHandler(QueueHandler(queue))
+    silence_third_party_loggers(config)
+
+
+@contextmanager
+def worker_log_listener(queue: LogQueue) -> Generator[None]:
+    class _RootDispatchHandler(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            logging.getLogger().handle(record)
+
+    listener = QueueListener(queue, _RootDispatchHandler(), respect_handler_level=True)
+    listener.start()
+    try:
+        yield
+    finally:
+        listener.stop()

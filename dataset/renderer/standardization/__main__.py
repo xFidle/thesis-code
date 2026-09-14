@@ -9,6 +9,7 @@ from dotenv import load_dotenv
 
 from common import LoggerConfig, setup_root_logger
 from common.cli_utils import add_log_level_argument, exisiting_file, existing_directory
+from common.logger import LogQueue, setup_worker_logger
 from common.runner import Action, default_jobs, run_stage, run_stage_parallel
 from renderer.blender_utils import path_without_bpy
 from renderer.exceptions import BlenderError
@@ -100,23 +101,25 @@ def _resolve_action(args: argparse.Namespace) -> Action[Path]:
     return functools.partial(action.standardize, cfg, output_dir=args.output)
 
 
-def _setup_worker(log_level: str) -> None:
+def _setup_worker(queue: LogQueue, log_level: str) -> None:
     load_dotenv()
-    setup_root_logger(LoggerConfig(level=log_level))
+    setup_worker_logger(queue, LoggerConfig(level=log_level))
 
 
 def main() -> int:
     args = _parse_args()
+    load_dotenv()
+    setup_root_logger(LoggerConfig(level=args.log_level))
 
     files, action_to_run = _resolve_files(args), _resolve_action(args)
     if Mode(args.mode) == Mode.SINGLE or args.jobs == 1:
-        _setup_worker(args.log_level)
         return run_stage(
             files,
             action_to_run,
             errors=[BlenderError],
             label="Standardization",
             describe=lambda file: file.stem,
+            use_tqdm=True,
         )
 
     with path_without_bpy():
@@ -126,6 +129,7 @@ def main() -> int:
             errors=[BlenderError],
             label="Standardization",
             describe=lambda file: file.stem,
+            use_tqdm=True,
             jobs=min(args.jobs, len(files)),
             initializer=_setup_worker,
             initargs=(args.log_level,),
