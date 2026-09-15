@@ -4,6 +4,7 @@ import logging
 from abc import ABC, abstractmethod
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
+from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, cast
@@ -12,12 +13,12 @@ from common.logger import silence
 
 with silence():
     import bpy
-
-from bpy.types import Object, World  # pyright: ignore[reportMissingModuleSource]
-from mathutils import Matrix, Vector
+    from bpy.types import Object, World  # pyright: ignore[reportMissingModuleSource]
+    from mathutils import Matrix, Vector
+    from mathutils.bvhtree import BVHTree
 
 from renderer.blender_utils import BlenderUtils
-from renderer.standardization.models import BoundingBox, LEGOModel, LEGOPart
+from renderer.standardization.models import BoundingBox, Intersectable, LEGOModel, LEGOPart
 
 logger = logging.getLogger(__name__)
 
@@ -31,6 +32,14 @@ class FileExtension(StrEnum):
 
 
 _REGISTRY: dict[FileExtension, type[BlenderLoader]] = {}
+
+
+@dataclass(frozen=True)
+class Tree(Intersectable[BVHTree]):
+    data: BVHTree
+
+    def __and__(self, other: Intersectable[BVHTree]) -> Any | None:
+        return self.data.overlap(other.data)  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
 
 
 class BlenderLoader(ABC):
@@ -66,7 +75,8 @@ class BlenderLoader(ABC):
 
                 BlenderUtils.unlink_parent(obj.name)
                 bbox = BoundingBox.from_corners([Vector(c) for c in obj.bound_box], Matrix(obj.matrix_world))
-                parts.append(LEGOPart(obj.name, bbox))
+                tree = Tree(BlenderUtils.create_bvh_tree(obj.name))
+                parts.append(LEGOPart(obj.name, bbox, tree))
 
             model = LEGOModel(parts)
             logger.debug(f"Loaded {filename.stem!r} composed of {len(model.parts)} parts")

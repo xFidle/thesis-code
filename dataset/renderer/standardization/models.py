@@ -1,9 +1,23 @@
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
+from ast import TypeVar
 from dataclasses import dataclass
-from typing import cast
+from typing import Any, cast
 
-from mathutils import Matrix, Vector
+from common.logger import silence
+
+with silence():
+    from mathutils import Matrix, Vector
+
+T = TypeVar("T")
+
+
+class Intersectable[T](ABC):
+    data: T
+
+    @abstractmethod
+    def __and__(self, other: Intersectable[T]) -> Any | None: ...
 
 
 @dataclass(frozen=True)
@@ -78,6 +92,7 @@ class LEGOPart:
 
     name: str
     bbox: BoundingBox
+    mesh: Intersectable[Any]
 
 
 class LEGOModel:
@@ -105,7 +120,10 @@ class LEGOModel:
         adjacency: list[list[int]] = [[] for _ in range(n)]
         for i in range(n):
             for j in range(i + 1, n):
-                if (self.parts[i].bbox & self.parts[j].bbox) is not None:
+                if (self.parts[i].bbox & self.parts[j].bbox) is None:
+                    continue
+
+                if (self.parts[i].mesh & self.parts[j].mesh) is not None:
                     adjacency[i].append(j)
                     adjacency[j].append(i)
 

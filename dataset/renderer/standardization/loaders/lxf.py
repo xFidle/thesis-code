@@ -36,5 +36,5 @@ class LXFLoader(LDRLoader, register=True):
 
         with tempfile.NamedTemporaryFile() as tf:
             subprocess.run([program, *ldrxml, *decors, filename], check=True, stdout=tf)
-            logger.info(f"Converted {filename.stem!r} to ldr format")
+            logger.debug(f"Converted {filename.stem!r} to ldr format")
             yield Path(tf.name)

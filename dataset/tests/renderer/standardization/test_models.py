@@ -4,7 +4,11 @@ import math
 from itertools import permutations
 
 import pytest
-from mathutils import Matrix, Vector
+
+from common.logger import silence
+
+with silence():
+    from mathutils import Matrix, Vector
 
 from renderer.standardization.models import BoundingBox, LEGOModel
 from tests.renderer.standardization.conftest import BoxFactory, BrickFactory, Corner, PartFactory

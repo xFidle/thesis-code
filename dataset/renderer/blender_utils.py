@@ -11,10 +11,12 @@ from typing import cast
 from common.logger import silence
 
 with silence():
+    import bmesh
     import bpy
+    from bpy.types import Collection, Object
+    from mathutils import Matrix, Vector
+    from mathutils.bvhtree import BVHTree
 
-from bpy.types import Collection, Object
-from mathutils import Matrix, Vector
 
 from common.logger import capture_messages_from_stream, scoped_logger
 from renderer import SYS_PATH_WITHOUT_BLENDER
@@ -77,6 +79,16 @@ class BlenderUtils:
         objs = cast(Mapping[str, Object], bpy.data.objects)
         to_delete = objs[name]
         bpy.data.objects.remove(to_delete, do_unlink=True)
+
+    @staticmethod
+    @catch_blender_exception
+    def create_bvh_tree(name: str) -> BVHTree:
+        objs = cast(Mapping[str, Object], bpy.data.objects)
+        obj = objs[name]
+        bm = bmesh.new()
+        bm.from_mesh(obj.data)
+        bm.transform(obj.matrix_world)
+        return BVHTree.FromBMesh(bm)
 
     @staticmethod
     @catch_blender_exception

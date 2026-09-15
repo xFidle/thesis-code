@@ -8,9 +8,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from mathutils import Vector
+from common.logger import scoped_logger, silence
 
-from common.logger import scoped_logger
+with silence():
+    from mathutils import Vector
+
 from common.runner import UNFLAGGED
 from renderer.blender_utils import BlenderUtils
 from renderer.standardization.loader import FileExtension, get_loader_by_file_extension
@@ -143,8 +145,9 @@ def standardize(cfg: StandardizeConfig, input_file: Path, output_dir: Path, skip
         BlenderUtils.set_eye_position(cfg.eye_location, plan.target_location)
 
         output_file = output_dir / f"{input_file.stem}.blend"
-        BlenderUtils.save_scene_as_file(output_file)
-        logger.debug(f"Saved standardized {input_file.stem!r} to {output_file}")
+        with silence():
+            BlenderUtils.save_scene_as_file(output_file)
+        logger.info(f"Saved standardized {input_file.stem!r} to {output_file}")
 
         return UNFLAGGED
 

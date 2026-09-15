@@ -47,7 +47,7 @@ def _shared_options() -> argparse.ArgumentParser:
         help="File holding the .toml config for standardization (default: built-in defaults)",
     )
     shared.add_argument(
-        "--skip_suspicious",
+        "--skip-suspicious",
         action="store_true",
         help="Do not process sets marked as suspicious",
     )
