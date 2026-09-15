@@ -253,8 +253,8 @@ def test_parts_touching_on_a_face_cluster_together(brick: BrickFactory) -> None:
 
 def test_clustering_is_transitive_along_a_chain(brick: BrickFactory) -> None:
     left, middle, right = brick("left"), brick("middle", x=1), brick("right", x=2)
-    assert (left.bbox & right.bbox) is None
 
+    assert (left.bbox & right.bbox) is None
     assert _partition(LEGOModel([left, middle, right]).cluster()) == {frozenset({"left", "middle", "right"})}
 
 
@@ -280,7 +280,6 @@ def test_a_hub_touching_many_mutually_disjoint_parts_is_one_cluster(part: PartFa
 
 def test_cluster_partitions_every_part_exactly_once(brick: BrickFactory) -> None:
     model = LEGOModel([brick("a"), brick("b", x=1), brick("c", x=9), brick("d", x=20), brick("e", x=21)])
-
     clustered = [name for submodel in model.cluster() for name in submodel.blender_parts]
 
     assert sorted(clustered) == sorted(model.blender_parts)
@@ -302,7 +301,6 @@ def test_submodel_bbox_spans_only_its_own_parts(part: PartFactory) -> None:
             part("far", (100, 0, 0), (101, 1, 1)),
         ]
     )
-
     biggest = max(model.cluster(), key=lambda m: len(m.parts))
 
     assert (biggest.bbox.min_vertex.to_tuple(), biggest.bbox.max_vertex.to_tuple()) == ((0, 0, 0), (2, 1, 1))
@@ -314,7 +312,6 @@ def test_submodel_bbox_spans_only_its_own_parts(part: PartFactory) -> None:
 # ===================
 def test_divide_keeps_the_largest_submodel(brick: BrickFactory) -> None:
     model = LEGOModel([brick("a"), brick("b", x=1), brick("c", x=2), brick("loose", x=20)])
-
     to_keep, to_remove = model.divide()
 
     assert set(to_keep.blender_parts) == {"a", "b", "c"}
@@ -323,7 +320,6 @@ def test_divide_keeps_the_largest_submodel(brick: BrickFactory) -> None:
 
 def test_divide_removes_every_other_submodel(brick: BrickFactory) -> None:
     model = LEGOModel([brick("a"), brick("b", x=1), brick("loose1", x=20), brick("loose2", x=40)])
-
     to_keep, to_remove = model.divide()
 
     assert len(to_remove) == 2
@@ -332,7 +328,6 @@ def test_divide_removes_every_other_submodel(brick: BrickFactory) -> None:
 
 def test_divide_of_a_connected_model_removes_nothing(brick: BrickFactory) -> None:
     model = LEGOModel([brick("a"), brick("b", x=1), brick("c", x=2)])
-
     to_keep, to_remove = model.divide()
 
     assert (set(to_keep.blender_parts), to_remove) == ({"a", "b", "c"}, set())
@@ -340,7 +335,6 @@ def test_divide_of_a_connected_model_removes_nothing(brick: BrickFactory) -> Non
 
 def test_divide_with_tied_largest_submodels_keeps_one_of_them(brick: BrickFactory) -> None:
     model = LEGOModel([brick("a"), brick("b", x=1), brick("c", x=20), brick("d", x=21)])
-
     to_keep, to_remove = model.divide()
 
     # Which half wins is set-iteration order, so only the invariants are pinned.
