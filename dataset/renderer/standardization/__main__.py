@@ -46,6 +46,11 @@ def _shared_options() -> argparse.ArgumentParser:
         metavar="CONFIG_FILE",
         help="File holding the .toml config for standardization (default: built-in defaults)",
     )
+    shared.add_argument(
+        "--skip_suspicious",
+        action="store_true",
+        help="Do not process sets marked as suspicious",
+    )
     add_log_level_argument(shared)
 
     return shared
@@ -96,9 +101,9 @@ def _resolve_files(args: argparse.Namespace) -> list[Path]:
 def _resolve_action(args: argparse.Namespace) -> Action[Path]:
     cfg = StandardizeConfig.from_toml(args.config) if args.config else StandardizeConfig()
     if args.dry_run:
-        return functools.partial(action.dry_run, cfg)
+        return functools.partial(action.dry_run, cfg, skip_suspicious=args.skip_suspicious)
     args.output.mkdir(exist_ok=True, parents=True)
-    return functools.partial(action.standardize, cfg, output_dir=args.output)
+    return functools.partial(action.standardize, cfg, output_dir=args.output, skip_suspicious=args.skip_suspicious)
 
 
 def _setup_worker(queue: LogQueue, log_level: str) -> None:

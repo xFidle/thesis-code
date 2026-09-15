@@ -124,10 +124,10 @@ def _planned(cfg: StandardizeConfig, input_file: Path) -> Generator[Standardizat
         yield plan
 
 
-def standardize(cfg: StandardizeConfig, input_file: Path, output_dir: Path) -> bool:
+def standardize(cfg: StandardizeConfig, input_file: Path, output_dir: Path, skip_suspicious: bool = True) -> bool:
     """Apply the plan to the scene and save it. Do not process `suspicious` files."""
     with _planned(cfg, input_file) as plan:
-        if plan.is_suspicious:
+        if plan.is_suspicious and skip_suspicious:
             return plan.is_suspicious
 
         plan.report(input_file.stem, logging.DEBUG)
@@ -149,8 +149,11 @@ def standardize(cfg: StandardizeConfig, input_file: Path, output_dir: Path) -> b
         return UNFLAGGED
 
 
-def dry_run(cfg: StandardizeConfig, input_file: Path) -> bool:
+def dry_run(cfg: StandardizeConfig, input_file: Path, skip_suspicious: bool = True) -> bool:
     """Report the same plan without touching the scene. Returns whether the split looked suspicious."""
     with scoped_logger(logger, "DRY-RUN"), _planned(cfg, input_file) as plan:
+        if plan.is_suspicious and skip_suspicious:
+            return plan.is_suspicious
+
         plan.report(input_file.stem, logging.INFO)
-        return plan.is_suspicious
+        return UNFLAGGED
