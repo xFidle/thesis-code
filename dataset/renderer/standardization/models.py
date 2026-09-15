@@ -14,6 +14,12 @@ T = TypeVar("T")
 
 
 class Intersectable[T](ABC):
+    """
+    Geometry that can be tested for contact against another of its kind, so the domain can ask whether
+    two parts touch without knowing what answers it - a bounding box, a BVH tree over the real mesh.
+    Falsy means no contact; what a hit carries is up to the implementation.
+    """
+
     data: T
 
     @abstractmethod
@@ -30,6 +36,7 @@ class BoundingBox:
 
     @classmethod
     def from_corners(cls, object_corners: list[Vector], world_matrix: Matrix) -> BoundingBox:
+        """Fold an object's local corners through its world matrix into the box that spans them."""
         world_corners = cast(list[Vector], [world_matrix @ c for c in object_corners])
         min_v = Vector(
             (
@@ -49,6 +56,7 @@ class BoundingBox:
 
     @staticmethod
     def from_many_boxes(boxes: list[BoundingBox]) -> BoundingBox:
+        """The smallest box spanning every box given."""
         min_v = Vector(
             (
                 min(b.min_vertex.x for b in boxes),
@@ -147,6 +155,7 @@ class LEGOModel:
         return {LEGOModel(parts) for parts in components}
 
     def divide(self) -> tuple[LEGOModel, set[LEGOModel]]:
+        """Split the clusters into the submodel worth keeping - the one with the most parts - and the rest."""
         submodels = self.cluster()
         to_keep = max(submodels, key=lambda x: len(x.parts))
         to_remove = submodels - {to_keep}

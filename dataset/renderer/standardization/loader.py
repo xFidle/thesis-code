@@ -24,6 +24,8 @@ logger = logging.getLogger(__name__)
 
 
 class FileExtension(StrEnum):
+    """Model formats the pipeline knows how to open, keyed by the suffix a loader registers for."""
+
     LDR = ".ldr"
     MPD = ".mpd"
     L3B = ".l3b"
@@ -36,6 +38,8 @@ _REGISTRY: dict[FileExtension, type[BlenderLoader]] = {}
 
 @dataclass(frozen=True)
 class Tree(Intersectable[BVHTree]):
+    """Narrow phase backed by the part's real mesh: precise where a bounding box only approximates."""
+
     data: BVHTree
 
     def __and__(self, other: Intersectable[BVHTree]) -> Any | None:
@@ -49,16 +53,22 @@ class BlenderLoader(ABC):
     EXTENSIONS: ClassVar[list[FileExtension]]
 
     def __init_subclass__(cls, register: bool = True, **kw: dict[str, Any]) -> None:
+        """Claim every extension the subclass declares, so importing it is enough to make it reachable."""
         super().__init_subclass__()
         if register:
             for ext in cls.EXTENSIONS:
                 _REGISTRY[ext] = cls
 
     @abstractmethod
-    def load_model_to_scene(self, filename: Path) -> None: ...
+    def load_model_to_scene(self, filename: Path) -> None:
+        """Import the file into the current scene however this format demands."""
 
     @contextmanager
     def load(self, filename: Path) -> Generator[LEGOModel]:
+        """
+        Open the file in an empty scene and yield it as a model of parts, then strip the scene again.
+        The model borrows the scene it was measured in, so it is only valid inside the with-block.
+        """
         try:
             bpy.ops.wm.read_homefile(use_empty=True)
             if not bpy.context.scene.world:
@@ -91,4 +101,5 @@ class BlenderLoader(ABC):
 
 
 def get_loader_by_file_extension(file_extension: FileExtension) -> type[BlenderLoader]:
+    """The loader registered for this extension."""
     return _REGISTRY[file_extension]
