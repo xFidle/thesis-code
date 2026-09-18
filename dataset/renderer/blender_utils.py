@@ -83,12 +83,15 @@ class BlenderUtils:
     @staticmethod
     @catch_blender_exception
     def create_bvh_tree(name: str) -> BVHTree:
-        objs = cast(Mapping[str, Object], bpy.data.objects)
-        obj = objs[name]
         bm = bmesh.new()
-        bm.from_mesh(obj.data)
-        bm.transform(obj.matrix_world)
-        return BVHTree.FromBMesh(bm)
+        try:
+            objs = cast(Mapping[str, Object], bpy.data.objects)
+            obj = objs[name]
+            bm.from_mesh(obj.data)
+            bm.transform(obj.matrix_world)
+            return BVHTree.FromBMesh(bm)
+        finally:
+            bm.free()
 
     @staticmethod
     @catch_blender_exception

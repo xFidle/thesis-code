@@ -138,6 +138,7 @@ def main() -> int:
             jobs=min(args.jobs, len(files)),
             initializer=_setup_worker,
             initargs=(args.log_level,),
+            max_tasks_per_child=10,
         )
 
 

@@ -179,7 +179,7 @@ def run_stage_parallel[T](
             mp_context=context,
             initializer=initializer,
             initargs=args,
-            max_tasks_per_child=max_tasks_per_child,
+            max_tasks_per_child=1,
         ) as pool,
     ):
         futures = {pool.submit(_run_one, action, item, errors): item for item in items}
