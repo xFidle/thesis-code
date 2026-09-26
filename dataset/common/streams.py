@@ -1,0 +1,68 @@
+import logging
+import os
+import re
+import sys
+import threading
+from collections.abc import Generator
+from contextlib import contextmanager
+from typing import Literal
+
+type _FD = Literal[1, 2]
+_STREAMS = {
+    1: sys.stdout,
+    2: sys.stderr,
+}
+
+
+@contextmanager
+def silence(fd: _FD = 1) -> Generator[None]:
+    _STREAMS[fd].flush()
+    saved_fd = os.dup(fd)
+    try:
+        with open(os.devnull, "w") as devnull:
+            os.dup2(devnull.fileno(), fd)
+        yield
+    finally:
+        _STREAMS[fd].flush()
+        os.dup2(saved_fd, fd)
+        os.close(saved_fd)
+
+
+@contextmanager
+def capture_messages_from_stream(regex: str, logger: logging.Logger, level: str, fd: _FD = 1) -> Generator[None]:
+    rexp = re.compile(regex)
+
+    def read() -> None:
+        with open(r, "r", buffering=1) as descriptor:
+            for line in descriptor:
+                rmatch = rexp.match(line)
+                if not rmatch:
+                    continue
+
+                if rexp.groups == 1:
+                    message = rmatch.group(1).rstrip()
+                    if not message:
+                        continue
+                    logger.log(logging._nameToLevel[level], message)  # pyright: ignore[reportPrivateUsage]
+
+                if rexp.groups == 2:
+                    rlevel, message = rmatch.group(1).upper(), rmatch.group(2).rstrip()
+                    if not rlevel or not message:
+                        continue
+                    logger.log(logging._nameToLevel[rlevel], message)  # pyright: ignore[reportPrivateUsage]
+
+    _STREAMS[fd].flush()
+    r, w = os.pipe()
+    saved_fd = os.dup(fd)
+    os.dup2(w, fd)
+    th = threading.Thread(target=read, daemon=True)
+    th.start()
+
+    try:
+        yield
+    finally:
+        _STREAMS[fd].flush()
+        os.dup2(saved_fd, fd)
+        os.close(saved_fd)
+        os.close(w)
+        th.join()

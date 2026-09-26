@@ -1,51 +1,26 @@
 from __future__ import annotations
 
 import logging
-import tomllib
 from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import cast
 
-from common.logger import scoped_logger, silence
+from common.logger import scoped_logger
+from common.streams import silence
+from renderer.blender_runtime_utils import running_blender_version
+from renderer.standardization.config import SharedConfig, StandardizeConfig
 
 with silence():
     from mathutils import Vector
 
 from common.runner import UNFLAGGED
-from renderer.blender_utils import BlenderUtils
+from renderer import blender_scene_utils
 from renderer.standardization.loader import FileExtension, get_loader_by_file_extension
-from renderer.standardization.models import BoundingBox, LEGOModel
+from renderer.standardization.models import LEGOModel
 
 logger = logging.getLogger(__name__)
-
-
-@dataclass(frozen=True)
-class StandardizeConfig:
-    """Size and placement that every model is normalized to."""
-
-    target_size: float = 5
-    target_location: tuple[float, float, float] = (0, 0, 0)
-
-    @property
-    def eye_location(self) -> Vector:
-        ts = self.target_size * 2
-        return Vector((ts, ts, ts))
-
-    def scaling_factor(self, bbox: BoundingBox) -> float:
-        box_size = bbox.longest_dim
-        return self.target_size / box_size
-
-    @classmethod
-    def from_toml(cls, path: Path) -> StandardizeConfig:
-        with open(path, "rb") as file_handle:
-            data = tomllib.load(file_handle)
-            section = data["standardization"]
-            return cls(
-                target_size=section["target_size"],
-                target_location=section["target_location"],
-            )
 
 
 @dataclass(frozen=True)
@@ -119,44 +94,63 @@ class StandardizationPlan:
 
 
 @contextmanager
-def _planned(cfg: StandardizeConfig, input_file: Path) -> Generator[StandardizationPlan]:
+def _planned(cfg: SharedConfig, input_file: Path) -> Generator[StandardizationPlan]:
     loader = get_loader_by_file_extension(FileExtension(input_file.suffix))
-    with loader().load(input_file) as model:
-        plan = StandardizationPlan.build(cfg, model)
+    with loader(cfg).load(input_file) as model:
+        plan = StandardizationPlan.build(cfg.standardize_config, model)
         yield plan
 
 
-def standardize(cfg: StandardizeConfig, input_file: Path, output_dir: Path, skip_suspicious: bool = True) -> bool:
-    """Apply the plan to the scene and save it. Do not process `suspicious` files."""
+def _resolve_output_file(output_dir: Path, blender_version: str, set_id: str) -> Path:
+    dir = output_dir / blender_version
+    dir.mkdir(exist_ok=True, parents=True)
+    file = dir / f"{set_id}.blend"
+    return file
+
+
+@dataclass(frozen=True)
+class StandardizeFlags:
+    skip_suspicious: bool = True
+    overwrite: bool = True
+
+
+def standardize(cfg: SharedConfig, flags: StandardizeFlags, input_file: Path, output_dir: Path) -> bool:
+    """Apply the plan to the scene and save it"""
+
+    set_id = input_file.stem
+    version = running_blender_version()
+    file = _resolve_output_file(output_dir, version, set_id)
+
+    if not flags.overwrite and (file.exists() and file.is_file()):
+        logger.info(f"Skipping standardization for {set_id!r} because converted file {file} already exists")
+        return UNFLAGGED
+
     with _planned(cfg, input_file) as plan:
-        if plan.is_suspicious and skip_suspicious:
+        if plan.is_suspicious and flags.skip_suspicious:
+            logger.warning(f"Skipping standardization for {set_id!r} because 'skip_suspicious' is set")
             return plan.is_suspicious
 
         plan.report(input_file.stem, logging.DEBUG)
         for submodel in plan.to_remove:
             for part in submodel.blender_parts:
-                BlenderUtils.remove_object(part)
+                blender_scene_utils.remove_object(part)
 
         # After translation/scale LEGOModel no longer holds valid coordinates!
-        parent = BlenderUtils.create_parentship(plan.to_keep.anchor_location, plan.to_keep.blender_parts)
+        parent = blender_scene_utils.create_parentship(
+            plan.to_keep.anchor_location, plan.to_keep.blender_parts, name=set_id
+        )
         parent.location = plan.target_location.to_tuple()
         parent.scale = (cast(Vector, parent.scale) * plan.scaling_factor).to_tuple()
 
-        BlenderUtils.set_eye_position(cfg.eye_location, plan.target_location)
-
-        output_file = output_dir / f"{input_file.stem}.blend"
         with silence():
-            BlenderUtils.save_scene_as_file(output_file)
-        logger.info(f"Saved standardized {input_file.stem!r} to {output_file}")
+            blender_scene_utils.save_scene_as_file(file)
+        logger.info(f"Saved standardized {set_id!r} to {file} using Blender {version}")
 
-        return UNFLAGGED
+    return UNFLAGGED
 
 
-def dry_run(cfg: StandardizeConfig, input_file: Path, skip_suspicious: bool = True) -> bool:
+def dry_run(cfg: SharedConfig, input_file: Path) -> bool:
     """Report the same plan without touching the scene. Returns whether the split looked suspicious."""
     with scoped_logger(logger, "DRY-RUN"), _planned(cfg, input_file) as plan:
-        if plan.is_suspicious and skip_suspicious:
-            return plan.is_suspicious
-
         plan.report(input_file.stem, logging.INFO)
         return UNFLAGGED

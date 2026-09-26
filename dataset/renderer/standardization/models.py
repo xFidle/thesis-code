@@ -1,16 +1,13 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from ast import TypeVar
 from dataclasses import dataclass
 from typing import Any, cast
 
-from common.logger import silence
+from common.streams import silence
 
 with silence():
     from mathutils import Matrix, Vector
-
-T = TypeVar("T")
 
 
 class Intersectable[T](ABC):

@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-import argparse
 import functools
 import logging
-import sys
 from enum import StrEnum
 from pathlib import Path
+from typing import Annotated, cast
 
-from common.cli_utils import ALL, add_log_level_argument, existing_directory
+import typer
+
 from common.logger import LoggerConfig, setup_root_logger
 from common.runner import Action, run_stage
 from scraper.comparison import action
@@ -21,106 +21,134 @@ class Mode(StrEnum):
     COMBINED = "COMBINED"
 
 
-def _shared_options() -> argparse.ArgumentParser:
-    shared = argparse.ArgumentParser(add_help=False)
-    shared.add_argument(
-        "--reference",
-        type=str.upper,
-        choices=[*SourceName],
-        default=SourceName.STONE_WARS,
-        metavar="REFERENCE",
-        help=f"Source the others are compared against: {', '.join(SourceName)} (default: {SourceName.STONE_WARS})",
-    )
-    shared.add_argument(
-        "--candidates",
-        type=str.upper,
-        nargs="+",
-        choices=[ALL, *SourceName],
-        default=[ALL],
-        metavar="CANDIDATE",
-        help=f"Sources checked against the reference: {ALL}, {', '.join(SourceName)} (default: {ALL})",
-    )
-    shared.add_argument(
-        "--lists",
-        type=existing_directory,
-        required=True,
-        metavar="LISTS_DIR",
-        help="Directory holding the scraped '<source>.json' lists",
-    )
-    shared.add_argument(
-        "--output",
-        type=Path,
-        required=True,
-        metavar="OUTPUT_DIR",
-        help="Directory to write the '<candidate>_vs_<reference>.json' report to",
-    )
-    add_log_level_argument(shared)
-    return shared
+def _resolve_candidates(reference: SourceName, candidates: list[str]) -> list[SourceName]:
+    cans = [*SourceName] if "all" in candidates else [SourceName(c.upper()) for c in candidates]
+    return [c for c in cans if c != reference]
 
 
-def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="compare",
-        description="Compare the scraped lists of sets against the reference list.",
-    )
-    modes = parser.add_subparsers(dest="mode", required=True, metavar="MODE")
-    shared = _shared_options()
-
-    _ = modes.add_parser(
-        Mode.INDIVIDUAL,
-        parents=[shared],
-        help="Compare one candidate list at a time",
-    )
-
-    _ = modes.add_parser(
-        Mode.COMBINED,
-        parents=[shared],
-        help="Compare a single list merged from all the candidates",
-    )
-
-    return parser.parse_args()
-
-
-def _resolve_candidates(args: argparse.Namespace) -> list[SourceName]:
-    candidates = [*SourceName] if ALL in args.candidates else [SourceName(name) for name in args.candidates]
-    return [candidate for candidate in candidates if candidate != args.reference]
-
-
-def _resolve_catalogs(args: argparse.Namespace, candidates: list[SourceName]) -> list[SetsCatalog]:
-    catalogs = [SetsCatalog.load(args.lists / candidate.catalog_filename) for candidate in candidates]
-    match Mode(args.mode):
+def _resolve_catalogs(mode: Mode, lists_dir: Path, candidates: list[SourceName]) -> list[SetsCatalog]:
+    catalogs = [SetsCatalog.load(lists_dir / candidate.catalog_filename) for candidate in candidates]
+    match Mode(mode):
         case Mode.INDIVIDUAL:
             return catalogs
         case Mode.COMBINED:
             return [sum(catalogs, SetsCatalog.default())]
 
 
-def _resolve_action(args: argparse.Namespace, reference: SetsCatalog) -> Action[SetsCatalog]:
-    args.output.mkdir(exist_ok=True, parents=True)
-    return functools.partial(action.compare, reference, args.output)
+def _resolve_action(output_dir: Path, reference: SetsCatalog) -> Action[SetsCatalog]:
+    output_dir.mkdir(exist_ok=True, parents=True)
+    return functools.partial(action.compare, reference, output_dir)
 
 
-def main() -> int:
-    args = _parse_args()
-    setup_root_logger(LoggerConfig(level=args.log_level))
-
+def _run(
+    mode: Mode,
+    reference: SourceName,
+    candidates: list[SourceName],
+    lists_dir: Path,
+    output_dir: Path,
+    log_level: str,
+) -> None:
+    setup_root_logger(LoggerConfig(level=log_level))
     try:
-        reference = SetsCatalog.load(args.lists / SourceName(args.reference).catalog_filename)
-        catalogs = _resolve_catalogs(args, _resolve_candidates(args))
+        ref = SetsCatalog.load(lists_dir / SourceName(reference).catalog_filename)
+        catalogs = _resolve_catalogs(mode, lists_dir, candidates)
     except FileNotFoundError as e:
         logger.error(
             f"No scraped list at {e.filename}. Download the lists first using 'uv run lists --sources {e.filename}'"
         )
-        return 1
+        raise typer.Exit(1) from e
 
-    return run_stage(
-        catalogs,
-        _resolve_action(args, reference),
-        errors=[OSError],
-        label="Comparison",
-        describe=lambda catalog: catalog.name,
+    raise typer.Exit(
+        run_stage(
+            catalogs,
+            _resolve_action(output_dir, ref),
+            errors=[OSError],
+            label="Comparison",
+            describe=lambda catalog: catalog.name,
+        )
     )
 
 
+app = typer.Typer(name="Compare", help="Compare the scraped lists of sets against the reference list.")
+
+Reference = Annotated[
+    SourceName,
+    typer.Option(
+        "--reference",
+        "-r",
+        help="Source the others are compared against",
+        metavar="<source_name>",
+        case_sensitive=False,
+    ),
+]
+Candidates = Annotated[
+    list[str],
+    typer.Option(
+        "--candidates",
+        "-c",
+        help="Sources checked against the reference",
+        callback=_resolve_candidates,
+        metavar="<source_name>",
+        case_sensitive=False,
+    ),
+]
+ListsDir = Annotated[
+    Path,
+    typer.Option(
+        "--lists-dir",
+        "-l",
+        help="Directory holding the scraped lists",
+        exists=True,
+        dir_okay=True,
+        file_okay=False,
+    ),
+]
+OutputDir = Annotated[
+    Path,
+    typer.Option(
+        "--output-dir",
+        "-o",
+        help="Directory to write the comparision report to",
+        dir_okay=True,
+        file_okay=False,
+    ),
+]
+LogLevel = Annotated[
+    str,
+    typer.Option(
+        "--log-level",
+        "-ll",
+        help="Logging level",
+        metavar="<log-level>",
+    ),
+]
+
+
+@app.command(help="Compare one candidate list at a time")
+def individual(
+    candidates: Candidates,
+    lists_dir: ListsDir,
+    output_dir: OutputDir,
+    reference: Reference = SourceName.STONE_WARS,
+    log_level: LogLevel = "INFO",
+) -> None:
+    _run(Mode.INDIVIDUAL, reference, cast(list[SourceName], candidates), lists_dir, output_dir, log_level)
+
+
+@app.command(help="Compare a single list merged from all the candidates")
+def combined(
+    candidates: Candidates,
+    lists_dir: ListsDir,
+    output_dir: OutputDir,
+    reference: Reference = SourceName.STONE_WARS,
+    log_level: LogLevel = "INFO",
+) -> None:
+    _run(Mode.COMBINED, reference, cast(list[SourceName], candidates), lists_dir, output_dir, log_level)
+
+
+def main() -> None:
+    app()
+
+
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

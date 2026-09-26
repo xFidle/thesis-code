@@ -2,12 +2,13 @@ import logging
 from pathlib import Path
 from typing import ClassVar, override
 
-from common.logger import silence
+from common.streams import silence
 
 with silence():
     import bpy
 
-from renderer.blender_utils import BlenderUtils, capture_blender_extension_logging
+from renderer import blender_scene_utils
+from renderer.blender_runtime_utils import capture_blender_extension_logging
 from renderer.standardization.loader import BlenderLoader, FileExtension
 
 logger = logging.getLogger(__name__)
@@ -22,5 +23,5 @@ class ZMBXLoader(BlenderLoader):
     @override
     @capture_blender_extension_logging(regex=r"(?i)\b(DEBUG|INFO|WARN|ERROR)\b\s*:?\s*(.*)", dest_logger=logger)
     def load_model_to_scene(self, filename: Path) -> None:
-        BlenderUtils.register_blender_addon(self.ADDON)
+        blender_scene_utils.register_blender_addon(self.ADDON)
         bpy.ops.import_mecabricks.zmbx(filepath=str(filename))  # pyright: ignore

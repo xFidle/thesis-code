@@ -1,3 +1,8 @@
 [standardization]
-target_size = 5
-target_location = [0, 0, 0]
+target-size = 5
+target-location = [0, 0, 0]
+
+[tools]
+ldraw-library = "/home/michau/thesis-tools/ldraw/"
+lxf2ldr = "/home/michau/thesis-tools/lxf2ldr/"
+

@@ -11,10 +11,10 @@ from common import LoggerConfig, setup_root_logger
 from common.cli_utils import add_log_level_argument, exisiting_file, existing_directory
 from common.logger import LogQueue, setup_worker_logger
 from common.runner import Action, default_jobs, run_stage, run_stage_parallel
-from renderer.blender_utils import path_without_bpy
+from renderer.blender_runtime_utils import path_without_bpy
 from renderer.exceptions import BlenderError
 from renderer.standardization import action
-from renderer.standardization.action import StandardizeConfig
+from renderer.standardization.config import SharedConfig
 
 logger = logging.getLogger(__name__)
 
@@ -26,6 +26,12 @@ class Mode(StrEnum):
 
 def _shared_options() -> argparse.ArgumentParser:
     shared = argparse.ArgumentParser(add_help=False)
+    shared.add_argument(
+        "config",
+        type=exisiting_file,
+        metavar="CONFIG_FILE",
+        help="File holding the .toml config for standardization",
+    )
 
     destination = shared.add_mutually_exclusive_group(required=True)
     destination.add_argument(
@@ -41,15 +47,14 @@ def _shared_options() -> argparse.ArgumentParser:
     )
 
     shared.add_argument(
-        "--config",
-        type=exisiting_file,
-        metavar="CONFIG_FILE",
-        help="File holding the .toml config for standardization (default: built-in defaults)",
-    )
-    shared.add_argument(
         "--skip-suspicious",
         action="store_true",
         help="Do not process sets marked as suspicious",
+    )
+    shared.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="Process file even if output already exists",
     )
     add_log_level_argument(shared)
 
@@ -99,11 +104,12 @@ def _resolve_files(args: argparse.Namespace) -> list[Path]:
 
 
 def _resolve_action(args: argparse.Namespace) -> Action[Path]:
-    cfg = StandardizeConfig.from_toml(args.config) if args.config else StandardizeConfig()
+    cfg = SharedConfig.from_toml(args.config)
     if args.dry_run:
-        return functools.partial(action.dry_run, cfg, skip_suspicious=args.skip_suspicious)
+        return functools.partial(action.dry_run, cfg)
     args.output.mkdir(exist_ok=True, parents=True)
-    return functools.partial(action.standardize, cfg, output_dir=args.output, skip_suspicious=args.skip_suspicious)
+    flags = action.StandardizeFlags(args.skip_suspicious, args.overwrite)
+    return functools.partial(action.standardize, cfg, flags, output_dir=args.output)
 
 
 def _setup_worker(queue: LogQueue, log_level: str) -> None:
@@ -124,7 +130,6 @@ def main() -> int:
             errors=[BlenderError],
             label="Standardization",
             describe=lambda file: file.stem,
-            use_tqdm=True,
         )
 
     with path_without_bpy():
@@ -134,11 +139,10 @@ def main() -> int:
             errors=[BlenderError],
             label="Standardization",
             describe=lambda file: file.stem,
-            use_tqdm=True,
+            use_progress=True,
             jobs=min(args.jobs, len(files)),
             initializer=_setup_worker,
             initargs=(args.log_level,),
-            max_tasks_per_child=10,
         )
 
 

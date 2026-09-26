@@ -59,3 +59,7 @@ class Downloader(ABC, DryRunable):
 
 def get_downloader_by_name(name: SourceName) -> type[Downloader]:
     return _REGISTRY[name]
+
+
+def registered_downloaders() -> list[SourceName]:
+    return list(_REGISTRY.keys())

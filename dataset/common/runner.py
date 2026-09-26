@@ -2,18 +2,29 @@ from __future__ import annotations
 
 import logging
 import os
-from collections.abc import Awaitable, Callable, Iterable, Sequence, Sized
+import sys
+from collections.abc import Awaitable, Callable, Generator, Iterable, Sequence, Sized
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
-from contextlib import nullcontext
+from contextlib import contextmanager
 from dataclasses import dataclass
+from itertools import chain
 from multiprocessing import get_context
-from typing import Any
+from typing import Any, cast
 
-from tqdm import tqdm
-from tqdm.contrib.logging import logging_redirect_tqdm
+from rich.console import Console
+from rich.progress import (
+    BarColumn,
+    MofNCompleteColumn,
+    Progress,
+    ProgressColumn,
+    TaskProgressColumn,
+    TextColumn,
+    TimeElapsedColumn,
+    TimeRemainingColumn,
+)
 
-from common.logger import worker_log_listener
+from common.logger import redirect_root_logging, worker_log_listener
 from common.timer import timed
 
 logger = logging.getLogger(__name__)
@@ -26,16 +37,31 @@ type AsyncAction[T] = Callable[[T], Awaitable[bool]]
 UNFLAGGED = False
 
 
-def _bar[T](items: Iterable[T], label: str, total: int | None) -> Iterable[T]:
-    return tqdm(
-        items,
-        desc=label,
-        total=total,
-        dynamic_ncols=True,
-        leave=False,
-        colour="magenta",  # pyright: ignore
-        bar_format="{desc} {percentage:3.0f}% │{bar}│ {n_fmt}/{total_fmt} • {elapsed} • ETA {remaining}",
-    )
+def _total(items: Iterable[Any]) -> int | None:
+    return len(items) if isinstance(items, Sized) else None
+
+
+@contextmanager
+def _progress[T](items: Iterable[T], label: str, total: int | None, enabled: bool) -> Generator[Iterable[T]]:
+    console = Console(stderr=True)
+    if not enabled or not console.is_terminal:
+        yield items
+        return
+
+    columns: list[ProgressColumn] = [
+        TaskProgressColumn(),
+        BarColumn(bar_width=None),
+        MofNCompleteColumn(),
+        TimeElapsedColumn(),
+        TimeRemainingColumn(),
+    ]
+    separator = cast(ProgressColumn, (TextColumn("✦")))
+    components = [x for x in chain.from_iterable([(col, separator) for col in columns])][:-1]
+    progress = Progress(*components)
+    # While live, rich swaps 'sys.stderr' for a proxy that prints above the bar; the root handler
+    # captured the real stream at setup, so it has to be pointed at the proxy explicitly.
+    with progress, redirect_root_logging(sys.stderr):
+        yield progress.track(items, total=total, description=label)
 
 
 @dataclass
@@ -69,7 +95,7 @@ def run_stage[T](
     errors: list[type[Exception]],
     label: str,
     describe: Callable[[T], str] = str,
-    use_tqdm: bool = False,
+    use_progress: bool = False,
 ) -> int:
     """
     Drive 'action' over every item, keeping the stage-specific parts (what an item is, which errors are
@@ -77,8 +103,7 @@ def run_stage[T](
     back into stays valid.
     """
     results = StageResults()
-    with timed() as timer, logging_redirect_tqdm() if use_tqdm else nullcontext():
-        iterable = _bar(items, label, len(items) if isinstance(items, Sized) else None) if use_tqdm else items
+    with timed() as timer, _progress(items, label, _total(items), use_progress) as iterable:
         for item in iterable:
             name = describe(item)
             try:
@@ -91,9 +116,9 @@ def run_stage[T](
                 results.failures += 1
                 logger.error(f"Could not process {name!r}: {e}")
 
-    results.elapsed = timer.elapsed
-    logger.info(f"{label} results: {results.summary}")
-    return results.exit_code
+        results.elapsed = timer.elapsed
+        logger.info(f"{label} results: {results.summary}")
+        return results.exit_code
 
 
 async def run_stage_async[T](
@@ -103,12 +128,11 @@ async def run_stage_async[T](
     errors: list[type[Exception]],
     label: str,
     describe: Callable[[T], str] = str,
-    use_tqdm: bool = False,
+    use_progress: bool = False,
 ) -> int:
     """Same contract as 'run_stage', for stages whose per-item work is awaited."""
     results = StageResults()
-    with timed() as timer, logging_redirect_tqdm() if use_tqdm else nullcontext():
-        iterable = _bar(items, label, len(items) if isinstance(items, Sized) else None) if use_tqdm else items
+    with timed() as timer, _progress(items, label, _total(items), use_progress) as iterable:
         for item in iterable:
             name = describe(item)
             try:
@@ -121,9 +145,9 @@ async def run_stage_async[T](
                 results.failures += 1
                 logger.error(f"Could not process {name!r}: {e}")
 
-    results.elapsed = timer.elapsed
-    logger.info(f"{label} results: {results.summary}")
-    return results.exit_code
+        results.elapsed = timer.elapsed
+        logger.info(f"{label} results: {results.summary}")
+        return results.exit_code
 
 
 @dataclass(frozen=True)
@@ -152,7 +176,7 @@ def run_stage_parallel[T](
     label: str,
     jobs: int,
     describe: Callable[[T], str] = str,
-    use_tqdm: bool = False,
+    use_progress: bool = False,
     initializer: Callable[..., None] | None = None,
     initargs: tuple[Any, ...] = (),
     max_tasks_per_child: int | None = None,
@@ -172,41 +196,40 @@ def run_stage_parallel[T](
     args: tuple[Any, ...] = (log_queue, *initargs)
     with (
         timed() as timer,
-        logging_redirect_tqdm() if use_tqdm else nullcontext(),
         worker_log_listener(log_queue),
         ProcessPoolExecutor(
             max_workers=jobs,
             mp_context=context,
             initializer=initializer,
             initargs=args,
-            max_tasks_per_child=1,
+            max_tasks_per_child=max_tasks_per_child,
         ) as pool,
     ):
         futures = {pool.submit(_run_one, action, item, errors): item for item in items}
         logger.info(f"{label} running {len(futures)} items over {jobs} workers")
 
         try:
-            iterable = _bar(as_completed(futures), label, len(futures)) if use_tqdm else as_completed(futures)
-            for future in iterable:
-                name = describe(futures[future])
-                outcome = future.result()
-                if outcome.error is not None:
-                    results.failures += 1
-                    logger.error(f"Could not process {name!r}: {outcome.error}")
-                    continue
+            with _progress(as_completed(futures), label, len(futures), use_progress) as iterable:
+                for future in iterable:
+                    name = describe(futures[future])
+                    outcome = future.result()
+                    if outcome.error is not None:
+                        results.failures += 1
+                        logger.error(f"Could not process {name!r}: {outcome.error}")
+                        continue
 
-                results.flagged += outcome.flagged
-                results.successes += 1
-                logger.debug(f"Processed {name!r} in {outcome.elapsed:.1f}s")
+                    results.flagged += outcome.flagged
+                    results.successes += 1
+                    logger.debug(f"Processed {name!r} in {outcome.elapsed:.1f}s")
 
         except BrokenProcessPool as e:
             unfinished = [describe(item) for future, item in futures.items() if not future.done()]
             results.failures += len(unfinished)
             logger.error(f"Worker pool died ({e}), {len(unfinished)} items unprocessed: {unfinished}")
 
-    results.elapsed = timer.elapsed
-    logger.info(f"{label} results: {results.summary}")
-    return results.exit_code
+        results.elapsed = timer.elapsed
+        logger.info(f"{label} results: {results.summary}")
+        return results.exit_code
 
 
 def default_jobs() -> int:

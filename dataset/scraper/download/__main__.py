@@ -1,16 +1,17 @@
 from __future__ import annotations
 
-import argparse
 import asyncio
 import functools
 import logging
-import sys
 from pathlib import Path
+from typing import Annotated, cast
 
-from common.cli_utils import ALL, add_log_level_argument, existing_directory
+import typer
+
 from common.logger import LoggerConfig, scoped_logger, setup_root_logger
 from common.runner import AsyncAction, run_stage_async
 from scraper.download import Downloader, action, get_downloader_by_name
+from scraper.download.downloader import registered_downloaders
 from scraper.download.exceptions import DownloadError
 from scraper.models import SetsCatalog, SourceName
 
@@ -19,73 +20,26 @@ logger = logging.getLogger(__name__)
 _DOWNLOADABLE = [name for name in SourceName if name != SourceName.STONE_WARS]
 
 
-def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="download",
-        description=(
-            "Download the models of the sets held by the reference source. "
-            "Sources are tried in the order they are given, and a set already "
-            "present in the output directory is never fetched twice."
-        ),
-    )
-    parser.add_argument(
-        "--reference",
-        type=str.upper,
-        choices=[*SourceName],
-        default=SourceName.STONE_WARS,
-        metavar="REFERENCE",
-        help=f"Source whose sets decide what gets downloaded: {', '.join(SourceName)} (default: {SourceName.STONE_WARS})",
-    )
-    parser.add_argument(
-        "--downloaders",
-        type=str.upper,
-        nargs="+",
-        choices=[ALL, *_DOWNLOADABLE],
-        default=[SourceName.EUROBRICKS_LDR],
-        metavar="DOWNLOADERS",
-        help=f"Sources to download the models from, most preferred first: {ALL}, {', '.join(_DOWNLOADABLE)} (default: {SourceName.EUROBRICKS_LDR})",
-    )
-    parser.add_argument(
-        "--lists",
-        type=existing_directory,
-        required=True,
-        metavar="LISTS_DIR",
-        help="Directory holding the scraped '<source>.json' lists that map sets to their model URLs",
-    )
-
-    group = parser.add_mutually_exclusive_group(required=True)
-    group.add_argument(
-        "--dry-run",
-        action="store_true",
-        help="Run downloader in dry-run mode",
-    )
-    group.add_argument(
-        "--output",
-        type=Path,
-        metavar="OUTPUT_DIR",
-        help="Output directory where downloaded models are saved, one file per set",
-    )
-
-    add_log_level_argument(parser)
-    return parser.parse_args()
+def _resolve_downloaders_names(values: list[str]) -> list[SourceName]:
+    return registered_downloaders() if "all" in values else [SourceName(name) for name in values]
 
 
-def _resolve_downloaders(args: argparse.Namespace) -> list[Downloader]:
-    names = [*_DOWNLOADABLE] if ALL in args.downloaders else [SourceName(name) for name in args.downloaders]
-    return [get_downloader_by_name(name)(SetsCatalog.load(args.lists / name.catalog_filename)) for name in names]
+def _resolve_downloaders(names: list[SourceName], lists_dir: Path) -> list[Downloader]:
+    return [get_downloader_by_name(name)(SetsCatalog.load(lists_dir / name.catalog_filename)) for name in names]
 
 
-def _resolve_action(args: argparse.Namespace, reference: SetsCatalog) -> AsyncAction[Downloader]:
-    if args.dry_run:
+def _resolve_action(reference: SetsCatalog, output_dir: Path, dry_run: bool) -> AsyncAction[Downloader]:
+    if dry_run:
         return functools.partial(action.dry_run, reference, set[str]())
+    output_dir.mkdir(exist_ok=True, parents=True)
+    return functools.partial(action.download, reference, output_dir)
 
-    args.output.mkdir(exist_ok=True, parents=True)
-    return functools.partial(action.download, reference, args.output)
 
-
-async def _run(args: argparse.Namespace) -> int:
+async def _run(
+    reference: SourceName, downloaders: list[SourceName], lists_dir: Path, output_dir: Path, dry_run: bool
+) -> int:
     try:
-        reference = SetsCatalog.load(args.lists / SourceName(args.reference).catalog_filename)
+        ref = SetsCatalog.load(lists_dir / SourceName(reference).catalog_filename)
     except FileNotFoundError as e:
         logger.error(
             f"No scraped list at {e.filename}. Download the lists first using 'uv run lists --sources {e.filename}'"
@@ -93,24 +47,106 @@ async def _run(args: argparse.Namespace) -> int:
         return 1
 
     return await run_stage_async(
-        _resolve_downloaders(args),
-        _resolve_action(args, reference),
+        _resolve_downloaders(downloaders, lists_dir),
+        _resolve_action(ref, output_dir, dry_run),
         errors=[DownloadError],
         label="Download",
         describe=lambda downloader: str(downloader.NAME),
+        use_progress=True,
     )
 
 
-def main() -> int:
-    args = _parse_args()
-    setup_root_logger(LoggerConfig(level=args.log_level))
+app = typer.Typer(
+    name="download",
+    help=(
+        "Download the models of the sets held by the reference source. "
+        "Sources are tried in the order they are given, and a set already "
+        "present in the output directory is never fetched twice."
+    ),
+)
 
-    if args.dry_run:
+
+Reference = Annotated[
+    SourceName,
+    typer.Option(
+        "--reference",
+        "-r",
+        help="Source whose sets decide what gets downloaded",
+        metavar="<source_name>",
+        case_sensitive=False,
+    ),
+]
+Downloaders = Annotated[
+    list[str],
+    typer.Option(
+        "--downloaders",
+        "-d",
+        help="Sources to download the models from, first one is the most preferred",
+        callback=_resolve_downloaders_names,
+        metavar="<source_name|all>",
+        case_sensitive=False,
+    ),
+]
+ListsDir = Annotated[
+    Path,
+    typer.Option(
+        "--lists-dir",
+        "-l",
+        help="Directory holding the scraped lists",
+        exists=True,
+        dir_okay=True,
+        file_okay=False,
+    ),
+]
+OutputDir = Annotated[
+    Path,
+    typer.Option(
+        "--output-dir",
+        "-o",
+        help="Directory where downloaded 3d models are saved",
+        dir_okay=True,
+        file_okay=False,
+    ),
+]
+DryRun = Annotated[
+    bool,
+    typer.Option(
+        "--dry-run",
+        "-dr",
+        help="Run in 'dry-run' mode, only resolve what could be downloaded, but do not perform action",
+    ),
+]
+LogLevel = Annotated[
+    str,
+    typer.Option(
+        "--log-level",
+        "-ll",
+        help="Logging level",
+        metavar="<log-level>",
+    ),
+]
+
+
+@app.command(help="Download desired catalogs from web using batches")
+def download(
+    downloaders: Downloaders,
+    lists_dir: ListsDir,
+    output_dir: OutputDir,
+    reference: Reference = SourceName.STONE_WARS,
+    log_level: LogLevel = "INFO",
+    dry_run: DryRun = True,
+) -> None:
+    setup_root_logger(LoggerConfig(level=log_level))
+    args = reference, cast(list[SourceName], downloaders), lists_dir, output_dir, dry_run
+    if dry_run:
         with scoped_logger(logger, "DRY-RUN"):
-            return asyncio.run(_run(args))
+            raise typer.Exit(asyncio.run(_run(*args)))
+    raise typer.Exit(asyncio.run(_run(*args)))
 
-    return asyncio.run(_run(args))
+
+def main() -> None:
+    app()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

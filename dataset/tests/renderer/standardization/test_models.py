@@ -5,7 +5,7 @@ from itertools import permutations
 
 import pytest
 
-from common.logger import silence
+from common.streams import silence
 
 with silence():
     from mathutils import Matrix, Vector

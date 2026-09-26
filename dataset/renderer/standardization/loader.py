@@ -9,7 +9,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-from common.logger import silence
+from common.streams import silence
+from renderer.standardization.config import SharedConfig
 
 with silence():
     import bpy
@@ -17,7 +18,7 @@ with silence():
     from mathutils import Matrix, Vector
     from mathutils.bvhtree import BVHTree
 
-from renderer.blender_utils import BlenderUtils
+from renderer import blender_scene_utils
 from renderer.standardization.models import BoundingBox, Intersectable, LEGOModel, LEGOPart
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,9 @@ class BlenderLoader(ABC):
     ADDON: ClassVar[str]
     EXTENSIONS: ClassVar[list[FileExtension]]
 
+    def __init__(self, cfg: SharedConfig) -> None:
+        self.cfg = cfg
+
     def __init_subclass__(cls, register: bool = True, **kw: dict[str, Any]) -> None:
         """Claim every extension the subclass declares, so importing it is enough to make it reachable."""
         super().__init_subclass__()
@@ -75,17 +79,17 @@ class BlenderLoader(ABC):
                 bpy.context.scene.world = cast(World, bpy.data.worlds.new("World"))  # pyright: ignore
 
             self.load_model_to_scene(filename)
-            BlenderUtils.flatten_to_scene_collection()
+            blender_scene_utils.flatten_to_scene_collection()
 
             parts: list[LEGOPart] = []
             for obj in cast(Sequence[Object], bpy.data.objects):
                 if obj.type != "MESH":
-                    BlenderUtils.remove_object(obj.name)
+                    blender_scene_utils.remove_object(obj.name)
                     continue
 
-                BlenderUtils.unlink_parent(obj.name)
+                blender_scene_utils.unlink_parent(obj.name)
                 bbox = BoundingBox.from_corners([Vector(c) for c in obj.bound_box], Matrix(obj.matrix_world))
-                tree = Tree(BlenderUtils.create_bvh_tree(obj.name))
+                tree = Tree(blender_scene_utils.create_bvh_tree(obj.name))
                 parts.append(LEGOPart(obj.name, bbox, tree))
 
             model = LEGOModel(parts)
@@ -96,7 +100,7 @@ class BlenderLoader(ABC):
         finally:
             names = [o.name for o in cast(Sequence[Object], bpy.data.objects)]
             for name in names:
-                BlenderUtils.remove_object(name)
+                blender_scene_utils.remove_object(name)
             logger.debug(f"Removed {filename.stem!r} from scene")
 
 

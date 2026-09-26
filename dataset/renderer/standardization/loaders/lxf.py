@@ -6,7 +6,6 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import ClassVar, override
 
-from common.env import resolve_env_var_path
 from renderer.standardization.loader import FileExtension
 from renderer.standardization.loaders.ldr import LDRLoader
 
@@ -18,9 +17,6 @@ class LXFLoader(LDRLoader, register=True):
 
     EXTENSIONS: ClassVar[list[FileExtension]] = [FileExtension.LXF]
 
-    class EnvVar(LDRLoader.EnvVar):
-        LXF2LDR: ClassVar[str] = "LXF2LDR"
-
     @override
     def load_model_to_scene(self, filename: Path) -> None:
         with self.convert_to_ldr(filename) as temp_ldr:
@@ -28,8 +24,7 @@ class LXFLoader(LDRLoader, register=True):
 
     @contextmanager
     def convert_to_ldr(self, filename: Path) -> Generator[Path]:
-        lxf2ldr = resolve_env_var_path(self.EnvVar.LXF2LDR)
-
+        lxf2ldr = self.cfg.tools_config.lxf2ldr
         program = f"{lxf2ldr}/cli/lxf2ldr"
         ldrxml = ("--ldrawxml", f"{lxf2ldr}/common/ldraw.xml")
         decors = ("--decors", f"{lxf2ldr}/common/decors_lxf2ldr.yaml")

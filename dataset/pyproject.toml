@@ -5,8 +5,9 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
-    "tqdm>=4.70.1",
     "python-dotenv>=1.2.3",
+    "rich>=15.0.0",
+    "typer>=0.27.2",
 ]
 
 [project.scripts]
@@ -14,6 +15,7 @@ lists = "scraper.lists.__main__:main"
 compare = "scraper.comparison.__main__:main"
 download = "scraper.download.__main__:main"
 standardize = "renderer.standardization.__main__:main"
+downgrade = "renderer.downgrade.__main__:main"
 
 [build-system]
 requires = ["hatchling"]
@@ -27,7 +29,6 @@ dev = [
     "basedpyright>=1.39.10",
     "pytest>=8.4",
     "ruff>=0.16.5",
-    "tqdm-stubs>=0.2.1",
 ]
 renderer = [
     "blender-stubs>=3.12.27",

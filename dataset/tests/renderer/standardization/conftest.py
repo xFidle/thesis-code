@@ -6,7 +6,7 @@ from typing import Protocol
 
 import pytest
 
-from common.logger import silence
+from common.streams import silence
 
 with silence():
     import bpy  # noqa: F401
