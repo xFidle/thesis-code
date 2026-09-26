@@ -14,7 +14,7 @@ from dotenv import load_dotenv
 
 from scraper.download.downloader import Downloader
 from scraper.download.exceptions import DownloadError
-from scraper.download.models import DownloadMetadata, ProgressInfo, ProgressTracker
+from scraper.download.models import DownloadMetadata, ProgressTracker
 from scraper.models import SourceName
 
 
@@ -142,9 +142,9 @@ class MecabricksDownloader(Downloader, register=True):
         Spreads the batch over one worker per logged-in account, since each account's export allowance runs out
         on its own. Ends early once every account is exhausted, leaving the untried sets for a later run.
         """
-        tracker = ProgressTracker(info=ProgressInfo(total=len(set_ids)), logger=self.logger)
+        tracker = self._tracker(len(set_ids))
         if not set_ids:
-            return tracker.info.to_metadata()
+            return tracker.to_metadata()
 
         accounts = MecabricksAccount.from_env()
         if not accounts:
@@ -164,13 +164,13 @@ class MecabricksDownloader(Downloader, register=True):
             await self._drain(q, workers)
 
         self._mark_remaining_as_not_attempted(q, tracker)
-        return tracker.info.to_metadata()
+        return tracker.to_metadata()
 
     @asynccontextmanager
     async def _open_pool(self, accounts: list[MecabricksAccount]) -> AsyncGenerator[list[MecabricksUserContext]]:
         auth_service = MecabricksAuthService()
         async with playwright.async_playwright() as pw:
-            browser = await pw.firefox.launch(headless=True)
+            browser = await pw.firefox.launch(headless=False)
 
             try:
                 contexts: list[MecabricksUserContext] = []
@@ -238,7 +238,7 @@ class MecabricksDownloader(Downloader, register=True):
 
         if len(sets_left) > 0:
             for set_left in sets_left:
-                tracker.not_attempted(set_left, "No account with allowance left")
+                tracker.skipped(set_left, "No account with allowance left")
 
     async def _download_guarded(
         self, ctx: MecabricksUserContext, set_id: str, output_dir: Path, tracker: ProgressTracker

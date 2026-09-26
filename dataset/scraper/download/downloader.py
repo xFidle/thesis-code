@@ -6,7 +6,8 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, ClassVar, Protocol, override
 
-from scraper.download.models import DownloadMetadata
+from common.progress import StageProgress
+from scraper.download.models import DownloadMetadata, ProgressTracker
 from scraper.models import SetsCatalog, SourceName
 
 type Registry = dict[SourceName, type[Downloader]]
@@ -28,15 +29,20 @@ class Downloader(ABC, DryRunable):
 
     logger: logging.LoggerAdapter[logging.Logger]
 
-    def __init__(self, catalog: SetsCatalog) -> None:
+    def __init__(self, catalog: SetsCatalog, progress: StageProgress | None) -> None:
         self.catalog = catalog
         self.catalog_as_dict = {set.id: set for set in catalog.sets}
+        self.progress = progress
 
     def __init_subclass__(cls, register: bool = True, **kw: dict[str, Any]) -> None:
         super().__init_subclass__(**kw)
         if register:
             _REGISTRY[cls.NAME] = cls
             cls.logger = logging.LoggerAdapter(logging.getLogger(cls.__module__), {"scope": cls.NAME})
+
+    def _tracker(self, total: int) -> ProgressTracker:
+        advance = self.progress.item(self.NAME, total) if self.progress else lambda: None
+        return ProgressTracker(total=total, logger=self.logger, advance=advance)
 
     @override
     async def dry_run(self, set_ids: list[str]) -> list[str]:

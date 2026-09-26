@@ -63,7 +63,7 @@ def _run(
             catalogs,
             _resolve_action(output_dir, ref),
             errors=[OSError],
-            label="Comparison",
+            label="COMPARING",
             describe=lambda catalog: catalog.name,
         )
     )

@@ -9,6 +9,7 @@ from typing import Annotated, cast
 import typer
 
 from common.logger import LoggerConfig, scoped_logger, setup_root_logger
+from common.progress import StageProgress, rich_progress_bar
 from common.runner import AsyncAction, run_stage_async
 from scraper.download import Downloader, action, get_downloader_by_name
 from scraper.download.downloader import registered_downloaders
@@ -24,8 +25,10 @@ def _resolve_downloaders_names(values: list[str]) -> list[SourceName]:
     return registered_downloaders() if "all" in values else [SourceName(name) for name in values]
 
 
-def _resolve_downloaders(names: list[SourceName], lists_dir: Path) -> list[Downloader]:
-    return [get_downloader_by_name(name)(SetsCatalog.load(lists_dir / name.catalog_filename)) for name in names]
+def _resolve_downloaders(names: list[SourceName], lists_dir: Path, progress: StageProgress | None) -> list[Downloader]:
+    return [
+        get_downloader_by_name(name)(SetsCatalog.load(lists_dir / name.catalog_filename), progress) for name in names
+    ]
 
 
 def _resolve_action(reference: SetsCatalog, output_dir: Path, dry_run: bool) -> AsyncAction[Downloader]:
@@ -46,14 +49,15 @@ async def _run(
         )
         return 1
 
-    return await run_stage_async(
-        _resolve_downloaders(downloaders, lists_dir),
-        _resolve_action(ref, output_dir, dry_run),
-        errors=[DownloadError],
-        label="Download",
-        describe=lambda downloader: str(downloader.NAME),
-        use_progress=True,
-    )
+    with rich_progress_bar() as progress:
+        return await run_stage_async(
+            _resolve_downloaders(downloaders, lists_dir, progress),
+            _resolve_action(ref, output_dir, dry_run),
+            errors=[DownloadError],
+            label="DOWNLOADING",
+            describe=lambda downloader: str(downloader.NAME),
+            progress=progress,
+        )
 
 
 app = typer.Typer(
@@ -134,7 +138,7 @@ def download(
     output_dir: OutputDir,
     reference: Reference = SourceName.STONE_WARS,
     log_level: LogLevel = "INFO",
-    dry_run: DryRun = True,
+    dry_run: DryRun = False,
 ) -> None:
     setup_root_logger(LoggerConfig(level=log_level))
     args = reference, cast(list[SourceName], downloaders), lists_dir, output_dir, dry_run

@@ -1,14 +1,16 @@
-import argparse
+from __future__ import annotations
+
 import functools
 import logging
-import sys
 from enum import StrEnum
 from pathlib import Path
+from typing import Annotated
 
-from common import LoggerConfig, setup_root_logger
-from common.cli_utils import add_log_level_argument, exisiting_file, existing_directory
-from common.logger import LogQueue, setup_worker_logger
-from common.runner import Action, default_jobs, run_stage, run_stage_parallel
+import typer
+
+from common.logger import LoggerConfig, LogQueue, setup_root_logger, setup_worker_logger
+from common.progress import rich_progress_bar
+from common.runner import DEFAULT_JOBS, Action, run_stage, run_stage_parallel
 from renderer.blender_runtime_utils import blender_version
 from renderer.downgrade import action
 from renderer.exceptions import BlenderError
@@ -21,116 +23,168 @@ class Mode(StrEnum):
     ALL = "ALL"
 
 
-def _shared_options() -> argparse.ArgumentParser:
-    shared = argparse.ArgumentParser(add_help=False)
-    shared.add_argument(
-        "--blender",
-        type=Path,
-        required=True,
-        metavar="BLENDER",
-        help="Blender to resave with, either its executable or the directory holding it",
-    )
-    shared.add_argument(
-        "--output",
-        type=Path,
-        required=True,
-        metavar="OUTPUT_DIR",
-        help="Output directory where the resaved models are saved, created if missing",
-    )
-    shared.add_argument(
-        "--overwrite",
-        action="store_true",
-        help="Resave file even if output already exists",
-    )
-    add_log_level_argument(shared)
-
-    return shared
-
-
-def _parse_args() -> argparse.Namespace:
-    parser = argparse.ArgumentParser(
-        prog="downgrade",
-        description="Resave standardized models with an older Blender, into a directory named after its version",
-    )
-    modes = parser.add_subparsers(dest="mode", required=True, metavar="MODE")
-    shared = _shared_options()
-
-    single = modes.add_parser(Mode.SINGLE, parents=[shared], help="Resave a single model")
-    single.add_argument(
-        "model",
-        type=exisiting_file,
-        metavar="MODEL_FILE",
-        help="Path to the .blend file to resave",
-    )
-
-    every = modes.add_parser(Mode.ALL, parents=[shared], help="Resave every model in a directory")
-    every.add_argument(
-        "models",
-        type=existing_directory,
-        metavar="MODELS_DIR",
-        help="Directory holding the .blend files to resave",
-    )
-    every.add_argument(
-        "--jobs",
-        type=int,
-        default=default_jobs(),
-        metavar="N",
-        help=f"Worker processes to resave with, each running its own Blender (default: {default_jobs()})",
-    )
-
-    return parser.parse_args()
-
-
-def _resolve_files(args: argparse.Namespace) -> list[Path]:
-    match Mode(args.mode):
+def _resolve_files(mode: Mode, source: Path) -> list[Path]:
+    match Mode(mode):
         case Mode.SINGLE:
-            return [args.model]
+            return [source]
         case Mode.ALL:
-            return sorted(f for f in Path(args.models).glob("*.blend") if f.is_file())
+            return sorted(f for f in source.glob("*.blend") if f.is_file())
 
 
-def _resolve_action(args: argparse.Namespace, version: str) -> Action[Path]:
-    args.output.mkdir(exist_ok=True, parents=True)
-    flags = action.DowngradeFlags(args.overwrite)
-    return functools.partial(action.downgrade, flags, args.blender, version, output_dir=args.output)
+def _resolve_action(blender: Path, version: str, output_dir: Path, overwrite: bool) -> Action[Path]:
+    output_dir.mkdir(exist_ok=True, parents=True)
+    return functools.partial(action.downgrade, blender, version, output_dir=output_dir, overwrite=overwrite)
 
 
 def _setup_worker(queue: LogQueue, log_level: str) -> None:
     setup_worker_logger(queue, LoggerConfig(level=log_level))
 
 
-def main() -> int:
-    args = _parse_args()
-    setup_root_logger(LoggerConfig(level=args.log_level))
-
+def _run(
+    mode: Mode,
+    source: Path,
+    blender: Path,
+    output_dir: Path,
+    overwrite: bool,
+    jobs: int,
+    log_level: str,
+) -> None:
+    setup_root_logger(LoggerConfig(level=log_level))
     try:
-        version = blender_version(args.blender)
+        version = blender_version(blender)
     except BlenderError as e:
         logger.error(f"Could not resolve the version to downgrade to: {e}")
-        return 1
+        raise typer.Exit(1) from e
 
-    files, action_to_run = _resolve_files(args), _resolve_action(args, version)
-    if Mode(args.mode) == Mode.SINGLE or args.jobs == 1:
-        return run_stage(
-            files,
-            action_to_run,
-            errors=[BlenderError],
-            label="Downgrade",
-            describe=lambda file: file.stem,
+    files = _resolve_files(mode, source)
+    action_to_run = _resolve_action(blender, version, output_dir, overwrite)
+    if mode == Mode.SINGLE or jobs == 1:
+        raise typer.Exit(
+            run_stage(
+                files,
+                action_to_run,
+                errors=[BlenderError],
+                label="Downgrade",
+                describe=lambda file: file.stem,
+            )
         )
 
-    return run_stage_parallel(
-        files,
-        action_to_run,
-        errors=[BlenderError],
-        label="Downgrade",
-        describe=lambda file: file.stem,
-        use_progress=True,
-        jobs=max(1, min(args.jobs, len(files))),
-        initializer=_setup_worker,
-        initargs=(args.log_level,),
-    )
+    with rich_progress_bar() as progress:
+        raise typer.Exit(
+            run_stage_parallel(
+                files,
+                action_to_run,
+                errors=[BlenderError],
+                label="DOWNGRADING",
+                describe=lambda file: file.stem,
+                progress=progress,
+                jobs=max(1, min(jobs, len(files))),
+                initializer=_setup_worker,
+                initargs=(log_level,),
+            )
+        )
+
+
+app = typer.Typer(
+    name="downgrade",
+    help="Resave standardized models with an older Blender, into a directory named after its version.",
+)
+
+ModelFile = Annotated[
+    Path,
+    typer.Argument(
+        help="Path to the .blend file to resave",
+        metavar="<model_file>",
+        exists=True,
+        dir_okay=False,
+        file_okay=True,
+    ),
+]
+ModelsDir = Annotated[
+    Path,
+    typer.Argument(
+        help="Directory holding the .blend files to resave",
+        metavar="<models_dir>",
+        exists=True,
+        dir_okay=True,
+        file_okay=False,
+    ),
+]
+Blender = Annotated[
+    Path,
+    typer.Option(
+        "--blender",
+        "-b",
+        help="Blender to resave with, either its executable or the directory holding it",
+        metavar="<blender>",
+        exists=True,
+    ),
+]
+OutputDir = Annotated[
+    Path,
+    typer.Option(
+        "--output-dir",
+        "-o",
+        help="Output directory where the resaved models are saved, created if missing",
+        dir_okay=True,
+        file_okay=False,
+    ),
+]
+Overwrite = Annotated[
+    bool,
+    typer.Option(
+        "--overwrite",
+        "-ow",
+        help="Resave file even if output already exists",
+        metavar="<flag>",
+    ),
+]
+Jobs = Annotated[
+    int,
+    typer.Option(
+        "--jobs",
+        "-j",
+        help="Worker processes to resave with, each running its own Blender",
+        min=1,
+    ),
+]
+LogLevel = Annotated[
+    str,
+    typer.Option(
+        "--log-level",
+        "-ll",
+        help="Logging level",
+        metavar="<log-level>",
+    ),
+]
+
+
+@app.command(help="Resave a single model")
+def single(
+    model: ModelFile,
+    blender: Blender,
+    output_dir: OutputDir,
+    overwrite: Overwrite = False,
+    log_level: LogLevel = "INFO",
+) -> None:
+    _run(Mode.SINGLE, model, blender, output_dir, overwrite, 1, log_level)
+
+
+@app.command(name="all", help="Resave every model in a directory")
+def every(
+    models: ModelsDir,
+    blender: Blender,
+    output_dir: OutputDir,
+    overwrite: Overwrite = False,
+    jobs: Jobs = DEFAULT_JOBS,
+    log_level: LogLevel = "INFO",
+) -> None:
+    _run(Mode.ALL, models, blender, output_dir, overwrite, jobs, log_level)
+
+
+def main() -> None:
+    app()
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    main()

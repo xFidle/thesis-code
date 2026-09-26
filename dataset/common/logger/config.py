@@ -11,7 +11,8 @@ QUIET_LOGGERS = ("urllib3", "charset_normalizer", "httpx", "httpcore", "asyncio"
 @dataclass
 class LoggerConfig:
     level: str = logging.getLevelName(logging.INFO)
-    format_string: str = "[%(levelname)s] [%(asctime)s]:%(scope)s %(message)s"
+    format_string: str = "%(levelname)s [%(asctime)s]:%(scope)s %(message)s"
+    date_format: str = "%Y-%m-%d %H:%M:%S"
     quiet_loggers: tuple[str, ...] = QUIET_LOGGERS
     quiet_level: str = logging.getLevelName(logging.WARNING)
 
@@ -26,7 +27,7 @@ def setup_root_logger(config: LoggerConfig) -> None:
     logger.handlers.clear()
     handler = logging.StreamHandler()
     handler.setLevel(config.level)
-    handler.setFormatter(ColoredFormatter(fmt=config.format_string, extra_scopes=[]))
+    handler.setFormatter(ColoredFormatter(fmt=config.format_string, extra_scopes=[], datefmt=config.date_format))
     logger.setLevel(config.level)
     logger.addHandler(handler)
     silence_third_party_loggers(config)

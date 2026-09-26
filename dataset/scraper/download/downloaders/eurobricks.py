@@ -13,7 +13,7 @@ from bs4 import BeautifulSoup, Tag
 
 from scraper.download.downloader import Downloader
 from scraper.download.exceptions import InvalidContentTypeError
-from scraper.download.models import DownloadMetadata, ProgressInfo, ProgressTracker
+from scraper.download.models import DownloadMetadata, ProgressTracker
 from scraper.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound
 from scraper.models import SourceName
 
@@ -127,9 +127,9 @@ class EurobricksBlueprint(Downloader, register=False):
         that hosts them, every post is parsed for the URLs of all its sets, and only then are the files pulled.
         Phase one decides what is reachable, so a set lost there is 'not attempted' rather than a failure.
         """
-        tracker = ProgressTracker(info=ProgressInfo(total=len(set_ids)), logger=self.logger)
+        tracker = self._tracker(len(set_ids))
         if not set_ids:
-            return tracker.info.to_metadata()
+            return tracker.to_metadata()
 
         posts = self._group_by_post(set_ids)
         async with aiohttp.ClientSession() as session:
@@ -145,7 +145,7 @@ class EurobricksBlueprint(Downloader, register=False):
             ]
             _ = await asyncio.gather(*download_tasks)
 
-        return tracker.info.to_metadata()
+        return tracker.to_metadata()
 
     @override
     async def dry_run(self, set_ids: list[str]) -> list[str]:
@@ -154,7 +154,7 @@ class EurobricksBlueprint(Downloader, register=False):
         still runs the resolving phase of 'download_batch' and stops before anything is written to disk.
         The reported ids let the caller see what the next source in line would be left to cover.
         """
-        dummy_tracker = ProgressTracker(info=ProgressInfo(total=len(set_ids)), logger=self.logger)
+        dummy_tracker = ProgressTracker(total=len(set_ids), logger=self.logger)
         posts = self._group_by_post(set_ids)
         async with aiohttp.ClientSession() as session:
             collect_tasks = [
@@ -164,7 +164,7 @@ class EurobricksBlueprint(Downloader, register=False):
             collected = await asyncio.gather(*collect_tasks)
             downloaded_sets = [s for post_sets in collected for s in post_sets]
 
-        self.logger.info(f"Not found {dummy_tracker.info.not_attempted} sets while searching")
+        self.logger.info(f"Not found {dummy_tracker.not_attempted} sets while searching")
         return [x.set_id for x in downloaded_sets]
 
     def _group_by_post(self, set_ids: list[str]) -> dict[str, list[str]]:
@@ -190,7 +190,7 @@ class EurobricksBlueprint(Downloader, register=False):
                 self.logger.debug(f"Found download url {download_url!r} for {set_id!r}")
 
             except HTMLError as e:
-                tracker.not_attempted(set_id, str(e))
+                tracker.skipped(set_id, str(e))
 
         return collected
 
@@ -203,7 +203,7 @@ class EurobricksBlueprint(Downloader, register=False):
         self, downloaded_set: DownloadedSet, session: aiohttp.ClientSession, output_dir: Path, tracker: ProgressTracker
     ) -> None:
         try:
-            download_timeout = aiohttp.ClientTimeout(total=30_000)
+            download_timeout = aiohttp.ClientTimeout(total=3)
             async with session.get(downloaded_set.direct_download_url, timeout=download_timeout) as response:
                 response.raise_for_status()
                 expected_type = "application/octet-stream"

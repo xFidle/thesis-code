@@ -10,6 +10,7 @@ import typer
 from fake_useragent import UserAgent
 
 from common.logger import LoggerConfig, setup_root_logger
+from common.progress import rich_progress_bar
 from common.runner import Action, run_stage
 from scraper.exceptions import HTMLError
 from scraper.lists import Source, action, get_source_by_name
@@ -72,15 +73,16 @@ def scrape(sources: Sources, output_dir: OutputDir, log_level: LogLevel = "INFO"
     with requests.Session() as session:
         ua = UserAgent()
         session.headers["User-Agent"] = str(ua.chrome)
-        raise typer.Exit(
-            run_stage(
-                _resolve_sources(cast(list[SourceName], sources)),
-                _resolve_action(output_dir, session),
-                errors=[HTMLError, requests.RequestException],
-                label="Scraping",
-                use_progress=True,
+        with rich_progress_bar() as progress:
+            raise typer.Exit(
+                run_stage(
+                    _resolve_sources(cast(list[SourceName], sources)),
+                    _resolve_action(output_dir, session),
+                    errors=[HTMLError, requests.RequestException],
+                    label="SCRAPING",
+                    progress=progress,
+                )
             )
-        )
 
 
 def main() -> None:

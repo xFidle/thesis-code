@@ -52,5 +52,5 @@ def test_a_downloader_indexes_the_catalog_it_was_given_by_set_id(
     overview: OverviewFactory, catalog: CatalogFactory
 ) -> None:
     sets = [overview("75192"), overview("10179")]
-    downloader = StubDownloader(catalog(*sets))
+    downloader = StubDownloader(catalog(*sets), None)
     assert downloader.catalog_as_dict == {"75192": sets[0], "10179": sets[1]}

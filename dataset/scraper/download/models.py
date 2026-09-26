@@ -1,6 +1,8 @@
+from __future__ import annotations
+
 import logging
-import time
 from collections import Counter
+from collections.abc import Callable
 from dataclasses import dataclass, field
 
 
@@ -44,59 +46,33 @@ class DownloadMetadata:
 
 
 @dataclass
-class ProgressInfo:
+class ProgressTracker:
     """
-    Mutable counters a batch accumulates while it runs, frozen into DownloadMetadata once it ends.
-    Shared by every worker of a batch, so only the tracker that owns it should write to it.
+    Owns the per-set counters of one batch and moves its progress bar as sets finish.
+    Shared by every worker of a batch, so only the tracker should write to the counters.
     """
 
     total: int
+    logger: logging.LoggerAdapter[logging.Logger]
+    advance: Callable[[], None] = lambda: None
     successes: int = 0
     not_attempted: int = 0
     failure_kinds: Counter[str] = field(default_factory=Counter)
 
-    def to_metadata(self) -> DownloadMetadata:
-        return DownloadMetadata(self.total, self.successes, self.failure_kinds, self.not_attempted)
-
-
-@dataclass
-class ProgressTracker:
-    """
-    Owns the per-set counters and decides when progress is worth a log line.
-    Pacing is time-based, so concurrent workers cannot flood or skip the output.
-    """
-
-    info: ProgressInfo
-    logger: logging.LoggerAdapter[logging.Logger]
-    every_seconds: float = 5.0
-    _started: float = field(default_factory=time.monotonic, init=False)
-    _last_log: float = field(default_factory=time.monotonic, init=False)
-
     def succeeded(self, set_id: str) -> None:
-        self.info.successes += 1
+        self.successes += 1
         self.logger.debug(f"Downloaded set {set_id!r}")
-        self._log_progress()
+        self.advance()
 
     def failed(self, set_id: str, kind: str, reason: str) -> None:
-        self.info.failure_kinds[kind] += 1
+        self.failure_kinds[kind] += 1
         self.logger.warning(f"Failed to download set {set_id!r}: {kind}: {reason}")
-        self._log_progress()
+        self.advance()
 
-    def not_attempted(self, set_id: str, reason: str) -> None:
-        self.info.not_attempted += 1
+    def skipped(self, set_id: str, reason: str) -> None:
+        self.not_attempted += 1
         self.logger.warning(f"Not attempted to download set {set_id!r}: {reason}")
+        self.advance()
 
-    def _log_progress(self) -> None:
-        now = time.monotonic()
-        if now - self._last_log < self.every_seconds:
-            return
-        self._last_log = now
-
-        done = self.info.successes + sum(self.info.failure_kinds.values())
-        elapsed = now - self._started
-        rate = done / elapsed if elapsed else 0.0
-        eta = (self.info.total - done) / rate if rate else float("inf")
-        self.logger.info(
-            f"{done}/{self.info.total} done, {self.info.successes} ok, "
-            f"{done - self.info.successes} failed, {rate * 60:.0f}/min, eta {eta / 60:.0f}m"
-        )
+    def to_metadata(self) -> DownloadMetadata:
+        return DownloadMetadata(self.total, self.successes, self.failure_kinds, self.not_attempted)

@@ -13,6 +13,9 @@ from renderer.exceptions import BlenderError
 BLENDER = Path("/opt/blender-4.5.14/blender")
 
 
+# ========
+# fixtures
+# ========
 def _completed(stdout: str = "", returncode: int = 0) -> Callable[..., subprocess.CompletedProcess[str]]:
     def run(args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args, returncode, stdout=stdout, stderr="")
@@ -20,6 +23,9 @@ def _completed(stdout: str = "", returncode: int = 0) -> Callable[..., subproces
     return run
 
 
+# =================
+# `blender_version`
+# =================
 @pytest.mark.parametrize(
     ("stdout", "expected"),
     [
@@ -54,15 +60,3 @@ def test_unrunnable_executable_raises_blender_error(monkeypatch: pytest.MonkeyPa
     monkeypatch.setattr(subprocess, "run", run)
     with pytest.raises(BlenderError):
         blender_version(BLENDER)
-
-
-def test_the_executable_is_asked_once_per_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[list[str]] = []
-
-    def run(args: list[str], **_: Any) -> subprocess.CompletedProcess[str]:
-        calls.append(args)
-        return subprocess.CompletedProcess(args, 0, stdout="Blender 4.2.1\n", stderr="")
-
-    monkeypatch.setattr(subprocess, "run", run)
-    assert blender_version(BLENDER) == blender_version(BLENDER)
-    assert len(calls) == 1

@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import logging
 from collections import Counter
 
 import pytest
 
-from scraper.download.models import DownloadMetadata, ProgressInfo
+from scraper.download.models import DownloadMetadata, ProgressTracker
+
+_LOGGER = logging.LoggerAdapter(logging.getLogger(__name__))
 
 
 # ===========================
@@ -81,21 +84,29 @@ def test_summary_reports_every_counter_and_orders_failure_kinds_by_how_often_the
     assert metadata.summary == expected
 
 
-# ==========================
-# `ProgressInfo.to_metadata`
-# ==========================
+# =============================
+# `ProgressTracker.to_metadata`
+# =============================
 def test_to_metadata_carries_every_counter_across() -> None:
-    info = ProgressInfo(total=10, successes=4, not_attempted=3, failure_kinds=Counter({"HTTPError": 2, "OSError": 1}))
-    assert info.to_metadata() == DownloadMetadata(
+    tracker = ProgressTracker(total=10, logger=_LOGGER)
+    for set_id in ("1", "2", "3", "4"):
+        tracker.succeeded(set_id)
+    tracker.failed("5", "HTTPError", "404")
+    tracker.failed("6", "HTTPError", "500")
+    tracker.failed("7", "OSError", "disk full")
+    for set_id in ("8", "9", "10"):
+        tracker.skipped(set_id, "not found")
+
+    assert tracker.to_metadata() == DownloadMetadata(
         total=10, successes=4, failure_kinds=Counter({"HTTPError": 2, "OSError": 1}), not_attempted=3
     )
 
 
-# ===============
-# `ProgressInfo`
-# ===============
-def test_each_progress_info_gets_its_own_failure_kinds() -> None:
-    first = ProgressInfo(total=10)
-    second = ProgressInfo(total=10)
-    first.failure_kinds["HTTPError"] += 1
+# ==================
+# `ProgressTracker`
+# ==================
+def test_each_tracker_gets_its_own_failure_kinds() -> None:
+    first = ProgressTracker(total=10, logger=_LOGGER)
+    second = ProgressTracker(total=10, logger=_LOGGER)
+    first.failed("1", "HTTPError", "404")
     assert second.failure_kinds == Counter[str]()

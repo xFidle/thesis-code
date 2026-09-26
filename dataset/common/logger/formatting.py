@@ -7,6 +7,7 @@ _RESET_SEQ = "\033[0m"
 _COLOR_SEQ = "\033[1;%dm"
 _RED, _GREEN, _YELLOW, _BLUE, _CYAN = 1, 2, 3, 4, 6
 _COLORS = {"WARNING": _YELLOW, "INFO": _GREEN, "DEBUG": _BLUE, "CRITICAL": _RED, "ERROR": _RED}
+_LEVELNAME_WIDTH = max(len(levelname) for levelname in _COLORS)
 
 
 class ScopePosition(StrEnum):
@@ -15,8 +16,8 @@ class ScopePosition(StrEnum):
 
 
 class ColoredFormatter(logging.Formatter):
-    def __init__(self, fmt: str, extra_scopes: list[str]) -> None:
-        super().__init__(fmt)
+    def __init__(self, fmt: str, extra_scopes: list[str], datefmt: str | None = None) -> None:
+        super().__init__(fmt, datefmt)
         self.extra_scopes = list(extra_scopes)
 
     def format(self, record: logging.LogRecord) -> str:
@@ -25,8 +26,9 @@ class ColoredFormatter(logging.Formatter):
         scopes = [*([scope] if scope is not None else []), *self.extra_scopes]
 
         color = _COLOR_SEQ % (30 + _COLORS.get(levelname, 0))
+        padding_left, padding_right = self._caluclate_padding(record.levelname)
 
-        record.levelname = f"{color}{levelname}{_RESET_SEQ}"
+        record.levelname = f"{padding_left * ' '}{color}{levelname}{_RESET_SEQ}{padding_right * ' '}"
         record.scope = f" {' '.join(f'[{scope}]' for scope in scopes)}" if scopes else ""
 
         try:
@@ -39,6 +41,16 @@ class ColoredFormatter(logging.Formatter):
         asctime = super().formatTime(record, datefmt)
         color = _COLOR_SEQ % (30 + _CYAN)
         return f"{color}{asctime}{_RESET_SEQ}"
+
+    @staticmethod
+    def _caluclate_padding(level: str) -> tuple[int, int]:
+        space_left = _LEVELNAME_WIDTH - len(level)
+        padding = space_left // 2
+        if space_left % 2 == 0:
+            padding_left, padding_right = padding, padding
+        else:
+            padding_left, padding_right = padding + 1, padding
+        return padding_left, padding_right
 
 
 class LoggerScope:

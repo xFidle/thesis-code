@@ -2,29 +2,15 @@ from __future__ import annotations
 
 import logging
 import os
-import sys
-from collections.abc import Awaitable, Callable, Generator, Iterable, Sequence, Sized
+from collections.abc import Awaitable, Callable, Iterable, Sequence, Sized
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
-from contextlib import contextmanager
 from dataclasses import dataclass
-from itertools import chain
 from multiprocessing import get_context
-from typing import Any, cast
+from typing import Any
 
-from rich.console import Console
-from rich.progress import (
-    BarColumn,
-    MofNCompleteColumn,
-    Progress,
-    ProgressColumn,
-    TaskProgressColumn,
-    TextColumn,
-    TimeElapsedColumn,
-    TimeRemainingColumn,
-)
-
-from common.logger import redirect_root_logging, worker_log_listener
+from common.logger import worker_log_listener
+from common.progress import StageProgress
 from common.timer import timed
 
 logger = logging.getLogger(__name__)
@@ -39,29 +25,6 @@ UNFLAGGED = False
 
 def _total(items: Iterable[Any]) -> int | None:
     return len(items) if isinstance(items, Sized) else None
-
-
-@contextmanager
-def _progress[T](items: Iterable[T], label: str, total: int | None, enabled: bool) -> Generator[Iterable[T]]:
-    console = Console(stderr=True)
-    if not enabled or not console.is_terminal:
-        yield items
-        return
-
-    columns: list[ProgressColumn] = [
-        TaskProgressColumn(),
-        BarColumn(bar_width=None),
-        MofNCompleteColumn(),
-        TimeElapsedColumn(),
-        TimeRemainingColumn(),
-    ]
-    separator = cast(ProgressColumn, (TextColumn("✦")))
-    components = [x for x in chain.from_iterable([(col, separator) for col in columns])][:-1]
-    progress = Progress(*components)
-    # While live, rich swaps 'sys.stderr' for a proxy that prints above the bar; the root handler
-    # captured the real stream at setup, so it has to be pointed at the proxy explicitly.
-    with progress, redirect_root_logging(sys.stderr):
-        yield progress.track(items, total=total, description=label)
 
 
 @dataclass
@@ -95,7 +58,7 @@ def run_stage[T](
     errors: list[type[Exception]],
     label: str,
     describe: Callable[[T], str] = str,
-    use_progress: bool = False,
+    progress: StageProgress | None = None,
 ) -> int:
     """
     Drive 'action' over every item, keeping the stage-specific parts (what an item is, which errors are
@@ -103,7 +66,8 @@ def run_stage[T](
     back into stays valid.
     """
     results = StageResults()
-    with timed() as timer, _progress(items, label, _total(items), use_progress) as iterable:
+    iterable = progress.track(items, total=_total(items), description=label) if progress else items
+    with timed() as timer:
         for item in iterable:
             name = describe(item)
             try:
@@ -128,11 +92,12 @@ async def run_stage_async[T](
     errors: list[type[Exception]],
     label: str,
     describe: Callable[[T], str] = str,
-    use_progress: bool = False,
+    progress: StageProgress | None = None,
 ) -> int:
     """Same contract as 'run_stage', for stages whose per-item work is awaited."""
     results = StageResults()
-    with timed() as timer, _progress(items, label, _total(items), use_progress) as iterable:
+    iterable = progress.track(items, total=_total(items), description=label) if progress else items
+    with timed() as timer:
         for item in iterable:
             name = describe(item)
             try:
@@ -176,7 +141,7 @@ def run_stage_parallel[T](
     label: str,
     jobs: int,
     describe: Callable[[T], str] = str,
-    use_progress: bool = False,
+    progress: StageProgress | None = None,
     initializer: Callable[..., None] | None = None,
     initargs: tuple[Any, ...] = (),
     max_tasks_per_child: int | None = None,
@@ -195,7 +160,6 @@ def run_stage_parallel[T](
 
     args: tuple[Any, ...] = (log_queue, *initargs)
     with (
-        timed() as timer,
         worker_log_listener(log_queue),
         ProcessPoolExecutor(
             max_workers=jobs,
@@ -208,8 +172,13 @@ def run_stage_parallel[T](
         futures = {pool.submit(_run_one, action, item, errors): item for item in items}
         logger.info(f"{label} running {len(futures)} items over {jobs} workers")
 
-        try:
-            with _progress(as_completed(futures), label, len(futures), use_progress) as iterable:
+        iterable = (
+            progress.track(as_completed(futures), total=_total(items), description=label)
+            if progress
+            else as_completed(futures)
+        )
+        with timed() as timer:
+            try:
                 for future in iterable:
                     name = describe(futures[future])
                     outcome = future.result()
@@ -222,15 +191,14 @@ def run_stage_parallel[T](
                     results.successes += 1
                     logger.debug(f"Processed {name!r} in {outcome.elapsed:.1f}s")
 
-        except BrokenProcessPool as e:
-            unfinished = [describe(item) for future, item in futures.items() if not future.done()]
-            results.failures += len(unfinished)
-            logger.error(f"Worker pool died ({e}), {len(unfinished)} items unprocessed: {unfinished}")
+            except BrokenProcessPool as e:
+                unfinished = [describe(item) for future, item in futures.items() if not future.done()]
+                results.failures += len(unfinished)
+                logger.error(f"Worker pool died ({e}), {len(unfinished)} items unprocessed: {unfinished}")
 
-        results.elapsed = timer.elapsed
-        logger.info(f"{label} results: {results.summary}")
-        return results.exit_code
+            results.elapsed = timer.elapsed
+            logger.info(f"{label} results: {results.summary}")
+            return results.exit_code
 
 
-def default_jobs() -> int:
-    return max(1, (os.process_cpu_count() or 1) // 2)
+DEFAULT_JOBS = max(1, (os.process_cpu_count() or 1) // 2)
