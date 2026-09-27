@@ -1,0 +1,16 @@
+blenderproc:
+ships only python 3.11 
+5.2.1 -> 4.5.x -> 4.2.1 + blenderproc?
+
+- monorepo?
+- another project for rendering using blenderproc?
+
+
+TO FRIDAY
+1. tqdm within downloader (delete ProgressInfo) + click instead of argparse (a bit harder)
+2. add infinite plane to scene
+3. another repo for blenderproc
+4. download blenderproc HDRIs (haven) + textures for plane
+
+WEEKEND
+5. blenderproc rendering pipeline

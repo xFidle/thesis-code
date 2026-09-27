@@ -21,6 +21,7 @@ type Action[T] = Callable[[T], bool]
 type AsyncAction[T] = Callable[[T], Awaitable[bool]]
 
 UNFLAGGED = False
+DEFAULT_JOBS = max(1, (os.process_cpu_count() or 1) // 2)
 
 
 def _total(items: Iterable[Any]) -> int | None:
@@ -80,9 +81,9 @@ def run_stage[T](
                 results.failures += 1
                 logger.error(f"Could not process {name!r}: {e}")
 
-        results.elapsed = timer.elapsed
-        logger.info(f"{label} results: {results.summary}")
-        return results.exit_code
+    results.elapsed = timer.elapsed
+    logger.info(f"{label} results: {results.summary}")
+    return results.exit_code
 
 
 async def run_stage_async[T](
@@ -110,9 +111,9 @@ async def run_stage_async[T](
                 results.failures += 1
                 logger.error(f"Could not process {name!r}: {e}")
 
-        results.elapsed = timer.elapsed
-        logger.info(f"{label} results: {results.summary}")
-        return results.exit_code
+    results.elapsed = timer.elapsed
+    logger.info(f"{label} results: {results.summary}")
+    return results.exit_code
 
 
 @dataclass(frozen=True)
@@ -196,9 +197,6 @@ def run_stage_parallel[T](
                 results.failures += len(unfinished)
                 logger.error(f"Worker pool died ({e}), {len(unfinished)} items unprocessed: {unfinished}")
 
-            results.elapsed = timer.elapsed
-            logger.info(f"{label} results: {results.summary}")
-            return results.exit_code
-
-
-DEFAULT_JOBS = max(1, (os.process_cpu_count() or 1) // 2)
+        results.elapsed = timer.elapsed
+        logger.info(f"{label} results: {results.summary}")
+        return results.exit_code
