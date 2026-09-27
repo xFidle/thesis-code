@@ -87,6 +87,19 @@ def create_bvh_tree(name: str) -> BVHTree:
 
 
 @catch_blender_exception
+def create_inifinite_floor(name: str = "floor") -> None:
+    try:
+        mesh = bpy.data.meshes.new(f"{name}-mesh")
+        bm = bmesh.new()
+        bmesh.ops.create_grid(bm, x_segments=1, y_segments=1, size=10_000)
+        bm.to_mesh(mesh)
+        plane = bpy.data.objects.new(name, mesh)
+        bpy.context.scene.collection.objects.link(plane)
+    finally:
+        bm.free()
+
+
+@catch_blender_exception
 def save_scene_as_file(file: Path) -> None:
     bpy.ops.wm.save_as_mainfile(filepath=str(file), check_existing=False)
 
