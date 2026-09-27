@@ -115,8 +115,9 @@ Blender = Annotated[
     typer.Option(
         "--blender",
         "-b",
-        help="Blender to resave with, either its executable or the directory holding it",
+        help="Path to blender executable",
         metavar="<blender>",
+        dir_okay=False,
         exists=True,
     ),
 ]

@@ -1,10 +1,11 @@
 [project]
-name = "dataset"
+name = "pipelines"
 version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
+    "bpy>=5.2.1",
     "python-dotenv>=1.2.3",
     "rich>=15.0.0",
     "typer>=0.27.2",
@@ -16,13 +17,6 @@ compare = "scraper.comparison.__main__:main"
 download = "scraper.download.__main__:main"
 standardize = "renderer.standardization.__main__:main"
 downgrade = "renderer.downgrade.__main__:main"
-
-[build-system]
-requires = ["hatchling"]
-build-backend = "hatchling.build"
-
-[tool.hatch.build.targets.wheel]
-packages = ["scraper"]
 
 [dependency-groups]
 dev = [
@@ -44,10 +38,6 @@ scraper = [
     "lxml>=6.1.1",
     "playwright>=1.62.0",
     "requests>=2.34.2",
-]
-ml = [
-    "torch>=2.12.0",
-    "torchvision>=0.27.0",
 ]
 
 [tool.pytest.ini_options]

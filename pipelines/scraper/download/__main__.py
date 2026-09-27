@@ -22,7 +22,7 @@ _DOWNLOADABLE = [name for name in SourceName if name != SourceName.STONE_WARS]
 
 
 def _resolve_downloaders_names(values: list[str]) -> list[SourceName]:
-    return registered_downloaders() if "all" in values else [SourceName(name) for name in values]
+    return registered_downloaders() if "all" in values else [SourceName(c.upper()) for c in values]
 
 
 def _resolve_downloaders(names: list[SourceName], lists_dir: Path, progress: StageProgress | None) -> list[Downloader]:
