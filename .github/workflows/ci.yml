@@ -17,12 +17,12 @@ jobs:
   check-scraper:
     uses: ./.github/workflows/python-checks.yml
     with:
-      working-directory: dataset
+      working-directory: pipelines
       groups: dev scraper
       paths: scraper
   check-renderer:
     uses: ./.github/workflows/python-checks.yml
     with:
-      working-directory: dataset
+      working-directory: pipelines
       groups: dev renderer
       paths: renderer
