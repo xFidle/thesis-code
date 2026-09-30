@@ -14,15 +14,21 @@ on:
       - ".github/workflows/python-checks.yml"
 
 jobs:
-  check-scraper:
+  check-pipelines-scraper:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
       groups: dev scraper
       paths: scraper
-  check-renderer:
+  check-pipelines-renderer:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
       groups: dev renderer
+      paths: renderer
+  check-dataset-renderer:
+    uses: ./.github/workflows/python-checks.yml
+    with:
+      working-directory: dataset
+      groups: dev
       paths: renderer
