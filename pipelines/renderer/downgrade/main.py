@@ -86,7 +86,7 @@ def _run(
 
 
 app = typer.Typer(
-    name="downgrade",
+    name="Downgrade",
     help="Resave standardized models with an older Blender, into a directory named after its version.",
 )
 

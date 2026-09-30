@@ -31,7 +31,7 @@ def _resolve_action(output_dir: Path, session: requests.Session) -> Action[Sourc
     return functools.partial(action.scrape, session, output_dir)
 
 
-app = typer.Typer(help="Scrape the lists of sets published by the supported sources.")
+app = typer.Typer(name="Lists", help="Scrape the lists of sets published by the supported sources.")
 
 Sources = Annotated[
     list[str],

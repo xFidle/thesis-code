@@ -128,7 +128,7 @@ class LEGOModel:
                 if (self.parts[i].bbox & self.parts[j].bbox) is None:
                     continue
 
-                if (self.parts[i].mesh & self.parts[j].mesh) is not None:
+                if self.parts[i].mesh & self.parts[j].mesh:
                     adjacency[i].append(j)
                     adjacency[j].append(i)
 

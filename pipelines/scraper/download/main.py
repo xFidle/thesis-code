@@ -61,7 +61,7 @@ async def _run(
 
 
 app = typer.Typer(
-    name="download",
+    name="Download",
     help=(
         "Download the models of the sets held by the reference source. "
         "Sources are tried in the order they are given, and a set already "

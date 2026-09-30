@@ -141,7 +141,6 @@ def standardize(cfg: SharedConfig, flags: StandardizeFlags, input_file: Path, ou
         )
         parent.location = plan.target_location.to_tuple()
         parent.scale = (cast(Vector, parent.scale) * plan.scaling_factor).to_tuple()
-        blender_scene_utils.create_inifinite_floor()
 
         with silence():
             blender_scene_utils.save_scene_as_file(file)

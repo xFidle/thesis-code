@@ -93,7 +93,7 @@ def _run(
 
 
 app = typer.Typer(
-    name="standardize",
+    name="Standardize",
     help="Standardize raw models - keep only the biggest submodel, center and resize to same bounding box.",
 )
 
@@ -123,7 +123,6 @@ Config = Annotated[
         "--config",
         "-c",
         help="File holding the .toml config for standardization",
-        metavar="<config_file>",
         exists=True,
         dir_okay=False,
         file_okay=True,

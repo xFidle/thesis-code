@@ -31,7 +31,7 @@ The stages live in two packages. `scraper` holds `lists`, `compare` and `downloa
 
 Every stage is a package built the same way, so all five behave alike on the command line.
 
-* `__main__.py` owns the command line. It builds a `typer.Typer` app whose options are declared with
+* `main.py` owns the command line. It builds a `typer.Typer` app whose options are declared with
   `Annotated[..., typer.Option(...)]`, turns names given on the command line into items with option callbacks,
   and binds the per-item action to its configuration with `functools.partial`. The command ends with
   `raise typer.Exit(<exit code>)`. Each stage is a console script declared in `pyproject.toml`, run as

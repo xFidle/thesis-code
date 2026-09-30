@@ -4,19 +4,12 @@ version = "0.1.0"
 description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.13"
+
 dependencies = [
-    "bpy>=5.2.1",
     "python-dotenv>=1.2.3",
     "rich>=15.0.0",
     "typer>=0.27.2",
 ]
-
-[project.scripts]
-lists = "scraper.lists.__main__:main"
-compare = "scraper.comparison.__main__:main"
-download = "scraper.download.__main__:main"
-standardize = "renderer.standardization.__main__:main"
-downgrade = "renderer.downgrade.__main__:main"
 
 [dependency-groups]
 dev = [
@@ -40,6 +33,13 @@ scraper = [
     "requests>=2.34.2",
 ]
 
+[project.scripts]
+lists = "scraper.lists.main:main"
+compare = "scraper.comparison.main:main"
+download = "scraper.download.main:main"
+standardize = "renderer.standardization.main:main"
+downgrade = "renderer.downgrade.main:main"
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
@@ -56,4 +56,3 @@ extraPaths = ["."]
 [tool.ruff]
 line-length = 120
 indent-width = 4
-
