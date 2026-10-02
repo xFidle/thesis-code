@@ -1,57 +1,37 @@
-[general]
-seed = 67
-images_per_set = 100
+[config]
+seed = 420
+images = 5
 
-[camera]
-azimuths = 8
-elevation_range = [10, 60]
-roll_range = [-15, 15]
-# Focal length of a full-frame (36 mm sensor) camera, 35 is a typical phone, 85 a portrait lens
-focal_length_mm_range = [28, 70]
-resolution = [512, 512]
-
-[camera.depth_of_field]
-enabled = false
-f_stop_range = [2.8, 16.0]
-
-[backgrounds]
-floor = "assets/models/floor.blend" 
-backdroop = "assets/models/backdrop.blend"
-
-[framing]
-# Share of the image the model fills, 0.7 means its larger side spans 70% of the frame
-fill_range = [0.6, 0.8]
-# Share of the space left free by the model that its center may be moved by
-offset_share = 0.8
-framing_rounds = 3
-
-[lighting]
-hdri_dir = "hdris"
-hdri_strength_range = [0.5, 1.5]
-hdri_rotation_range = [0, 360]
-
-[lighting.extra_lights]
-count_range = [0, 2]
-energy_range = [100, 1000]
-color_temperature_range = [3000, 7000]
-
-[floor]
-texture_dir = "textures"
-# Chance of rendering the floor, otherwise the model floats in front of the HDRI
-probability = 0.9
-texture_scale_range = [0.5, 2.0]
-rotation_range = [0, 360]
-roughness_range = [0.3, 0.9]
-
-
-[render]
+[config.render]
 engine = "CYCLES"
 device = "GPU"
 denoiser = "OPTIX"
 samples = 1024
-max_bounces = 3
 
-[output]
-dir = "output"
-formats = ["hdf5"]
-passes = ["rgb", "depth", "normals", "segmentation"]
+[config.output]
+format = ["hdf5"]
+passes = ["rgb"]
+
+[config.camera_properties]
+resolution = [512, 512]
+focal_length_mm_range = [30, 70]
+f_stop_range = [2.0, 16.0]
+
+[config.camera_position]
+azimuths = 8
+framing_rounds = 5
+offset_share = 0.8
+offset_range = [0.5, 0.5]
+fill_range = [0.6, 0.9]
+elevation_range_deg = [10, 60]
+roll_range_deg = [-15, 15]
+
+[config.assets]
+floor = ["assets/models/floor.blend", "floor"]
+backdrop = ["assets/models/backdrop.blend", "backdrop"]
+hdris = "assets/hdris"
+
+[config.hdri]
+strength_range = [0.5, 1.5]
+rotation_range = [0, 360]
+

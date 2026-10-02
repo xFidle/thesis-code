@@ -36,6 +36,9 @@ dev = [
     "ruff>=0.16.5",
 ]
 
+[project.scripts]
+pipeline = "renderer.main:main"
+
 [tool.uv.sources]
 blenderproc = { path = "blenderproc", editable = true }
 
