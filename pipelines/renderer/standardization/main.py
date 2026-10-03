@@ -149,11 +149,21 @@ DryRun = Annotated[
 ]
 SkipSuspicious = Annotated[
     bool,
-    typer.Option("--skip-suspicious", "-ss", help="Do not process sets marked as suspicious", metavar="<flag>"),
+    typer.Option(
+        "--skip-suspicious",
+        "-ss",
+        help="Do not process sets marked as suspicious",
+        metavar="<flag>",
+    ),
 ]
 Overwrite = Annotated[
     bool,
-    typer.Option("--overwrite", "-ow", help="Process file even if output already exists", metavar="<flag>"),
+    typer.Option(
+        "--overwrite",
+        "-ow",
+        help="Process file even if output already exists",
+        metavar="<flag>",
+    ),
 ]
 Jobs = Annotated[
     int,
