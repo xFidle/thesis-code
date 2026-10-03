@@ -112,6 +112,7 @@ def _setup_blenderproc(renderer_cfg: RenderConfig, output_cfg: OutputConfig) -> 
 
 
 def _to_png(img: npt.NDArray[Any]) -> Image.Image:
+    # todo: there is something off to be honest, this does not work as expected
     if img.dtype == np.uint8:
         return Image.fromarray(img)
     if img.ndim == 3:
