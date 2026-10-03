@@ -1,14 +1,27 @@
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from pathlib import Path
 
+import bpy
 import numpy as np
 import numpy.typing as npt
 from scipy.spatial import ConvexHull
 
-if TYPE_CHECKING:
-    import blenderproc as bproc
+import blenderproc as bproc
+
+
+@contextmanager
+def model(file: Path) -> Iterator[ModelOutline]:
+    objs = bproc.loader.load_blend(str(file))
+    try:
+        yield ModelOutline.from_meshes([o for o in objs if isinstance(o, bproc.types.MeshObject)])
+    finally:
+        bproc.object.delete_multiple(objs, remove_all_offspring=True)
+        # Free mesh/material data left behind by the deleted model
+        bpy.data.orphans_purge(do_recursive=True)  # pyright: ignore[reportCallIssue]
 
 
 @dataclass(frozen=True)
