@@ -12,6 +12,7 @@ from scraping.lists.models import ScrapeResult
 from scraping.models import SourceName
 
 Registry: TypeAlias = "dict[SourceName, type[Source]]"
+
 _REGISTRY: Registry = {}
 
 
