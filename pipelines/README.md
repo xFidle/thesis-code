@@ -14,7 +14,7 @@ flowchart TD
     reports["Coverage of the reference by each source"]
     raw["Raw models (.ldr, .mpd, .l3b, .lxf, .zmbx)"]
     scenes["Standardized .blend scenes (main submodel, centered, scaled)"]
-    images["Dataset images (randomzied camera, lighitnig, background, materials etc.)"]
+    images["Dataset images (randomized camera, lighitnig, background, materials etc.)"]
 
     sites -->|lists| catalogs
     catalogs -->|compare| reports
