@@ -1,4 +1,3 @@
-# pyright: basic
 from __future__ import annotations
 
 import functools
@@ -11,19 +10,19 @@ from typing import Annotated, Any
 
 import typer
 
-import blenderproc as bproc
+from common.streams import silence
+
+with silence():
+    import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 from common.logger import LoggerConfig, setup_root_logger
 from common.progress import rich_progress_bar
 from common.runner import Action, run_stage
-from common.streams import silence
 from rendering.dataset import action
 from rendering.dataset.config import Device, OutputConfig, PipelineConfig, RenderConfig
 from rendering.dataset.environment import Library
 from rendering.exceptions import RenderError
 
 logger = logging.getLogger(__name__)
-
-MANIFEST_FILE = "manifest.json"
 
 
 class Mode(StrEnum):
@@ -58,7 +57,7 @@ def _write_manifest(config_file: Path, output_dir: Path) -> None:
     }
     output_dir.mkdir(exist_ok=True, parents=True)
 
-    manifest_file = output_dir / MANIFEST_FILE
+    manifest_file = output_dir / "manifest.json"
     if manifest_file.exists() and json.loads(manifest_file.read_text())["config"] != manifest["config"]:
         logger.warning(f"{output_dir} already holds images rendered with a different config")
     manifest_file.write_text(json.dumps(manifest, indent=2))
@@ -178,7 +177,7 @@ def every(
 
 
 def main() -> None:
-    # TODO: apply config + hdri config + physcics + textures + dust + materials
+    # todo: apply config + hdri config + physcics + textures + dust + materials
     app()
 
 

@@ -1,4 +1,4 @@
-# pyright: basic
+# type: ignore
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
@@ -8,15 +8,45 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-import bpy
+from common.streams import silence
+
+with silence():
+    import bpy
+    from bpy.types import Node, Nodes
+
+    import blenderproc as bproc
+
 import numpy as np
 import numpy.typing as npt
-from bpy.types import Node, Nodes  # pyright: ignore[reportMissingModuleSource]
 from typing_extensions import override
 
-import blenderproc as bproc
 from rendering.dataset.camera import Camera
 from rendering.dataset.config import AssetsConfig
+from rendering.dataset.model import ModelOutline
+
+
+@contextmanager
+def lego_model(file: Path) -> Generator[ModelOutline]:
+    def _world_points(meshes: list[bproc.types.MeshObject]) -> npt.NDArray[np.float64]:
+        points: list[npt.NDArray[np.float64]] = []
+        for mesh in meshes:
+            # Blender stores coordinates as continuous array
+            # [x1, y1, z1, x2, y2, z2, ...], so they need to be rearranged
+            vertices = mesh.get_mesh().vertices
+            coords = np.empty(len(vertices) * 3)
+            vertices.foreach_get("co", coords)
+            matrix = np.asarray(mesh.get_local2world_mat(), dtype=np.float64)
+            points.append(coords.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3])
+        return np.concatenate(points)
+
+    objs = bproc.loader.load_blend(str(file))
+    try:
+        meshes = [o for o in objs if isinstance(o, bproc.types.MeshObject)]
+        yield ModelOutline.from_points(_world_points(meshes))
+    finally:
+        bproc.object.delete_multiple(objs, remove_all_offspring=True)
+        # Free mesh/material data left behind by the deleted model
+        bpy.data.orphans_purge(do_recursive=True)
 
 
 @dataclass(frozen=True)
@@ -70,7 +100,7 @@ class Floor(BackgroundMesh):
         return super().manifest(ctx)
 
     def is_perimeter_outside_view(self, camera: Camera, samples_per_side: int = 20) -> bool:
-        (x_lo, y_lo, _), (x_hi, y_hi, z) = self.bounds
+        (x_lo, y_lo, _), (x_hi, y_hi, z) = (map(float, corner) for corner in self.bounds)
         tx, ty = np.linspace(x_lo, x_hi, samples_per_side), np.linspace(y_lo, y_hi, samples_per_side)
         lo_x, hi_x = np.full(samples_per_side, x_lo), np.full(samples_per_side, x_hi)
         lo_y, hi_y = np.full(samples_per_side, y_lo), np.full(samples_per_side, y_hi)

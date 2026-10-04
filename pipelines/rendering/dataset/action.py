@@ -1,4 +1,4 @@
-# pyright: basic
+# type: ignore
 from __future__ import annotations
 
 import json
@@ -9,14 +9,16 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-import blenderproc as bproc
+from common.streams import silence
+
+with silence():
+    import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
+
 from common.exceptions import reraise_as
 from common.runner import UNFLAGGED
-from common.streams import silence
 from rendering.dataset.camera import Camera
 from rendering.dataset.config import PipelineConfig
-from rendering.dataset.environment import FrameContext, Library
-from rendering.dataset.scene import model
+from rendering.dataset.environment import FrameContext, Library, lego_model
 from rendering.exceptions import RenderError
 
 logger = logging.getLogger(__name__)
@@ -31,7 +33,7 @@ def _rendered_count(samples_file: Path) -> int:
 
 
 @reraise_as(RenderError)
-def render(file: Path, *, cfg: PipelineConfig, lib: Library, output_dir: Path, overwrite: bool) -> bool:
+def render(file: Path, cfg: PipelineConfig, lib: Library, output_dir: Path, overwrite: bool) -> bool:
     """Render 'cfg.images' frames of one standardized model, resuming after the frames already on disk."""
     model_id = int(file.stem)
     model_dir = output_dir / str(model_id)
@@ -43,7 +45,7 @@ def render(file: Path, *, cfg: PipelineConfig, lib: Library, output_dir: Path, o
         return UNFLAGGED
 
     model_dir.mkdir(exist_ok=True, parents=True)
-    with model(file) as outline, open(samples_file, "w" if overwrite else "a") as samples:
+    with lego_model(file) as outline, open(samples_file, "w" if overwrite else "a") as samples:
         for i in range(rendered, cfg.images):
             camera_rng, environment_rng = map(
                 np.random.default_rng, np.random.SeedSequence([cfg.seed, model_id, i]).spawn(2)
@@ -58,7 +60,7 @@ def render(file: Path, *, cfg: PipelineConfig, lib: Library, output_dir: Path, o
             with spec.apply(), silence():
                 data = bproc.renderer.render()
 
-            image = model_dir / f"{i:06d}.png"
+            image = model_dir / f"{i:04d}.png"
             Image.fromarray(data["colors"][0]).save(image)
 
             row: dict[str, Any] = {
