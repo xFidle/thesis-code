@@ -1,15 +1,11 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TypeAlias
 
 import pytest
 
 import scraping.download.downloader as downloader_module
-from scraping.download.downloader import Downloader
-from scraping.models import SourceName
-
-Registry: TypeAlias = dict[SourceName, type[Downloader]]
+from scraping.download.downloader import Registry
 
 
 @pytest.fixture
