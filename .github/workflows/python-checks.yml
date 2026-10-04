@@ -46,16 +46,16 @@ jobs:
           for group in $GROUPS; do args="$args --group $group"; done
           uv sync --frozen $args
 
-      - name: Ruff lint
+      - name: Run linting check
         run: uv run ruff check ${{ inputs.paths }}
 
-      - name: Ruff format check
+      - name: Run formatting check
         run: uv run ruff format --check ${{ inputs.paths }}
 
-      - name: basedpyright
+      - name: Run typechecker
         run: uv run basedpyright ${{ inputs.paths }}
 
-      - name: pytest
+      - name: Run tests
         env:
           PATHS: ${{ inputs.paths }}
         run: |

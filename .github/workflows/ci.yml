@@ -14,18 +14,27 @@ on:
       - ".github/workflows/python-checks.yml"
 
 jobs:
+  check-pipelines-common:
+    uses: ./.github/workflows/python-checks.yml
+    with:
+      working-directory: pipelines
+      groups: dev
+      paths: common
+
   check-pipelines-scraping:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
       groups: dev scraping
       paths: scraping
+
   check-pipelines-preprocessing:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
       groups: dev preprocessing
       paths: preprocessing
+
   check-pipelines-rendering:
     uses: ./.github/workflows/python-checks.yml
     with:
