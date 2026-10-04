@@ -12,9 +12,9 @@ flowchart TD
     sites["Source sites:<br/>STONE_WARS<br/>EUROBRICKS<br/>MECABRICKS<br/>SEYMOURIA"]
     catalogs["One catalog of sets per source"]
     reports["Coverage of the reference by each source"]
-    raw["Raw models:<br/>.ldr .mpd .l3b<br/>.lxf<br/>.zmbx"]
-    scenes["Standardized .blend scenes:<br/>main submodel, centered, scaled,<br/>standing on a floor plane"]
-    images["Dataset images:<br/>randomized camera, background<br/>and lighting, with bounding boxes"]
+    raw["Raw models (.ldr, .mpd, .l3b, .lxf, .zmbx)"]
+    scenes["Standardized .blend scenes (main submodel, centered, scaled)"]
+    images["Dataset images (randomzied camera, lighitnig, background, materials etc.)"]
 
     sites -->|lists| catalogs
     catalogs -->|compare| reports
