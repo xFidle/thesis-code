@@ -19,7 +19,7 @@ jobs:
     with:
       working-directory: pipelines
       groups: dev scraping
-      paths: common scraping
+      paths: scraping
   check-pipelines-preprocessing:
     uses: ./.github/workflows/python-checks.yml
     with:
