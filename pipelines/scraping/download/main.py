@@ -11,8 +11,8 @@ import typer
 from common.logger import LoggerConfig, scoped_logger, setup_root_logger
 from common.progress import StageProgress, rich_progress_bar
 from common.runner import AsyncAction, run_stage_async
-from scraping.download import Downloader, action, get_downloader_by_name
-from scraping.download.downloader import registered_downloaders
+from scraping.download import action
+from scraping.download.downloader import Downloader, get_downloader_by_name, registered_downloaders
 from scraping.download.exceptions import DownloadError
 from scraping.models import SetsCatalog, SourceName
 

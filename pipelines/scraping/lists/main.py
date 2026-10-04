@@ -13,7 +13,8 @@ from common.logger import LoggerConfig, setup_root_logger
 from common.progress import rich_progress_bar
 from common.runner import Action, run_stage
 from scraping.exceptions import HTMLError
-from scraping.lists import Source, action, get_source_by_name
+from scraping.lists import action
+from scraping.lists.source import Source, get_source_by_name
 from scraping.models import SourceName
 
 logger = logging.getLogger(__name__)

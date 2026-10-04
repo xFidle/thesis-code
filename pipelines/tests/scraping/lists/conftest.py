@@ -10,6 +10,8 @@ from scraping.lists.source import Registry
 
 @pytest.fixture
 def registry() -> Iterator[Registry]:
+    import scraping.lists.sources  # noqa: F401
+
     original = dict(source_module._REGISTRY)
     source_module._REGISTRY.clear()
 

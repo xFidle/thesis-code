@@ -4,13 +4,8 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Protocol, TypeAlias
 
+import numpy as np
 import pytest
-
-from common.streams import silence
-
-with silence():
-    import bpy  # noqa: F401
-    from mathutils import Vector
 
 from preprocessing.standardization.models import BoundingBox, Intersectable, LEGOPart
 
@@ -48,9 +43,9 @@ class BrickFactory(Protocol):
 def box() -> BoxFactory:
 
     def _make(min_corner: Corner, max_corner: Corner) -> BoundingBox:
-        min_v = Vector(min_corner)
-        max_v = Vector(max_corner)
-        return BoundingBox(min_vertex=min_v, max_vertex=max_v, center=(min_v + max_v) / 2)
+        return BoundingBox(
+            min_vertex=np.array(min_corner, dtype=np.float64), max_vertex=np.array(max_corner, dtype=np.float64)
+        )
 
     return _make
 

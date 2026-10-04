@@ -1,9 +1,2 @@
-from preprocessing.standardization.loaders.ldr import LDRLoader
-from preprocessing.standardization.loaders.lxf import LXFLoader
-from preprocessing.standardization.loaders.zmbx import ZMBXLoader
-
-__all__ = [
-    "LDRLoader",
-    "LXFLoader",
-    "ZMBXLoader",
-]
+# Importing a module registers its loaders; 'get_loader_by_file_extension' imports this package on first lookup
+from preprocessing.standardization.loaders import ldr, lxf, zmbx  # noqa: F401

@@ -6,7 +6,7 @@ from pathlib import Path
 import requests
 
 from common.timer import timed
-from scraping.lists import Source
+from scraping.lists.source import Source
 
 logger = logging.getLogger(__name__)
 

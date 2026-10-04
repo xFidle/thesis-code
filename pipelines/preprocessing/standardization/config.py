@@ -3,14 +3,10 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
+import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from common.streams import silence
-
-with silence():
-    from mathutils import Vector
-
-from preprocessing.standardization.models import BoundingBox
+from preprocessing.standardization.models import BoundingBox, Vec3
 
 # The TOML file names keys in kebab case, fields keep Python names and are filled through aliases
 _CONFIG = ConfigDict(frozen=True, populate_by_name=True, extra="forbid")
@@ -25,9 +21,8 @@ class StandardizeConfig(BaseModel):
     target_location: tuple[float, float, float] = Field(default=(0, 0, 0), alias="target-location")
 
     @property
-    def eye_location(self) -> Vector:
-        ts = self.target_size * 2
-        return Vector((ts, ts, ts))
+    def eye_location(self) -> Vec3:
+        return np.full(3, self.target_size * 2, dtype=np.float64)
 
     def scaling_factor(self, bbox: BoundingBox) -> float:
         box_size = bbox.longest_dim

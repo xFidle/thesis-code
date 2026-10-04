@@ -5,8 +5,8 @@ from pathlib import Path
 
 from common.runner import UNFLAGGED
 from common.timer import timed
-from scraping.comparison import compare_against
-from scraping.download import Downloader
+from scraping.comparison.compare import compare_against
+from scraping.download.downloader import Downloader
 from scraping.models import SetsCatalog
 
 logger = logging.getLogger(__name__)

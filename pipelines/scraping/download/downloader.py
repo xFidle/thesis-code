@@ -66,6 +66,12 @@ class Downloader(ABC, DryRunable):
 
 
 def get_downloader_by_name(name: SourceName) -> type[Downloader]:
+    """
+    The downloader registered for 'name'.
+    Downloaders register on import, so they are imported on first lookup.
+    """
+    from scraping.download import downloaders  # noqa: F401
+
     return _REGISTRY[name]
 
 

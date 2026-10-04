@@ -5,20 +5,17 @@ from collections.abc import Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import cast
+
+import numpy as np
 
 from common.logger import scoped_logger
+from common.runner import UNFLAGGED
 from common.streams import silence
+from preprocessing import blender_scene_utils
 from preprocessing.blender_runtime_utils import running_blender_version
 from preprocessing.standardization.config import SharedConfig, StandardizeConfig
-
-with silence():
-    from mathutils import Vector
-
-from common.runner import UNFLAGGED
-from preprocessing import blender_scene_utils
 from preprocessing.standardization.loader import FileExtension, get_loader_by_file_extension
-from preprocessing.standardization.models import LEGOModel
+from preprocessing.standardization.models import LEGOModel, Vec3
 
 logger = logging.getLogger(__name__)
 
@@ -30,7 +27,7 @@ class StandardizationPlan:
     to_keep: LEGOModel
     to_remove: list[LEGOModel]
     scaling_factor: float
-    target_location: Vector
+    target_location: Vec3
 
     @classmethod
     def build(cls, cfg: StandardizeConfig, model: LEGOModel) -> StandardizationPlan:
@@ -39,7 +36,7 @@ class StandardizationPlan:
             to_keep=to_keep,
             to_remove=sorted(to_remove, key=lambda m: len(m.parts), reverse=True),
             scaling_factor=cfg.scaling_factor(to_keep.bbox),
-            target_location=Vector(cfg.target_location),
+            target_location=np.array(cfg.target_location, dtype=np.float64),
         )
 
     @property
@@ -73,11 +70,12 @@ class StandardizationPlan:
             f"keeping {self.kept_parts}/{self.total_parts} ({self.kept_parts / self.total_parts:.0%})",
         )
 
-        dims = self.to_keep.bbox.max_vertex - self.to_keep.bbox.min_vertex
+        dims = "x".join(f"{d:.1f}" for d in self.to_keep.bbox.dimensions)
+        anchor = tuple(np.round(self.to_keep.anchor_location, 2).tolist())
+        target = tuple(np.round(self.target_location, 2).tolist())
         logger.log(
             level,
-            f"{set_id!r}: bbox={dims.x:.1f}x{dims.y:.1f}x{dims.z:.1f} anchor={self.to_keep.anchor_location.to_tuple(2)}, "
-            f"moving to {self.target_location.to_tuple(2)} and scaling by {self.scaling_factor:.4f}",
+            f"{set_id!r}: bbox={dims} anchor={anchor}, moving to {target} and scaling by {self.scaling_factor:.4f}",
         )
 
         for i, submodel in enumerate(self.to_remove):
@@ -139,8 +137,8 @@ def standardize(cfg: SharedConfig, flags: StandardizeFlags, input_file: Path, ou
         parent = blender_scene_utils.create_parentship(
             plan.to_keep.anchor_location, plan.to_keep.blender_parts, name=set_id
         )
-        parent.location = plan.target_location.to_tuple()
-        parent.scale = (cast(Vector, parent.scale) * plan.scaling_factor).to_tuple()
+        parent.location = tuple(plan.target_location.tolist())
+        parent.scale = tuple((np.array(parent.scale) * plan.scaling_factor).tolist())
 
         with silence():
             blender_scene_utils.save_scene_as_file(file)

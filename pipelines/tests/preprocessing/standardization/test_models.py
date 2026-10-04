@@ -3,14 +3,11 @@ from __future__ import annotations
 import math
 from itertools import permutations
 
+import numpy as np
+import numpy.typing as npt
 import pytest
 
-from common.streams import silence
-
-with silence():
-    from mathutils import Matrix, Vector
-
-from preprocessing.standardization.models import BoundingBox, LEGOModel
+from preprocessing.standardization.models import BoundingBox, LEGOModel, Vec3
 from tests.preprocessing.standardization.conftest import BoxFactory, BrickFactory, Corner, PartFactory
 
 
@@ -18,54 +15,72 @@ def _partition(submodels: set[LEGOModel]) -> set[frozenset[str]]:
     return {frozenset(m.blender_parts) for m in submodels}
 
 
-def _cube_corners(low: float, high: float) -> list[Vector]:
-    return [Vector((x, y, z)) for x in (low, high) for y in (low, high) for z in (low, high)]
+def _xyz(vertex: Vec3) -> tuple[float, ...]:
+    return tuple(vertex.tolist())
+
+
+def _cube_corners(low: float, high: float) -> npt.NDArray[np.float64]:
+    return np.array([(x, y, z) for x in (low, high) for y in (low, high) for z in (low, high)], dtype=np.float64)
+
+
+def _translation(x: float, y: float, z: float) -> npt.NDArray[np.float64]:
+    matrix = np.eye(4)
+    matrix[:3, 3] = (x, y, z)
+    return matrix
+
+
+def _rotation_z(angle: float) -> npt.NDArray[np.float64]:
+    c, s = math.cos(angle), math.sin(angle)
+    matrix = np.eye(4)
+    matrix[:2, :2] = ((c, -s), (s, c))
+    return matrix
 
 
 # ==========================
 # `BoundingBox.from_corners`
 # ==========================
 def test_from_corners_spans_the_extremes_of_the_transformed_corners() -> None:
-    bbox = BoundingBox.from_corners(_cube_corners(0, 1), Matrix.Identity(4))
-    assert bbox.min_vertex.to_tuple() == pytest.approx((0, 0, 0))
-    assert bbox.max_vertex.to_tuple() == pytest.approx((1, 1, 1))
-    assert bbox.center.to_tuple() == pytest.approx((0.5, 0.5, 0.5))
+    bbox = BoundingBox.from_corners(_cube_corners(0, 1), np.eye(4))
+    assert _xyz(bbox.min_vertex) == pytest.approx((0, 0, 0))
+    assert _xyz(bbox.max_vertex) == pytest.approx((1, 1, 1))
+    assert _xyz(bbox.center) == pytest.approx((0.5, 0.5, 0.5))
 
 
 @pytest.mark.parametrize(
     ("world_matrix", "expected_min", "expected_max"),
     [
-        (Matrix.Translation(Vector((10, 20, 30))), (10, 20, 30), (11, 21, 31)),
-        (Matrix.Diagonal(Vector((3, 3, 3, 1))), (0, 0, 0), (3, 3, 3)),
+        (_translation(10, 20, 30), (10, 20, 30), (11, 21, 31)),
+        (np.diag((3.0, 3.0, 3.0, 1.0)), (0, 0, 0), (3, 3, 3)),
     ],
     ids=["translated", "scaled"],
 )
 def test_from_corners_applies_the_world_matrix(
-    world_matrix: Matrix, expected_min: Corner, expected_max: Corner
+    world_matrix: npt.NDArray[np.float64], expected_min: Corner, expected_max: Corner
 ) -> None:
     bbox = BoundingBox.from_corners(_cube_corners(0, 1), world_matrix)
-    assert bbox.min_vertex.to_tuple() == pytest.approx(expected_min)
-    assert bbox.max_vertex.to_tuple() == pytest.approx(expected_max)
+    assert _xyz(bbox.min_vertex) == pytest.approx(expected_min)
+    assert _xyz(bbox.max_vertex) == pytest.approx(expected_max)
 
 
 def test_from_corners_of_a_rotated_box_is_the_enclosing_axis_aligned_box() -> None:
     half_diagonal = math.sqrt(2) / 2
-    bbox = BoundingBox.from_corners(_cube_corners(-0.5, 0.5), Matrix.Rotation(math.radians(45), 4, "Z"))
+    bbox = BoundingBox.from_corners(_cube_corners(-0.5, 0.5), _rotation_z(math.radians(45)))
     # The box around a rotated part is looser than the part: x/y grow, z is untouched.
-    assert bbox.min_vertex.to_tuple() == pytest.approx((-half_diagonal, -half_diagonal, -0.5))
-    assert bbox.max_vertex.to_tuple() == pytest.approx((half_diagonal, half_diagonal, 0.5))
-    assert bbox.center.to_tuple() == pytest.approx((0, 0, 0))
+    assert _xyz(bbox.min_vertex) == pytest.approx((-half_diagonal, -half_diagonal, -0.5))
+    assert _xyz(bbox.max_vertex) == pytest.approx((half_diagonal, half_diagonal, 0.5))
+    assert _xyz(bbox.center) == pytest.approx((0, 0, 0))
 
 
 def test_from_corners_of_a_single_corner_is_degenerate() -> None:
-    bbox = BoundingBox.from_corners([Vector((1, 2, 3))], Matrix.Identity(4))
-    assert bbox.min_vertex == bbox.max_vertex == bbox.center
+    bbox = BoundingBox.from_corners([(1, 2, 3)], np.eye(4))
+    assert np.array_equal(bbox.min_vertex, bbox.max_vertex)
+    assert np.array_equal(bbox.center, bbox.min_vertex)
     assert bbox.longest_dim == 0
 
 
 def test_from_corners_of_no_corners_is_an_error() -> None:
     with pytest.raises(ValueError):
-        _ = BoundingBox.from_corners([], Matrix.Identity(4))
+        _ = BoundingBox.from_corners([], np.eye(4))
 
 
 # =============================
@@ -79,7 +94,7 @@ def test_union_of_one_box_is_that_box(box: BoxFactory) -> None:
 def test_union_spans_every_box(box: BoxFactory) -> None:
     boxes = [box((0, 0, 0), (1, 1, 1)), box((-5, 2, 0), (-4, 3, 1)), box((0, 0, 8), (1, 1, 9))]
     union = BoundingBox.from_many_boxes(boxes)
-    assert (union.min_vertex.to_tuple(), union.max_vertex.to_tuple()) == ((-5, 0, 0), (1, 3, 9))
+    assert (_xyz(union.min_vertex), _xyz(union.max_vertex)) == ((-5, 0, 0), (1, 3, 9))
 
 
 def test_union_with_a_contained_box_is_the_container(box: BoxFactory) -> None:
@@ -91,8 +106,8 @@ def test_union_recenters_on_the_spanning_box_not_on_the_input_centers(box: BoxFa
     big = box((0, 0, 0), (10, 10, 10))
     small = box((100, 0, 0), (101, 1, 1))
     union = BoundingBox.from_many_boxes([big, small])
-    assert union.center.to_tuple() == pytest.approx((50.5, 5, 5))
-    assert union.center != (big.center + small.center) / 2
+    assert _xyz(union.center) == pytest.approx((50.5, 5, 5))
+    assert not np.allclose(union.center, (big.center + small.center) / 2)
 
 
 def test_union_of_no_boxes_is_an_error() -> None:
@@ -140,7 +155,7 @@ def test_intersection_with_itself_is_itself(box: BoxFactory) -> None:
 def test_boxes_that_touch_on_a_face_intersect_in_a_flat_box(box: BoxFactory) -> None:
     contact = box((0, 0, 0), (1, 1, 1)) & box((1, 0, 0), (2, 1, 1))
     assert contact is not None
-    assert (contact.min_vertex.to_tuple(), contact.max_vertex.to_tuple()) == ((1, 0, 0), (1, 1, 1))
+    assert (_xyz(contact.min_vertex), _xyz(contact.max_vertex)) == ((1, 0, 0), (1, 1, 1))
 
 
 @pytest.mark.parametrize(
@@ -156,7 +171,7 @@ def test_boxes_that_touch_on_an_edge_or_corner_intersect(
 ) -> None:
     contact = box((0, 0, 0), (1, 1, 1)) & box(min_corner, max_corner)
     assert contact is not None
-    assert (contact.min_vertex.to_tuple(), contact.max_vertex.to_tuple()) == (expected_min, expected_max)
+    assert (_xyz(contact.min_vertex), _xyz(contact.max_vertex)) == (expected_min, expected_max)
 
 
 @pytest.mark.parametrize(
@@ -188,17 +203,17 @@ def test_intersection_is_symmetric(min_corner: Corner, max_corner: Corner, box: 
 # ============
 def test_model_bbox_spans_all_parts(part: PartFactory) -> None:
     model = LEGOModel([part("a", (0, 0, 0), (1, 1, 1)), part("b", (-3, 0, 4), (-2, 1, 5))])
-    assert (model.bbox.min_vertex.to_tuple(), model.bbox.max_vertex.to_tuple()) == ((-3, 0, 0), (1, 1, 5))
+    assert (_xyz(model.bbox.min_vertex), _xyz(model.bbox.max_vertex)) == ((-3, 0, 0), (1, 1, 5))
 
 
 def test_anchor_sits_at_the_horizontal_center_of_the_base(part: PartFactory) -> None:
     model = LEGOModel([part("a", (0, 0, 2), (4, 6, 8))])
-    assert model.anchor_location.to_tuple() == pytest.approx((2, 3, 2))
+    assert _xyz(model.anchor_location) == pytest.approx((2, 3, 2))
 
 
 def test_center_translation_moves_the_anchor_to_the_origin(part: PartFactory) -> None:
     model = LEGOModel([part("a", (10, -4, 2), (14, 2, 8))])
-    assert (model.anchor_location + model.center_translation).to_tuple() == pytest.approx((0, 0, 0))
+    assert _xyz(model.anchor_location + model.center_translation) == pytest.approx((0, 0, 0))
 
 
 def test_blender_parts_lists_part_names_in_order(brick: BrickFactory) -> None:
@@ -278,7 +293,7 @@ def test_submodel_bbox_spans_only_its_own_parts(part: PartFactory) -> None:
         ]
     )
     biggest = max(model.cluster(), key=lambda m: len(m.parts))
-    assert (biggest.bbox.min_vertex.to_tuple(), biggest.bbox.max_vertex.to_tuple()) == ((0, 0, 0), (2, 1, 1))
+    assert (_xyz(biggest.bbox.min_vertex), _xyz(biggest.bbox.max_vertex)) == ((0, 0, 0), (2, 1, 1))
     assert biggest.bbox.longest_dim == 2
 
 

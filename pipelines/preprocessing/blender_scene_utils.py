@@ -1,27 +1,27 @@
 # type: ignore
 import copy
-from collections.abc import Mapping, Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from pathlib import Path
 from typing import cast
 
 from common.streams import silence
 
 with silence():
-    import bmesh
     import bpy
     from bpy.types import Collection, Object
     from mathutils import Matrix, Vector
     from mathutils.bvhtree import BVHTree
 
+import bmesh
 
 from common.exceptions import reraise_as
 from preprocessing.exceptions import BlenderError
 
 
 @reraise_as(BlenderError)
-def create_parentship(parent_world: Vector, children: list[str], name: str = "Parent") -> Object:
+def create_parentship(parent_world: Iterable[float], children: list[str], name: str = "Parent") -> Object:
     objs = cast(Mapping[str, Object], bpy.data.objects)
-    x, y, z = parent_world.to_tuple()
+    x, y, z = map(float, parent_world)
     parent = cast(Object, bpy.data.objects.new(name=name, object_data=None))
     parent.location = (x, y, z)
     bpy.context.scene.collection.objects.link(parent)

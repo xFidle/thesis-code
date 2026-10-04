@@ -2,14 +2,13 @@ from __future__ import annotations
 
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Generic, TypeVar, cast
+from typing import Any, Generic, TypeAlias, TypeVar, cast
 
-from common.streams import silence
-
-with silence():
-    from mathutils import Matrix, Vector
+import numpy as np
+import numpy.typing as npt
 
 T = TypeVar("T")
+Vec3: TypeAlias = npt.NDArray[np.float64]
 
 
 class Intersectable(ABC, Generic[T]):
@@ -25,72 +24,50 @@ class Intersectable(ABC, Generic[T]):
     def __and__(self, other: Intersectable[T]) -> Any | None: ...
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, eq=False)
 class BoundingBox:
     """Axis-aligned bounding box in world space."""
 
-    min_vertex: Vector
-    max_vertex: Vector
-    center: Vector
+    min_vertex: Vec3
+    max_vertex: Vec3
 
     @classmethod
-    def from_corners(cls, object_corners: list[Vector], world_matrix: Matrix) -> BoundingBox:
-        """Fold an object's local corners through its world matrix into the box that spans them."""
-        world_corners = cast(list[Vector], [world_matrix @ c for c in object_corners])
-        min_v = Vector(
-            (
-                min(v.x for v in world_corners),
-                min(v.y for v in world_corners),
-                min(v.z for v in world_corners),
-            )
-        )
-        max_v = Vector(
-            (
-                max(v.x for v in world_corners),
-                max(v.y for v in world_corners),
-                max(v.z for v in world_corners),
-            )
-        )
-        return cls(min_vertex=min_v, max_vertex=max_v, center=(min_v + max_v) / 2)
+    def from_corners(cls, corners: npt.ArrayLike, world_matrix: npt.ArrayLike) -> BoundingBox:
+        """Fold an object's local corners through its 4x4 world matrix into the box that spans them."""
+        local = np.asarray(corners, dtype=np.float64).reshape(-1, 3)
+        homogeneous = np.hstack([local, np.ones((len(local), 1))])
+        world = (homogeneous @ np.asarray(world_matrix, dtype=np.float64).T)[:, :3]
+        return cls(min_vertex=world.min(axis=0), max_vertex=world.max(axis=0))
 
     @staticmethod
     def from_many_boxes(boxes: list[BoundingBox]) -> BoundingBox:
         """The smallest box spanning every box given."""
-        min_v = Vector(
-            (
-                min(b.min_vertex.x for b in boxes),
-                min(b.min_vertex.y for b in boxes),
-                min(b.min_vertex.z for b in boxes),
-            )
-        )
-        max_v = Vector(
-            (
-                max(b.max_vertex.x for b in boxes),
-                max(b.max_vertex.y for b in boxes),
-                max(b.max_vertex.z for b in boxes),
-            )
-        )
-        return BoundingBox(min_vertex=min_v, max_vertex=max_v, center=(min_v + max_v) / 2)
+        min_v = np.min([b.min_vertex for b in boxes], axis=0)
+        max_v = np.max([b.max_vertex for b in boxes], axis=0)
+        return BoundingBox(min_vertex=min_v, max_vertex=max_v)
+
+    @property
+    def center(self) -> Vec3:
+        return (self.min_vertex + self.max_vertex) / 2
+
+    @property
+    def dimensions(self) -> Vec3:
+        return self.max_vertex - self.min_vertex
 
     @property
     def longest_dim(self) -> float:
-        d = self.max_vertex - self.min_vertex
-        return max(d.x, d.y, d.z)
+        return float(self.dimensions.max())
+
+    def __eq__(self, other: object) -> bool:
+        other = cast(BoundingBox, other)
+        return np.array_equal(self.min_vertex, other.min_vertex) and np.array_equal(self.max_vertex, other.max_vertex)
 
     def __and__(self, other: BoundingBox) -> BoundingBox | None:
-        min_x = max(self.min_vertex.x, other.min_vertex.x)
-        max_x = min(self.max_vertex.x, other.max_vertex.x)
-        min_y = max(self.min_vertex.y, other.min_vertex.y)
-        max_y = min(self.max_vertex.y, other.max_vertex.y)
-        min_z = max(self.min_vertex.z, other.min_vertex.z)
-        max_z = min(self.max_vertex.z, other.max_vertex.z)
-
-        if min_x > max_x or min_y > max_y or min_z > max_z:
+        min_v = np.maximum(self.min_vertex, other.min_vertex)
+        max_v = np.minimum(self.max_vertex, other.max_vertex)
+        if (min_v > max_v).any():
             return None
-
-        min_v = Vector((min_x, min_y, min_z))
-        max_v = Vector((max_x, max_y, max_z))
-        return BoundingBox(min_vertex=min_v, max_vertex=max_v, center=(min_v + max_v) / 2)
+        return BoundingBox(min_vertex=min_v, max_vertex=max_v)
 
 
 @dataclass(frozen=True)
@@ -108,13 +85,14 @@ class LEGOModel:
         self.bbox = BoundingBox.from_many_boxes([p.bbox for p in parts])
 
     @property
-    def anchor_location(self) -> Vector:
-        return Vector((self.bbox.center.x, self.bbox.center.y, self.bbox.min_vertex.z))
+    def anchor_location(self) -> Vec3:
+        """Center of the model's footprint at the bottom of its lowest part."""
+        center_x, center_y, _ = self.bbox.center
+        return np.array([center_x, center_y, self.bbox.min_vertex[2]])
 
     @property
-    def center_translation(self) -> Vector:
-        x, y, z = self.anchor_location
-        return Vector((-x, -y, -z))
+    def center_translation(self) -> Vec3:
+        return -self.anchor_location
 
     @property
     def blender_parts(self) -> list[str]:

@@ -58,4 +58,10 @@ class Source(ABC):
 
 
 def get_source_by_name(name: SourceName) -> type[Source]:
+    """
+    The source registered for 'name'.
+    Sources register on import, so they are imported on first lookup.
+    """
+    from scraping.lists import sources  # noqa: F401
+
     return _REGISTRY[name]

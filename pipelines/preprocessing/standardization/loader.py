@@ -9,13 +9,14 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
+import numpy as np
+
 from common.streams import silence
 from preprocessing.standardization.config import SharedConfig
 
 with silence():
     import bpy
     from bpy.types import Object, World  # pyright: ignore[reportMissingModuleSource]
-    from mathutils import Matrix, Vector
     from mathutils.bvhtree import BVHTree  # pyright: ignore[reportMissingModuleSource]
 
 from preprocessing import blender_scene_utils
@@ -88,7 +89,7 @@ class BlenderLoader(ABC):
                     continue
 
                 blender_scene_utils.unlink_parent(obj.name)
-                bbox = BoundingBox.from_corners([Vector(c) for c in obj.bound_box], Matrix(obj.matrix_world))
+                bbox = BoundingBox.from_corners(np.array(obj.bound_box), np.array(obj.matrix_world))
                 tree = Tree(blender_scene_utils.create_bvh_tree(obj.name))
                 parts.append(LEGOPart(obj.name, bbox, tree))
 
@@ -105,5 +106,10 @@ class BlenderLoader(ABC):
 
 
 def get_loader_by_file_extension(file_extension: FileExtension) -> type[BlenderLoader]:
-    """The loader registered for this extension."""
+    """
+    The loader registered for this extension.
+    Loaders register on import, so they are imported on first lookup.
+    """
+    from preprocessing.standardization import loaders  # noqa: F401
+
     return _REGISTRY[file_extension]

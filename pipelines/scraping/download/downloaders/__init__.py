@@ -1,8 +1,2 @@
-from scraping.download.downloaders.eurobricks import EurobricksLDDDownloader, EurobricksLDRDownloader
-from scraping.download.downloaders.mecabricks import MecabricksDownloader
-
-__all__ = [
-    "EurobricksLDDDownloader",
-    "EurobricksLDRDownloader",
-    "MecabricksDownloader",
-]
+# Register downloaders on import.
+from scraping.download.downloaders import eurobricks, mecabricks  # noqa: F401
