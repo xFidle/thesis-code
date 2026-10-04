@@ -11,6 +11,60 @@ from renderer.model import ModelOutline
 
 
 @dataclass(frozen=True)
+class ScreenExtent:
+    x_min: float
+    x_max: float
+    y_min: float
+    y_max: float
+
+    @classmethod
+    def of(cls, x: npt.NDArray[np.float64], y: npt.NDArray[np.float64]) -> ScreenExtent:
+        return cls(x.min(), x.max(), y.min(), y.max())
+
+    @property
+    def width(self) -> float:
+        return self.x_max - self.x_min
+
+    @property
+    def height(self) -> float:
+        return self.y_max - self.y_min
+
+    @property
+    def middle(self) -> tuple[float, float]:
+        return (self.x_min + self.x_max) / 2, (self.y_min + self.y_max) / 2
+
+
+@dataclass(frozen=True)
+class BBox:
+    x_center: float
+    y_center: float
+    width: float
+    height: float
+
+    @classmethod
+    def from_screen_extent(cls, extent: ScreenExtent) -> BBox:
+        assert -1 <= extent.x_min and extent.x_max <= 1
+        assert -1 <= extent.y_min and extent.y_max <= 1
+
+        u_min, u_max = (extent.x_min + 1) / 2, (extent.x_max + 1) / 2
+        v_min, v_max = (1 - extent.y_max) / 2, (1 - extent.y_min) / 2
+        return cls(
+            x_center=(u_min + u_max) / 2,
+            y_center=(v_min + v_max) / 2,
+            width=u_max - u_min,
+            height=v_max - v_min,
+        )
+
+    def manifest(self) -> dict[str, Any]:
+        return {
+            "x_center": round(self.x_center, 4),
+            "y_center": round(self.y_center, 4),
+            "width": round(self.width, 4),
+            "height": round(self.height, 4),
+        }
+
+
+@dataclass(frozen=True)
 class CameraRandomizedParams:
     azimuth: float
     elevation: float
@@ -57,13 +111,22 @@ class Camera:
         return {
             "fov": np.round(self.fov, 2).tolist(),
             "offset": np.round(self.params.offset, 2).tolist(),
+            "location": np.round(self.location, 4).tolist(),
             "fill": round(self.params.fill, 2),
             "azimuth_deg": round(np.degrees(self.params.azimuth), 2),
             "elevation_deg": round(np.degrees(self.params.elevation), 2),
-            "roll_deg": round(float(np.degrees(self.params.roll)), 2),
+            "roll_deg": round(np.degrees(self.params.roll), 2),
         }
 
-    def to_screen_coordinates(self, points: npt.NDArray[np.float64]) -> tuple[npt.NDArray[np.float64], npt.NDArray]:
+    def bbox(self, points: npt.NDArray[np.float64]) -> BBox:
+        return BBox.from_screen_extent(self.to_screen_extent(points))
+
+    def to_screen_extent(self, points: npt.NDArray[np.float64]) -> ScreenExtent:
+        return ScreenExtent.of(*self.to_screen_coordinates(points))
+
+    def to_screen_coordinates(
+        self, points: npt.NDArray[np.float64]
+    ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         right, up, forward = self.rotation_matrix[:, 0], self.rotation_matrix[:, 1], -self.rotation_matrix[:, 2]
         fov_x, fov_y = self.fov
         tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)
@@ -120,10 +183,12 @@ class Camera:
         for _ in range(cfg.framing_rounds):
             rel = model.outline.points - location
             x_c, y_c, z_c = rel @ right, rel @ up, rel @ forward
+            assert z_c > 0
             x, y = x_c / (z_c * tan_x), y_c / (z_c * tan_y)
 
-            middle_x, middle_y = (x.min() + x.max()) / 2, (y.min() + y.max()) / 2
-            size = max(x.max() - x.min(), y.max() - y.min()) / 2
+            extent = ScreenExtent.of(x, y)
+            middle_x, middle_y = extent.middle
+            size = max(extent.width, extent.height) / 2
             depth = np.median(z_c)
 
             dx, dy, dz = (

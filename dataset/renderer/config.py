@@ -3,6 +3,7 @@ from __future__ import annotations
 import tomllib
 from enum import StrEnum
 from pathlib import Path
+from typing import Any
 
 from pydantic import BaseModel
 
@@ -21,18 +22,6 @@ class Denoiser(StrEnum):
     OPTIX = "OPTIX"
 
 
-class Format(StrEnum):
-    HDF5 = "hdf"
-    PNG = "png"
-
-
-class RenderPass(StrEnum):
-    COLORS = "colors"
-    DEPTH = "depth"
-    DISTANCE = "distance"
-    NORMALS = "normals"
-
-
 class RenderConfig(BaseModel):
     device: Device
     denoiser: Denoiser
@@ -41,8 +30,6 @@ class RenderConfig(BaseModel):
 
 
 class OutputConfig(BaseModel):
-    format: Format
-    passes: list[RenderPass]
     resolution: tuple[int, int]
 
 
@@ -72,5 +59,9 @@ class PipelineConfig(BaseModel):
 
     @classmethod
     def load(cls, file: Path) -> PipelineConfig:
+        return cls.model_validate(cls.load_raw(file))
+
+    @staticmethod
+    def load_raw(file: Path) -> dict[str, Any]:
         with open(file, "rb") as file_handle:
-            return cls.model_validate(tomllib.load(file_handle)["config"])
+            return tomllib.load(file_handle)["config"]

@@ -1,0 +1,133 @@
+from __future__ import annotations
+
+from typing import Protocol
+
+import numpy as np
+import numpy.typing as npt
+import pytest
+
+from renderer.camera import Camera, CameraRandomizedParams
+from renderer.config import CameraPositionConfig
+from renderer.model import ModelOutline
+
+Triplet = tuple[float, float, float]
+
+FRAMING_DISTANCE = 5.0
+NARROW_FOV = 2 * float(np.arctan(1 / FRAMING_DISTANCE))
+
+
+class PointsFactory(Protocol):
+    def __call__(self, low: float = ..., high: float = ...) -> npt.NDArray[np.float64]: ...
+
+
+class OutlineFactory(Protocol):
+    def __call__(self, low: float = ..., high: float = ...) -> ModelOutline: ...
+
+
+class ParamsFactory(Protocol):
+    def __call__(
+        self,
+        azimuth: float = ...,
+        elevation: float = ...,
+        roll: float = ...,
+        fill: float = ...,
+        offset: tuple[float, float] = ...,
+    ) -> CameraRandomizedParams: ...
+
+
+class CameraFactory(Protocol):
+    def __call__(
+        self,
+        location: Triplet = ...,
+        fov: tuple[float, float] = ...,
+        params_override: CameraRandomizedParams | None = ...,
+    ) -> Camera: ...
+
+
+class PositionConfigFactory(Protocol):
+    def __call__(
+        self,
+        azimuths: int = ...,
+        framing_rounds: int = ...,
+        offset_range: tuple[float, float] = ...,
+        fill_range: tuple[float, float] = ...,
+        elevation_range_deg: tuple[float, float] = ...,
+        roll_range_deg: tuple[float, float] = ...,
+    ) -> CameraPositionConfig: ...
+
+
+@pytest.fixture
+def cube() -> PointsFactory:
+
+    def _make(low: float = -1.0, high: float = 1.0) -> npt.NDArray[np.float64]:
+        return np.array([(x, y, z) for x in (low, high) for y in (low, high) for z in (low, high)], dtype=np.float64)
+
+    return _make
+
+
+@pytest.fixture
+def outline(cube: PointsFactory) -> OutlineFactory:
+
+    def _make(low: float = -1.0, high: float = 1.0) -> ModelOutline:
+        return ModelOutline.from_points(cube(low, high))
+
+    return _make
+
+
+@pytest.fixture
+def params() -> ParamsFactory:
+
+    def _make(
+        azimuth: float = 0.0,
+        elevation: float = 0.0,
+        roll: float = 0.0,
+        fill: float = 0.8,
+        offset: tuple[float, float] = (0.0, 0.0),
+    ) -> CameraRandomizedParams:
+        return CameraRandomizedParams(azimuth=azimuth, elevation=elevation, roll=roll, fill=fill, offset=offset)
+
+    return _make
+
+
+@pytest.fixture
+def camera(params: ParamsFactory) -> CameraFactory:
+
+    def _make(
+        location: Triplet = (FRAMING_DISTANCE, 0.0, 0.0),
+        fov: tuple[float, float] = (NARROW_FOV, NARROW_FOV),
+        params_override: CameraRandomizedParams | None = None,
+    ) -> Camera:
+        sampled = params_override if params_override is not None else params()
+        direction = Camera._direction(sampled)
+        return Camera(
+            fov=fov,
+            direction=direction,
+            rotation_matrix=Camera._rotation(direction, sampled),
+            location=np.array(location, dtype=np.float64),
+            params=sampled,
+        )
+
+    return _make
+
+
+@pytest.fixture
+def position_config() -> PositionConfigFactory:
+
+    def _make(
+        azimuths: int = 8,
+        framing_rounds: int = 5,
+        offset_range: tuple[float, float] = (0.0, 0.0),
+        fill_range: tuple[float, float] = (0.8, 0.8),
+        elevation_range_deg: tuple[float, float] = (30.0, 30.0),
+        roll_range_deg: tuple[float, float] = (0.0, 0.0),
+    ) -> CameraPositionConfig:
+        return CameraPositionConfig(
+            azimuths=azimuths,
+            framing_rounds=framing_rounds,
+            offset_range=offset_range,
+            fill_range=fill_range,
+            elevation_range_deg=elevation_range_deg,
+            roll_range_deg=roll_range_deg,
+        )
+
+    return _make

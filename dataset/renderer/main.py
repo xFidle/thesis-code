@@ -1,20 +1,23 @@
 from __future__ import annotations
 
 import json
+from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
 from typing import Annotated, Any
 
 import numpy as np
-import numpy.typing as npt
 import typer
 from PIL import Image
 
 import blenderproc as bproc
 from renderer.camera import Camera
-from renderer.config import Device, Format, OutputConfig, PipelineConfig, RenderConfig, RenderPass
+from renderer.config import Device, OutputConfig, PipelineConfig, RenderConfig
 from renderer.environment import FrameContext, Library
-from renderer.model import model
+from renderer.scene import model
+
+MANIFEST_FILE = "manifest.json"
+SAMPLES_FILE = "samples.jsonl"
 
 
 class Mode(StrEnum):
@@ -101,44 +104,38 @@ def _setup_blenderproc(renderer_cfg: RenderConfig, output_cfg: OutputConfig) -> 
     bproc.renderer.set_denoiser(renderer_cfg.denoiser)
     bproc.renderer.set_max_amount_of_samples(renderer_cfg.samples)
     bproc.renderer.set_noise_threshold(renderer_cfg.noise_threshold)
-
     bproc.camera.set_resolution(*output_cfg.resolution)
-    if RenderPass.DEPTH in output_cfg.passes:
-        bproc.renderer.enable_depth_output(activate_antialiasing=True)
-    if RenderPass.DISTANCE in output_cfg.passes:
-        bproc.renderer.enable_distance_output(activate_antialiasing=False)
-    if RenderPass.NORMALS in output_cfg.passes:
-        bproc.renderer.enable_normals_output()
 
 
-def _to_png(img: npt.NDArray[Any]) -> Image.Image:
-    # todo: there is something off to be honest, this does not work as expected
-    if img.dtype == np.uint8:
-        return Image.fromarray(img)
-    if img.ndim == 3:
-        return Image.fromarray((np.clip(img, 0, 1) * 255).astype(np.uint8))
-    return Image.fromarray(np.clip(np.nan_to_num(img * 1000), 0, 65535).astype(np.uint16))
+def _write_manifest(config_file: Path, output_dir: Path) -> None:
+    manifest: dict[str, Any] = {
+        "created_at": datetime.now(UTC).isoformat(),
+        "config": PipelineConfig.load_raw(config_file),
+    }
+    output_dir.mkdir(exist_ok=True, parents=True)
+
+    manifest_file = output_dir / MANIFEST_FILE
+    if manifest_file.exists() and json.loads(manifest_file.read_text())["config"] != manifest["config"]:
+        print(f"warning: {output_dir} already holds images rendered with a different config")
+    manifest_file.write_text(json.dumps(manifest, indent=2))
 
 
-def _save_images(output_cfg: OutputConfig, data: dict[str, Any], dir: Path, sample: int) -> None:
-    match output_cfg.format:
-        case Format.HDF5:
-            bproc.writer.write_hdf5(str(dir), data, append_to_existing_output=True)
-        case Format.PNG:
-            for p in output_cfg.passes:
-                pass_dir = dir / p
-                pass_dir.mkdir(exist_ok=True, parents=True)
-                _to_png(data[p][0]).save(pass_dir / f"{sample:06d}.png")
+def _rendered_count(samples_file: Path) -> int:
+    if not samples_file.exists():
+        return 0
+    return samples_file.read_text().count("\n")
 
 
-def _render_images(file: Path, cfg: PipelineConfig, lib: Library, output_dir: Path) -> None:
+def _render_images(file: Path, cfg: PipelineConfig, lib: Library, output_dir: Path, overwrite: bool) -> None:
     model_id = int(file.stem)
     model_dir = output_dir / str(model_id)
     model_dir.mkdir(exist_ok=True, parents=True)
 
-    manifests: list[dict[str, Any]] = []
-    with model(file) as outline:
-        for i in range(cfg.images):
+    samples_file = model_dir / SAMPLES_FILE
+    rendered = 0 if overwrite else _rendered_count(samples_file)
+
+    with model(file) as outline, open(samples_file, "w" if overwrite else "a") as samples:
+        for i in range(rendered, cfg.images):
             camera_rng, environment_rng = map(
                 np.random.default_rng, np.random.SeedSequence([cfg.seed, model_id, i]).spawn(2)
             )
@@ -149,23 +146,32 @@ def _render_images(file: Path, cfg: PipelineConfig, lib: Library, output_dir: Pa
             bproc.camera.add_camera_pose(camera.transformation_matrix)
 
             spec = lib.sample(environment_rng, FrameContext(camera))
-            manifests.append({"sample": i} | spec.manifest())
             with spec.apply():
                 data = bproc.renderer.render()
-                print(list(data.keys()))
-            _save_images(cfg.output, data, model_dir, i)
 
-    (model_dir / "manifest.json").write_text(json.dumps(manifests, indent=2))
+            image = model_dir / f"{i:06d}.png"
+            Image.fromarray(data["colors"][0]).save(image)
+
+            row: dict[str, Any] = {
+                "set_id": model_id,
+                "sample": i,
+                "image": image.name,
+                "bbox": camera.bbox(outline.hull).manifest(),
+            } | spec.manifest()
+            samples.write(json.dumps(row) + "\n")
+            samples.flush()
 
 
 def _run(mode: Mode, source: Path, config_file: Path, output_dir: Path, overwrite: bool) -> None:
     cfg = PipelineConfig.load(config_file)
-    _setup_blenderproc(cfg.render, cfg.output)
     lib = Library(cfg.assets)
+    _setup_blenderproc(cfg.render, cfg.output)
+    _write_manifest(config_file, output_dir)
     for model_file in _resolve_files(mode, source):
-        if not overwrite and (output_dir / str(int(model_file.stem)) / "manifest.json").exists():
+        samples_file = output_dir / str(int(model_file.stem)) / SAMPLES_FILE
+        if not overwrite and _rendered_count(samples_file) >= cfg.images:
             continue
-        _render_images(model_file, cfg, lib, output_dir)
+        _render_images(model_file, cfg, lib, output_dir, overwrite)
 
 
 @app.command(help="Render images for single models")
@@ -179,7 +185,6 @@ def every(models_dir: ModelsDir, config_file: ConfigFile, output_dir: OutputDir,
 
 
 def main() -> None:
-    # todo:
     # apply config + hdri config + physcics + textures + dust + materials
     app()
 

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from collections.abc import Iterator, Sequence
+from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
@@ -46,7 +46,7 @@ class BackgroundMesh(SceneElement):
         return self._obj
 
     @override
-    def apply(self, _: FrameContext) -> None:
+    def apply(self, ctx: FrameContext) -> None:
         self._load()
 
     @override
@@ -107,7 +107,7 @@ class HDRI(SceneElement):
         self.hdri = hdri
 
     @override
-    def apply(self, _: FrameContext) -> None:
+    def apply(self, ctx: FrameContext) -> None:
         bproc.world.set_world_background_hdr_img(str(self.hdri))
 
     @override
@@ -141,7 +141,7 @@ class FrameSpecification:
     elements: list[SceneElement]
 
     @contextmanager
-    def apply(self) -> Iterator[None]:
+    def apply(self) -> Generator[None]:
         applied: list[SceneElement] = []
         try:
             for element in self.elements:

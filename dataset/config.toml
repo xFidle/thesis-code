@@ -9,8 +9,6 @@ samples = 1024
 noise_threshold = 0.01
 
 [config.output]
-format = "png"
-passes = ["colors","depth", "distance", "normals"]
 resolution = [512, 512]
 
 [config.camera_properties]

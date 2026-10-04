@@ -34,7 +34,13 @@ dependencies = [
 [dependency-groups]
 dev = [
     "basedpyright>=1.39.10",
+    "pytest>=8.4",
     "ruff>=0.16.5",
+]
+stubs = [
+    "blender-stubs>=3.12.27",
+    "scipy-stubs>=1.17.1.5",
+    "types-pillow>=10.2.0.20240822",
 ]
 
 [build-system]
@@ -53,9 +59,19 @@ blenderproc = { path = "blenderproc", editable = true }
 [tool.uv]
 config-settings = { editable_mode = "compat" }
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+
+# 'typeCheckingMode' is set to 'basic', because multiple blender related
+# libraries do not provide stubs
 [tool.basedpyright]
 typeCheckingMode = "basic"
-reportUnusedImport = "none"
+
+[[tool.basedpyright.executionEnvironments]]
+root = "tests"
+reportPrivateUsage = "none"
+extraPaths = ["."]
 
 [tool.ruff]
 line-length = 120
