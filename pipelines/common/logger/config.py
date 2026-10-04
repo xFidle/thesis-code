@@ -1,6 +1,9 @@
+from __future__ import annotations
+
 import logging
-from dataclasses import dataclass
 from logging.handlers import QueueHandler
+
+from pydantic import BaseModel
 
 from common.logger.formatting import ColoredFormatter
 from common.logger.routing import LogQueue
@@ -8,8 +11,7 @@ from common.logger.routing import LogQueue
 QUIET_LOGGERS = ("urllib3", "charset_normalizer", "httpx", "httpcore", "asyncio", "playwright", "browser_cookie3")
 
 
-@dataclass
-class LoggerConfig:
+class LoggerConfig(BaseModel):
     level: str = logging.getLevelName(logging.INFO)
     format_string: str = "%(levelname)s [%(asctime)s]:%(scope)s %(message)s"
     date_format: str = "%Y-%m-%d %H:%M:%S"

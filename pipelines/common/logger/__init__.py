@@ -6,15 +6,16 @@ from common.logger.config import (
     silence_third_party_loggers,
 )
 from common.logger.formatting import ColoredFormatter, LoggerScope, ScopePosition, scoped_logger
-from common.logger.routing import LogQueue, redirect_root_logging, worker_log_listener
+from common.logger.routing import LogQueue as LogQueue
+from common.logger.routing import capture_stream_logging, redirect_root_logging, worker_log_listener
 
 __all__ = [
     "QUIET_LOGGERS",
     "ColoredFormatter",
-    "LogQueue",
     "LoggerConfig",
     "LoggerScope",
     "ScopePosition",
+    "capture_stream_logging",
     "redirect_root_logging",
     "scoped_logger",
     "setup_root_logger",

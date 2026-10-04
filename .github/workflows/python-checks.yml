@@ -56,4 +56,9 @@ jobs:
         run: uv run basedpyright ${{ inputs.paths }}
 
       - name: pytest
-        run: uv run pytest tests/${{ inputs.paths }}
+        env:
+          PATHS: ${{ inputs.paths }}
+        run: |
+          args=""
+          for path in $PATHS; do args="$args tests/$path"; done
+          uv run pytest $args

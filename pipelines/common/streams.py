@@ -5,9 +5,9 @@ import sys
 import threading
 from collections.abc import Generator
 from contextlib import contextmanager
-from typing import Literal
+from typing import Literal, TypeAlias
 
-type _FD = Literal[1, 2]
+_FD: TypeAlias = Literal[1, 2]
 _STREAMS = {
     1: sys.stdout,
     2: sys.stderr,
@@ -16,6 +16,7 @@ _STREAMS = {
 
 @contextmanager
 def silence(fd: _FD = 1) -> Generator[None]:
+    """Discard everything written to stdout or stderr at the file descriptor level, including output from C code."""
     _STREAMS[fd].flush()
     saved_fd = os.dup(fd)
     try:
@@ -30,6 +31,7 @@ def silence(fd: _FD = 1) -> Generator[None]:
 
 @contextmanager
 def capture_messages_from_stream(regex: str, logger: logging.Logger, level: str, fd: _FD = 1) -> Generator[None]:
+    """Turn lines written to stdout or stderr, even from C code, into log records, dropping lines 'regex' misses."""
     rexp = re.compile(regex)
 
     def read() -> None:

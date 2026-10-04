@@ -4,31 +4,31 @@ on:
   push:
     branches: [main]
     paths:
-      - "dataset/**"
+      - "pipelines/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
   pull_request:
     paths:
-      - "dataset/**"
+      - "pipelines/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
 
 jobs:
-  check-pipelines-scraper:
+  check-pipelines-scraping:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
-      groups: dev scraper
-      paths: scraper
-  check-pipelines-renderer:
+      groups: dev scraping
+      paths: common scraping
+  check-pipelines-preprocessing:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
-      groups: dev renderer
-      paths: renderer
-  check-dataset-renderer:
+      groups: dev preprocessing
+      paths: preprocessing
+  check-pipelines-rendering:
     uses: ./.github/workflows/python-checks.yml
     with:
-      working-directory: dataset
-      groups: dev
-      paths: renderer
+      working-directory: pipelines
+      groups: dev rendering
+      paths: rendering

@@ -90,6 +90,7 @@ class LoggerScope:
 
 @contextmanager
 def scoped_logger(logger: logging.Logger, scope: str) -> Generator[None]:
+    """Tag every record 'logger' emits inside the block with 'scope'."""
     try:
         LoggerScope.add(logger, scope)
         yield

@@ -96,7 +96,6 @@ def test_run_stage_consumes_items_lazily_so_the_action_can_feed_them() -> None:
 def test_run_stage_reports_items_through_describe(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level("ERROR"):
         run_stage(["boom"], _action, errors=[Boom], label="Test", describe=lambda item: item.upper())
-
     assert "'BOOM'" in caplog.text
 
 

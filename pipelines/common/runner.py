@@ -7,7 +7,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from concurrent.futures.process import BrokenProcessPool
 from dataclasses import dataclass
 from multiprocessing import get_context
-from typing import Any
+from typing import Any, TypeAlias, TypeVar
 
 from common.logger import worker_log_listener
 from common.progress import StageProgress
@@ -15,13 +15,15 @@ from common.timer import timed
 
 logger = logging.getLogger(__name__)
 
+T = TypeVar("T")
+
 # What a stage does to a single item. Returns whether the item came out suspicious, and raises
 # one of the stage's own errors when it fails outright - the runner counts, it never inspects.
-type Action[T] = Callable[[T], bool]
-type AsyncAction[T] = Callable[[T], Awaitable[bool]]
+Action: TypeAlias = Callable[[T], bool]
+AsyncAction: TypeAlias = Callable[[T], Awaitable[bool]]
 
 UNFLAGGED = False
-DEFAULT_JOBS = max(1, (os.process_cpu_count() or 1) // 2)
+DEFAULT_JOBS = max(1, (os.cpu_count() or 1) // 2)
 
 
 def _total(items: Iterable[Any]) -> int | None:
@@ -52,7 +54,7 @@ class StageResults:
         return 1 if self.failures > 0 else 0
 
 
-def run_stage[T](
+def run_stage(
     items: Iterable[T],
     action: Action[T],
     *,
@@ -86,7 +88,7 @@ def run_stage[T](
     return results.exit_code
 
 
-async def run_stage_async[T](
+async def run_stage_async(
     items: Iterable[T],
     action: AsyncAction[T],
     *,
@@ -125,7 +127,7 @@ class _Outcome:
     error: str | None = None
 
 
-def _run_one[T](action: Action[T], item: T, errors: list[type[Exception]]) -> _Outcome:
+def _run_one(action: Action[T], item: T, errors: list[type[Exception]]) -> _Outcome:
     with timed() as item_timer:
         try:
             flagged = action(item)
@@ -134,7 +136,7 @@ def _run_one[T](action: Action[T], item: T, errors: list[type[Exception]]) -> _O
     return _Outcome(flagged=flagged, elapsed=item_timer.elapsed)
 
 
-def run_stage_parallel[T](
+def run_stage_parallel(
     items: Sequence[T],
     action: Action[T],
     *,
