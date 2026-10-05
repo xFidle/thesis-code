@@ -52,7 +52,7 @@ def worker_log_listener(queue: LogQueue) -> Generator[None]:
 
 
 def capture_stream_logging(
-    dest_logger: logging.Logger, regex: str, scope: str, level: str = "DEBUG"
+    dest_logger: logging.Logger, scope: str, regex: str | None = None, level: str = "DEBUG"
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """
     Route what the wrapped call prints to stdout (e.g. a C library or a Blender addon) into 'dest_logger',
@@ -64,7 +64,7 @@ def capture_stream_logging(
         def inner(*args: P.args, **kwargs: P.kwargs) -> R:
             with (
                 scoped_logger(dest_logger, scope),
-                capture_messages_from_stream(regex, dest_logger, level),
+                capture_messages_from_stream(dest_logger, level, regex),
             ):
                 return func(*args, **kwargs)
 

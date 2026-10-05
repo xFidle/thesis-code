@@ -3,10 +3,9 @@ from __future__ import annotations
 import functools
 import json
 import logging
-from datetime import UTC, datetime
 from enum import StrEnum
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated
 
 import typer
 
@@ -14,7 +13,8 @@ from common.streams import silence
 
 with silence():
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
-from common.logger import LoggerConfig, setup_root_logger
+
+from common.logger import LoggerConfig, capture_stream_logging, setup_root_logger
 from common.progress import rich_progress_bar
 from common.runner import Action, run_stage
 from rendering.dataset import action
@@ -23,6 +23,8 @@ from rendering.dataset.environment import Library
 from rendering.exceptions import RenderError
 
 logger = logging.getLogger(__name__)
+
+_MANIFEST_FILE = "manifest.json"
 
 
 class Mode(StrEnum):
@@ -38,48 +40,45 @@ def _resolve_files(mode: Mode, source: Path) -> list[Path]:
             return sorted(f for f in source.glob("*.blend") if f.is_file())
 
 
-def _setup_blenderproc(renderer_cfg: RenderConfig, output_cfg: OutputConfig) -> None:
-    with silence():
-        bproc.init()
-        bproc.renderer.set_render_devices(
-            use_only_cpu=renderer_cfg.device == Device.CPU, desired_gpu_device_type=renderer_cfg.device
-        )
-        bproc.renderer.set_denoiser(renderer_cfg.denoiser)
-        bproc.renderer.set_max_amount_of_samples(renderer_cfg.samples)
-        bproc.renderer.set_noise_threshold(renderer_cfg.noise_threshold)
-        bproc.camera.set_resolution(*output_cfg.resolution)
-
-
-def _write_manifest(config_file: Path, output_dir: Path) -> None:
-    manifest: dict[str, Any] = {
-        "created_at": datetime.now(UTC).isoformat(),
-        "config": PipelineConfig.load_raw(config_file),
-    }
-    output_dir.mkdir(exist_ok=True, parents=True)
-
-    manifest_file = output_dir / "manifest.json"
-    if manifest_file.exists() and json.loads(manifest_file.read_text())["config"] != manifest["config"]:
-        logger.warning(f"{output_dir} already holds images rendered with a different config")
-    manifest_file.write_text(json.dumps(manifest, indent=2))
-
-
 def _resolve_action(cfg: PipelineConfig, output_dir: Path, overwrite: bool) -> Action[Path]:
     lib = Library(cfg.assets)
-    return functools.partial(action.render, cfg=cfg, lib=lib, output_dir=output_dir, overwrite=overwrite)
+    return functools.partial(action.render, cfg=cfg, lib=lib, output_dir=output_dir, resave=overwrite)
 
 
-def _run(mode: Mode, source: Path, config_file: Path, output_dir: Path, overwrite: bool, log_level: str) -> None:
+@capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
+def _setup_blenderproc(renderer_cfg: RenderConfig, output_cfg: OutputConfig) -> None:
+    bproc.init()
+    bproc.renderer.set_render_devices(
+        use_only_cpu=renderer_cfg.device == Device.CPU, desired_gpu_device_type=renderer_cfg.device
+    )
+    bproc.renderer.set_denoiser(renderer_cfg.denoiser)
+    bproc.renderer.set_max_amount_of_samples(renderer_cfg.samples)
+    bproc.renderer.set_noise_threshold(renderer_cfg.noise_threshold)
+    bproc.camera.set_resolution(*output_cfg.resolution)
+
+
+def _run(mode: Mode, source: Path, config_file: Path, output_dir: Path, overwrite: bool, log_level: str) -> int:
     setup_root_logger(LoggerConfig(level=log_level))
+    output_dir.mkdir(exist_ok=True, parents=True)
 
     cfg = PipelineConfig.load(config_file)
     _setup_blenderproc(cfg.render, cfg.output)
-    _write_manifest(config_file, output_dir)
+
+    manifest_file = output_dir / _MANIFEST_FILE
+    expected_manifest = cfg.model_dump()
+    existing_manifest = json.loads(manifest_file.read_text()) if manifest_file.exists() else None
+    manifest_matches = expected_manifest == existing_manifest
+    if not manifest_matches:
+        logger.warning(f"{output_dir} already hold images rendered with a different config")
+        if not overwrite:
+            logger.error("Refusing to proceed, because flag 'overwrite' is not enabled")
+            raise typer.Exit(1)
 
     with rich_progress_bar() as progress:
         raise typer.Exit(
             run_stage(
                 _resolve_files(mode, source),
-                _resolve_action(cfg, output_dir, overwrite),
+                _resolve_action(cfg, output_dir, not manifest_matches and overwrite),
                 errors=[RenderError],
                 label="RENDERING",
                 describe=lambda file: file.stem,

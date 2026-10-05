@@ -30,13 +30,19 @@ def silence(fd: _FD = 1) -> Generator[None]:
 
 
 @contextmanager
-def capture_messages_from_stream(regex: str, logger: logging.Logger, level: str, fd: _FD = 1) -> Generator[None]:
+def capture_messages_from_stream(
+    logger: logging.Logger, level: str, regex: str | None = None, fd: _FD = 1
+) -> Generator[None]:
     """Turn lines written to stdout or stderr, even from C code, into log records, dropping lines 'regex' misses."""
-    rexp = re.compile(regex)
 
     def read() -> None:
         with open(r, "r", buffering=1) as descriptor:
             for line in descriptor:
+                if regex is None:
+                    logger.log(logging._nameToLevel[level], line.strip())  # pyright: ignore[reportPrivateUsage]
+                    return
+
+                rexp = re.compile(regex)
                 rmatch = rexp.match(line)
                 if not rmatch:
                     continue
