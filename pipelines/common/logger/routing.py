@@ -57,7 +57,7 @@ def capture_stream_logging(
     dest_logger: logging.Logger, scope: str, regex: str | None = None, level: str = "DEBUG"
 ) -> Callable[[Callable[P, R]], Callable[P, R]]:
     """
-    Route what the wrapped call prints to stdout (e.g. a C library or a Blender addon) into 'dest_logger',
+    Route what the wrapped call prints to stdout (e.g. a C library) into 'dest_logger',
     keeping only the lines 'regex' matches and tagging them with 'scope'. Works with normal functions.
     """
 
@@ -79,7 +79,7 @@ def capture_stream_logging_context_manager(
     dest_logger: logging.Logger, scope: str, regex: str | None = None, level: str = "DEBUG"
 ) -> Callable[[Callable[P, AbstractContextManager[T]]], Callable[P, AbstractContextManager[T]]]:
     """
-    Route what the wrapped call prints to stdout (e.g. a C library or a Blender addon) into 'dest_logger',
+    Route what the wrapped call prints to stdout (e.g. a C library) into 'dest_logger',
     keeping only the lines 'regex' matches and tagging them with 'scope'. Works with @contextmangaer.
     """
 

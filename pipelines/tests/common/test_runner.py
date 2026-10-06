@@ -8,12 +8,10 @@ import pytest
 from common.runner import StageResults, run_stage, run_stage_async
 
 
-class Boom(Exception):
-    pass
+class Boom(Exception): ...
 
 
-class Unexpected(Exception):
-    pass
+class Unexpected(Exception): ...
 
 
 def _action(item: str) -> bool:
