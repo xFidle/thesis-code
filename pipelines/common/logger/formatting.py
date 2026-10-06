@@ -56,12 +56,13 @@ class ColoredFormatter(logging.Formatter):
 class LoggerScope:
     @staticmethod
     def add(logger: logging.Logger, scope: str, pos: ScopePosition = ScopePosition.LAST) -> None:
-        for f in LoggerScope._formatters(logger):
-            match pos:
-                case ScopePosition.FIRST:
-                    f.extra_scopes.insert(0, scope)
-                case ScopePosition.LAST:
-                    f.extra_scopes.append(scope)
+        if not any(scope in f.extra_scopes for f in LoggerScope._formatters(logger)):
+            for f in LoggerScope._formatters(logger):
+                match pos:
+                    case ScopePosition.FIRST:
+                        f.extra_scopes.insert(0, scope)
+                    case ScopePosition.LAST:
+                        f.extra_scopes.append(scope)
 
     @staticmethod
     def remove(logger: logging.Logger, scope: str) -> None:

@@ -12,7 +12,7 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from common.logger import capture_stream_logging
+from common.logger.routing import capture_stream_logging
 from common.streams import silence
 from common.timer import timed
 from rendering.dataset.model import ModelOutline
@@ -108,5 +108,5 @@ def render(
             samples.write(json.dumps(frame.manifest(img_path)) + "\n")
             advance()
 
-    logger.info(f"Rendered {cfg.images - rendered} images of {model_id!r} to {model_dir} in {timer.elapsed:.1f}")
+    logger.info(f"Rendered {cfg.images - rendered} images of {model_id!r} to {model_dir} in {timer.elapsed:.1f}s")
     return UNFLAGGED

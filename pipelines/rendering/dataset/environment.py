@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
-from common.logger import capture_stream_logging
+from common.logger import capture_stream_logging_context_manager
 from common.streams import silence
 
 with silence():
@@ -30,17 +30,7 @@ from rendering.dataset.model import ModelOutline
 logger = logging.getLogger(__name__)
 
 
-@capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
-def _load_blend(file: Path) -> list[bproc.types.MeshObject]:
-    return bproc.loader.load_blend(str(file))
-
-
-@capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
-def _unload_blend(objs: list[bproc.types.MeshObject]) -> None:
-    bproc.object.delete_multiple(objs, remove_all_offspring=True)
-    bpy.data.orphans_purge()
-
-
+@capture_stream_logging_context_manager(dest_logger=logger, scope="BLENDERPROC")
 @contextmanager
 def blender_model(file: Path) -> Generator[ModelOutline]:
     def _world_points(meshes: list[bproc.types.MeshObject]) -> npt.NDArray[np.float64]:
@@ -55,12 +45,13 @@ def blender_model(file: Path) -> Generator[ModelOutline]:
             points.append(coords.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3])
         return np.concatenate(points)
 
-    objs = _load_blend(file)
+    objs = bproc.loader.load_blend(str(file))
     try:
         meshes = [o for o in objs if isinstance(o, bproc.types.MeshObject)]
         yield ModelOutline.from_points(model_id=file.stem, points=_world_points(meshes))
     finally:
-        _unload_blend(objs)
+        bproc.object.delete_multiple(objs, remove_all_offspring=True)
+        bpy.data.orphans_purge()
 
 
 @dataclass(frozen=True)
@@ -185,8 +176,8 @@ class Environment:
     ctx: FrameContext
     elements: list[SceneElement]
 
+    @capture_stream_logging_context_manager(dest_logger=logger, scope="BLENDERPROC")
     @contextmanager
-    @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
     def apply(self) -> Generator[None]:
         applied: list[SceneElement] = []
         try:

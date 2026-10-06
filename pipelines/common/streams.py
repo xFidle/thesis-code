@@ -31,7 +31,7 @@ def silence(fd: _FD = 1) -> Generator[None]:
 
 @contextmanager
 def capture_messages_from_stream(
-    logger: logging.Logger, level: str, regex: str | None = None, fd: _FD = 1
+    logger: logging.Logger, level: str = "DEBUG", regex: str | None = None, fd: _FD = 1
 ) -> Generator[None]:
     """Turn lines written to stdout or stderr, even from C code, into log records, dropping lines 'regex' misses."""
 
