@@ -9,11 +9,12 @@ from scipy.spatial import ConvexHull
 
 @dataclass(frozen=True)
 class ModelOutline:
+    id: str
     outline: ConvexHull
 
     @classmethod
-    def from_points(cls, points: npt.NDArray[np.float64]) -> ModelOutline:
-        return cls(outline=ConvexHull(points))
+    def from_points(cls, model_id: str, points: npt.NDArray[np.float64]) -> ModelOutline:
+        return cls(id=model_id, outline=ConvexHull(points))
 
     @property
     def hull(self) -> npt.NDArray[np.float64]:

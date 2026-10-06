@@ -3,74 +3,110 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
+from contextlib import AbstractContextManager, nullcontext
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import numpy as np
 from PIL import Image
 
+from common.logger import capture_stream_logging
 from common.streams import silence
+from common.timer import timed
+from rendering.dataset.model import ModelOutline
 
 with silence():
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
 from common.exceptions import reraise_as
+from common.progress import StageProgress
 from common.runner import UNFLAGGED
 from rendering.dataset.camera import Camera
 from rendering.dataset.config import PipelineConfig
-from rendering.dataset.environment import FrameContext, Library, lego_model
+from rendering.dataset.environment import Environment, FrameContext, Library, blender_model
 from rendering.exceptions import RenderError
 
 logger = logging.getLogger(__name__)
 
-SAMPLES_FILE = "samples.jsonl"
+_SAMPLES_FILE = "samples.jsonl"
 
 
-def _rendered_count(samples_file: Path) -> int:
-    if not samples_file.exists():
-        return 0
-    return samples_file.read_text().count("\n")
+@dataclass(frozen=True)
+class RenderingFrame:
+    index: int
+    model: ModelOutline
+    camera: Camera
+    environment: Environment
+
+    @classmethod
+    def get(cls, sample: int, cfg: PipelineConfig, lib: Library, model: ModelOutline) -> RenderingFrame:
+        c_rng, e_rng = map(np.random.default_rng, np.random.SeedSequence([cfg.seed, int(model.id), sample]).spawn(2))
+        azimuth_bin = sample % cfg.camera_position.azimuths
+        camera = Camera.sample(c_rng, cfg.camera_position, model, bproc.camera.get_fov(), azimuth_bin)
+        spec = lib.sample(e_rng, FrameContext(camera))
+        return cls(index=sample, model=model, camera=camera, environment=spec)
+
+    @reraise_as(RenderError)
+    @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
+    def render(self) -> Image.Image:
+        bproc.utility.reset_keyframes()
+        _ = bproc.camera.add_camera_pose(self.camera.transformation_matrix)
+        with self.environment.apply():
+            output = bproc.renderer.render()
+        return Image.fromarray(output["colors"][0])
+
+    def manifest(self, image: Path) -> dict[str, Any]:
+        return {
+            "model_id": self.model.id,
+            "sample": self.index,
+            "image": image.name,
+            "bbox": self.camera.bbox(self.model.hull).manifest(),
+            "camera": self.camera.manifest(),
+            "environment": [element.manifest(self.environment.ctx) for element in self.environment.elements],
+        }
+
+
+def _samples_bar(
+    progress: StageProgress | None, label: str, total: int, completed: int
+) -> AbstractContextManager[Callable[[], None]]:
+    return progress.subtask(label, total, completed) if progress else nullcontext(lambda: None)
 
 
 @reraise_as(RenderError)
-def render(file: Path, cfg: PipelineConfig, lib: Library, output_dir: Path, overwrite: bool) -> bool:
-    """Render 'cfg.images' frames of one standardized model, resuming after the frames already on disk."""
-    model_id = int(file.stem)
-    model_dir = output_dir / str(model_id)
-    samples_file = model_dir / SAMPLES_FILE
+def render(
+    file: Path, cfg: PipelineConfig, lib: Library, output_dir: Path, resave: bool, progress: StageProgress | None
+) -> bool:
+    """
+    Render frames of one standardized model, resuming after the frames already on disk.
+    Any failure ends the whole model as RenderError, so the stage skips it and moves on to the next one.
+    """
+    model_id = file.stem
+    model_dir = output_dir / model_id
+    samples_file = model_dir / _SAMPLES_FILE
 
-    rendered = 0 if overwrite else _rendered_count(samples_file)
-    if rendered >= cfg.images:
-        logger.info(f"Skipping {model_id!r} because {rendered} images are already rendered in {model_dir}")
+    rendered = 0 if resave else (samples_file.read_text().count("\n") if samples_file.exists() else 0)
+    if rendered == cfg.images:
+        logger.info(
+            f"Skipping {model_id!r} because '{rendered}/{cfg.images}' images are already rendered in {model_dir} with the same manifest"
+        )
         return UNFLAGGED
 
     model_dir.mkdir(exist_ok=True, parents=True)
-    with lego_model(file) as outline, open(samples_file, "w" if overwrite else "a") as samples:
+    with (
+        timed() as timer,
+        blender_model(file) as model,
+        open(samples_file, "w" if resave else "a") as samples,
+        _samples_bar(progress, model_id, cfg.images, rendered) as advance,
+    ):
         for i in range(rendered, cfg.images):
-            camera_rng, environment_rng = map(
-                np.random.default_rng, np.random.SeedSequence([cfg.seed, model_id, i]).spawn(2)
-            )
+            frame = RenderingFrame.get(i, cfg, lib, model)
+            image = frame.render()
+            img_path = model_dir / f"{i:04d}.png"
+            image.save(img_path)
+            samples.write(json.dumps(frame.manifest(img_path)) + "\n")
+            advance()
 
-            bproc.utility.reset_keyframes()
-            azimuth_bin = i % cfg.camera_position.azimuths
-            camera = Camera.sample(camera_rng, cfg.camera_position, outline, bproc.camera.get_fov(), azimuth_bin)
-            bproc.camera.add_camera_pose(camera.transformation_matrix)
-
-            spec = lib.sample(environment_rng, FrameContext(camera))
-            with spec.apply(), silence():
-                data = bproc.renderer.render()
-
-            image = model_dir / f"{i:04d}.png"
-            Image.fromarray(data["colors"][0]).save(image)
-
-            row: dict[str, Any] = {
-                "set_id": model_id,
-                "sample": i,
-                "image": image.name,
-                "bbox": camera.bbox(outline.hull).manifest(),
-            } | spec.manifest()
-            samples.write(json.dumps(row) + "\n")
-            logger.debug(f"Rendered {image}")
-
-    logger.info(f"Rendered {cfg.images - rendered} images of {model_id!r} to {model_dir}")
+    logger.info(f"Rendered {cfg.images - rendered} images of {model_id!r} to {model_dir} in {timer.elapsed:.1f}")
     return UNFLAGGED

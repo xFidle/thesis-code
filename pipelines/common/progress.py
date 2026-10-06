@@ -31,9 +31,17 @@ class StageProgress(Progress):
         tasks = self.tasks
         yield self.make_tasks_table([*tasks[1:], *tasks[:1]])
 
-    def item(self, label: str, total: int | None) -> Callable[[], None]:
-        task = self.add_task(label, total=total)
+    def item(self, label: str, total: int | None, completed: int = 0) -> Callable[[], None]:
+        task = self.add_task(label, total=total, completed=completed)
         return lambda: self.advance(task)
+
+    @contextmanager
+    def subtask(self, label: str, total: int | None, completed: int = 0) -> Generator[Callable[[], None]]:
+        task = self.add_task(label, total=total, completed=completed)
+        try:
+            yield lambda: self.advance(task)
+        finally:
+            self.remove_task(task)
 
 
 @contextmanager
@@ -55,6 +63,6 @@ def rich_progress_bar() -> Generator[StageProgress | None]:
 
     separator = cast(ProgressColumn, (TextColumn("✦")))
     components = [x for x in chain.from_iterable([(col, separator) for col in columns])][:-1]
-    progress = StageProgress(*components)
+    progress = StageProgress(*components, console=console, redirect_stdout=False)
     with progress, redirect_root_logging(sys.stderr):
         yield progress

@@ -69,7 +69,7 @@ def cube() -> PointsFactory:
 def outline(cube: PointsFactory) -> OutlineFactory:
 
     def _make(low: float = -1.0, high: float = 1.0) -> ModelOutline:
-        return ModelOutline.from_points(cube(low, high))
+        return ModelOutline.from_points("1", cube(low, high))
 
     return _make
 

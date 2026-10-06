@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, cast
 
+from common.logger import capture_stream_logging
 from common.streams import silence
 
 with silence():
@@ -15,6 +16,8 @@ with silence():
     from bpy.types import Node, Nodes
 
     import blenderproc as bproc
+
+import logging
 
 import numpy as np
 import numpy.typing as npt
@@ -24,9 +27,22 @@ from rendering.dataset.camera import Camera
 from rendering.dataset.config import AssetsConfig
 from rendering.dataset.model import ModelOutline
 
+logger = logging.getLogger(__name__)
+
+
+@capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
+def _load_blend(file: Path) -> list[bproc.types.MeshObject]:
+    return bproc.loader.load_blend(str(file))
+
+
+@capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
+def _unload_blend(objs: list[bproc.types.MeshObject]) -> None:
+    bproc.object.delete_multiple(objs, remove_all_offspring=True)
+    bpy.data.orphans_purge()
+
 
 @contextmanager
-def lego_model(file: Path) -> Generator[ModelOutline]:
+def blender_model(file: Path) -> Generator[ModelOutline]:
     def _world_points(meshes: list[bproc.types.MeshObject]) -> npt.NDArray[np.float64]:
         points: list[npt.NDArray[np.float64]] = []
         for mesh in meshes:
@@ -39,14 +55,12 @@ def lego_model(file: Path) -> Generator[ModelOutline]:
             points.append(coords.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3])
         return np.concatenate(points)
 
-    objs = bproc.loader.load_blend(str(file))
+    objs = _load_blend(file)
     try:
         meshes = [o for o in objs if isinstance(o, bproc.types.MeshObject)]
-        yield ModelOutline.from_points(_world_points(meshes))
+        yield ModelOutline.from_points(model_id=file.stem, points=_world_points(meshes))
     finally:
-        bproc.object.delete_multiple(objs, remove_all_offspring=True)
-        # Free mesh/material data left behind by the deleted model
-        bpy.data.orphans_purge(do_recursive=True)
+        _unload_blend(objs)
 
 
 @dataclass(frozen=True)
@@ -160,18 +174,19 @@ class Library:
         self.backdrop = Backdrop(cfg.backdrop)
         self.hdris = [HDRI(file) for file in sorted([*cfg.hdris.glob("*/*.hdr"), *cfg.hdris.glob("*/*.exr")])]
 
-    def sample(self, rng: np.random.Generator, ctx: FrameContext) -> FrameSpecification:
+    def sample(self, rng: np.random.Generator, ctx: FrameContext) -> Environment:
         background = self.floor if self.floor.is_perimeter_outside_view(ctx.camera) else self.backdrop
         hdri = self.hdris[rng.integers(len(self.hdris))]
-        return FrameSpecification(ctx, [background, hdri])
+        return Environment(ctx, [background, hdri])
 
 
 @dataclass(frozen=True)
-class FrameSpecification:
+class Environment:
     ctx: FrameContext
     elements: list[SceneElement]
 
     @contextmanager
+    @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
     def apply(self) -> Generator[None]:
         applied: list[SceneElement] = []
         try:
@@ -182,9 +197,3 @@ class FrameSpecification:
         finally:
             for element in reversed(applied):
                 element.revoke()
-
-    def manifest(self) -> dict[str, Any]:
-        return {
-            "camera": self.ctx.camera.manifest(),
-            "elements": [element.manifest(self.ctx) for element in self.elements],
-        }

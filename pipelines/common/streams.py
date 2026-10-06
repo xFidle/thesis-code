@@ -39,8 +39,10 @@ def capture_messages_from_stream(
         with open(r, "r", buffering=1) as descriptor:
             for line in descriptor:
                 if regex is None:
-                    logger.log(logging._nameToLevel[level], line.strip())  # pyright: ignore[reportPrivateUsage]
-                    return
+                    message = line.strip()
+                    if message:
+                        logger.log(logging._nameToLevel[level], line.strip())  # pyright: ignore[reportPrivateUsage]
+                    continue
 
                 rexp = re.compile(regex)
                 rmatch = rexp.match(line)

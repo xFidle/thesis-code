@@ -12,10 +12,12 @@ import typer
 from common.streams import silence
 
 with silence():
+    from blenderproc.python.utility.Initializer import clean_temp_dir  # pyright: ignore[reportMissingTypeStubs]
+
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
 from common.logger import LoggerConfig, capture_stream_logging, setup_root_logger
-from common.progress import rich_progress_bar
+from common.progress import StageProgress, rich_progress_bar
 from common.runner import Action, run_stage
 from rendering.dataset import action
 from rendering.dataset.config import Device, OutputConfig, PipelineConfig, RenderConfig
@@ -40,9 +42,13 @@ def _resolve_files(mode: Mode, source: Path) -> list[Path]:
             return sorted(f for f in source.glob("*.blend") if f.is_file())
 
 
-def _resolve_action(cfg: PipelineConfig, output_dir: Path, overwrite: bool) -> Action[Path]:
+def _resolve_action(
+    cfg: PipelineConfig, output_dir: Path, overwrite: bool, progress: StageProgress | None
+) -> Action[Path]:
     lib = Library(cfg.assets)
-    return functools.partial(action.render, cfg=cfg, lib=lib, output_dir=output_dir, resave=overwrite)
+    return functools.partial(
+        action.render, cfg=cfg, lib=lib, output_dir=output_dir, resave=overwrite, progress=progress
+    )
 
 
 @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
@@ -57,34 +63,43 @@ def _setup_blenderproc(renderer_cfg: RenderConfig, output_cfg: OutputConfig) -> 
     bproc.camera.set_resolution(*output_cfg.resolution)
 
 
+@capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
+def _teardown_blenderproc() -> None:
+    clean_temp_dir()
+
+
 def _run(mode: Mode, source: Path, config_file: Path, output_dir: Path, overwrite: bool, log_level: str) -> int:
     setup_root_logger(LoggerConfig(level=log_level))
     output_dir.mkdir(exist_ok=True, parents=True)
 
     cfg = PipelineConfig.load(config_file)
-    _setup_blenderproc(cfg.render, cfg.output)
 
     manifest_file = output_dir / _MANIFEST_FILE
     expected_manifest = cfg.model_dump()
     existing_manifest = json.loads(manifest_file.read_text()) if manifest_file.exists() else None
-    manifest_matches = expected_manifest == existing_manifest
-    if not manifest_matches:
-        logger.warning(f"{output_dir} already hold images rendered with a different config")
+
+    config_changed = existing_manifest is not None and existing_manifest != expected_manifest
+    if config_changed:
+        logger.warning("Output directory already hold images rendered with a different config")
         if not overwrite:
             logger.error("Refusing to proceed, because flag 'overwrite' is not enabled")
             raise typer.Exit(1)
 
-    with rich_progress_bar() as progress:
-        raise typer.Exit(
-            run_stage(
-                _resolve_files(mode, source),
-                _resolve_action(cfg, output_dir, not manifest_matches and overwrite),
-                errors=[RenderError],
-                label="RENDERING",
-                describe=lambda file: file.stem,
-                progress=progress,
+    try:
+        _setup_blenderproc(cfg.render, cfg.output)
+        with rich_progress_bar() as progress:
+            raise typer.Exit(
+                run_stage(
+                    _resolve_files(mode, source),
+                    _resolve_action(cfg, output_dir, config_changed or overwrite, progress),
+                    errors=[RenderError],
+                    label="RENDERING",
+                    describe=lambda file: file.stem,
+                    progress=progress,
+                )
             )
-        )
+    finally:
+        _teardown_blenderproc()
 
 
 app = typer.Typer(
