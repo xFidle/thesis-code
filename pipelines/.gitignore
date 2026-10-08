@@ -5,4 +5,8 @@ __pycache__
 .pytest_cache
 .mypy_cache
 .env
+
 data
+assets/textures
+assets/hdris
+assets/models

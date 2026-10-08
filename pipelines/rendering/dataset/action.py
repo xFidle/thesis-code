@@ -1,4 +1,4 @@
-# type: ignore
+# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
 from __future__ import annotations
 
 import json
@@ -25,7 +25,7 @@ from common.progress import StageProgress
 from common.runner import UNFLAGGED
 from rendering.dataset.camera import Camera
 from rendering.dataset.config import PipelineConfig
-from rendering.dataset.environment import Environment, FrameContext, Library, blender_model
+from rendering.dataset.environment import Environment, Library, blender_model
 from rendering.exceptions import RenderError
 
 logger = logging.getLogger(__name__)
@@ -37,22 +37,21 @@ _SAMPLES_FILE = "samples.jsonl"
 class RenderingFrame:
     index: int
     model: ModelOutline
-    camera: Camera
     environment: Environment
 
     @classmethod
     def get(cls, sample: int, cfg: PipelineConfig, lib: Library, model: ModelOutline) -> RenderingFrame:
         c_rng, e_rng = map(np.random.default_rng, np.random.SeedSequence([cfg.seed, int(model.id), sample]).spawn(2))
-        azimuth_bin = sample % cfg.camera_position.azimuths
-        camera = Camera.sample(c_rng, cfg.camera_position, model, bproc.camera.get_fov(), azimuth_bin)
-        spec = lib.sample(e_rng, FrameContext(camera))
-        return cls(index=sample, model=model, camera=camera, environment=spec)
+        azimuth_bin = sample % cfg.camera_sampling.azimuths
+        camera = Camera.sample(c_rng, cfg.camera_sampling, model, bproc.camera.get_fov(), azimuth_bin)
+        environment = lib.sample(e_rng, camera, cfg.hdri_sampling)
+        return cls(index=sample, model=model, environment=environment)
 
     @reraise_as(RenderError)
     @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
     def render(self) -> Image.Image:
         bproc.utility.reset_keyframes()
-        _ = bproc.camera.add_camera_pose(self.camera.transformation_matrix)
+        _ = bproc.camera.add_camera_pose(self.environment.camera.transformation_matrix)
         with self.environment.apply():
             output = bproc.renderer.render()
         return Image.fromarray(output["colors"][0])
@@ -62,9 +61,9 @@ class RenderingFrame:
             "model_id": self.model.id,
             "sample": self.index,
             "image": image.name,
-            "bbox": self.camera.bbox(self.model.hull).manifest(),
-            "camera": self.camera.manifest(),
-            "environment": [element.manifest(self.environment.ctx) for element in self.environment.elements],
+            "bbox": self.environment.camera.bbox(self.model.hull).manifest(),
+            "camera": self.environment.camera.manifest(),
+            "environment": [element.manifest() for element in self.environment.scene_elements],
         }
 
 

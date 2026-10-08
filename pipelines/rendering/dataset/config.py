@@ -5,6 +5,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 from pydantic import BaseModel
 
 BBox = tuple[tuple[float, float, float], tuple[float, float, float]]
@@ -33,7 +34,7 @@ class OutputConfig(BaseModel):
     resolution: tuple[int, int]
 
 
-class CameraPositionConfig(BaseModel):
+class CameraSamplingConfig(BaseModel):
     azimuths: int
     framing_rounds: int
     offset_range: tuple[float, float]
@@ -42,11 +43,49 @@ class CameraPositionConfig(BaseModel):
     roll_range_deg: tuple[float, float]
 
 
-class AssetsConfig(BaseModel):
-    floor: Path
+class HDRISamplingConfig(BaseModel):
+    strength_range: tuple[float, float]
+    rotation_range_deg: tuple[float, float]
+
+
+class AssetsMetadata(BaseModel):
     floor_bbox: BBox
-    backdrop: Path
-    hdris: Path
+
+    @property
+    def floor_bbxox_max_dimensions(self) -> float:
+        min_corner, max_corner = self.floor_bbox
+        min_corner_np, max_corner_np = np.array(min_corner), np.array(max_corner)
+        dist = np.linalg.norm(max_corner_np - min_corner_np)
+        return dist / np.sqrt(2)
+
+
+class AssetsConfig(BaseModel):
+    directory: Path
+    metadata: AssetsMetadata
+
+    @property
+    def floor(self) -> Path:
+        return self.directory / "models" / "floor.blend"
+
+    @property
+    def backdrop(self) -> Path:
+        return self.directory / "models" / "backdrop.blend"
+
+    @property
+    def hdris(self) -> Path:
+        return self.directory / "hdris"
+
+    @property
+    def hdris_list(self) -> Path:
+        return self.directory / "hdris.txt"
+
+    @property
+    def materials(self) -> Path:
+        return self.directory / "textures"
+
+    @property
+    def materials_list(self) -> Path:
+        return self.directory / "textures.txt"
 
 
 class PipelineConfig(BaseModel):
@@ -55,7 +94,8 @@ class PipelineConfig(BaseModel):
     render: RenderConfig
     output: OutputConfig
     assets: AssetsConfig
-    camera_position: CameraPositionConfig
+    camera_sampling: CameraSamplingConfig
+    hdri_sampling: HDRISamplingConfig
 
     @classmethod
     def load(cls, file: Path) -> PipelineConfig:

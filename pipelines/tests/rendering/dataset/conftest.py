@@ -7,7 +7,7 @@ import numpy.typing as npt
 import pytest
 
 from rendering.dataset.camera import Camera, CameraRandomizedParams
-from rendering.dataset.config import CameraPositionConfig
+from rendering.dataset.config import CameraSamplingConfig
 from rendering.dataset.model import ModelOutline
 
 Triplet = tuple[float, float, float]
@@ -53,7 +53,7 @@ class PositionConfigFactory(Protocol):
         fill_range: tuple[float, float] = ...,
         elevation_range_deg: tuple[float, float] = ...,
         roll_range_deg: tuple[float, float] = ...,
-    ) -> CameraPositionConfig: ...
+    ) -> CameraSamplingConfig: ...
 
 
 @pytest.fixture
@@ -120,8 +120,8 @@ def position_config() -> PositionConfigFactory:
         fill_range: tuple[float, float] = (0.8, 0.8),
         elevation_range_deg: tuple[float, float] = (30.0, 30.0),
         roll_range_deg: tuple[float, float] = (0.0, 0.0),
-    ) -> CameraPositionConfig:
-        return CameraPositionConfig(
+    ) -> CameraSamplingConfig:
+        return CameraSamplingConfig(
             azimuths=azimuths,
             framing_rounds=framing_rounds,
             offset_range=offset_range,

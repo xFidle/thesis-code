@@ -79,9 +79,9 @@ def run_stage(
                 results.successes += 1
                 logger.debug(f"Processed {name!r} in {item_timer.elapsed:.1f}s")
 
-            except tuple(errors) as e:
+            except tuple(errors):
                 results.failures += 1
-                logger.error(f"Could not process {name!r}: {e}")
+                logger.exception(f"Could not process {name!r}")
 
     results.elapsed = timer.elapsed
     logger.info(f"{label} results: {results.summary}")

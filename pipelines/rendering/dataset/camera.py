@@ -7,7 +7,7 @@ from typing import Any
 import numpy as np
 import numpy.typing as npt
 
-from rendering.dataset.config import CameraPositionConfig
+from rendering.dataset.config import CameraSamplingConfig
 from rendering.dataset.model import ModelOutline
 
 
@@ -75,7 +75,7 @@ class CameraRandomizedParams:
 
     @classmethod
     def generate_uniformly(
-        cls, rng: np.random.Generator, cfg: CameraPositionConfig, azimuth_bin: int
+        cls, rng: np.random.Generator, cfg: CameraSamplingConfig, azimuth_bin: int
     ) -> CameraRandomizedParams:
         azimuth = ((azimuth_bin + rng.uniform()) / cfg.azimuths) * 2 * np.pi
         elevation = rng.uniform(math.radians(cfg.elevation_range_deg[0]), math.radians(cfg.elevation_range_deg[1]))
@@ -97,7 +97,7 @@ class Camera:
     def sample(
         cls,
         rng: np.random.Generator,
-        cfg: CameraPositionConfig,
+        cfg: CameraSamplingConfig,
         model: ModelOutline,
         fov: tuple[float, float],
         azimuth_bin: int,
@@ -106,7 +106,7 @@ class Camera:
         direction = cls._direction(params)
         rotation_matrix = cls._rotation(direction, params)
         location = cls._location(cfg, model, fov, direction, rotation_matrix, params)
-        return Camera(fov, direction, rotation_matrix, location, params)
+        return cls(fov, direction, rotation_matrix, location, params)
 
     def manifest(self) -> dict[str, Any]:
         return {
@@ -167,7 +167,7 @@ class Camera:
 
     @staticmethod
     def _location(
-        cfg: CameraPositionConfig,
+        cfg: CameraSamplingConfig,
         model: ModelOutline,
         fov: tuple[float, float],
         direction: npt.NDArray[np.float64],
