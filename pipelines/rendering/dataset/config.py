@@ -48,6 +48,12 @@ class HDRISamplingConfig(BaseModel):
     rotation_range_deg: tuple[float, float]
 
 
+class PaintSamplingConfig(BaseModel):
+    saturation_range: tuple[float, float]
+    value_range: tuple[float, float]
+    roughness_range: tuple[float, float]
+
+
 class AssetsMetadata(BaseModel):
     floor_bbox: BBox
 
@@ -96,6 +102,7 @@ class PipelineConfig(BaseModel):
     assets: AssetsConfig
     camera_sampling: CameraSamplingConfig
     hdri_sampling: HDRISamplingConfig
+    paint_sampling: PaintSamplingConfig
 
     @classmethod
     def load(cls, file: Path) -> PipelineConfig:

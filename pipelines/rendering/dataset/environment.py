@@ -1,12 +1,13 @@
 # pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
 from __future__ import annotations
 
+import colorsys
 from abc import ABC, abstractmethod
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, ClassVar, Unpack, cast
+from typing import Any, ClassVar, cast
 
 from common.logger import capture_stream_logging_context_manager
 from common.streams import silence
@@ -18,14 +19,13 @@ with silence():
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
 import logging
-from typing import NotRequired, TypedDict
 
 import numpy as np
 import numpy.typing as npt
 from typing_extensions import override
 
 from rendering.dataset.camera import Camera
-from rendering.dataset.config import AssetsConfig, HDRISamplingConfig
+from rendering.dataset.config import AssetsConfig, HDRISamplingConfig, PaintSamplingConfig
 from rendering.dataset.model import ModelOutline
 
 logger = logging.getLogger(__name__)
@@ -55,59 +55,30 @@ def blender_model(file: Path) -> Generator[ModelOutline]:
         bpy.data.orphans_purge()
 
 
-class ApplyKwargs(TypedDict):
-    camera: NotRequired[Camera]
-    background: NotRequired[BackgroundMesh]
-    hdri_params: NotRequired[HDRIRandomizedParams]
-
-
-class RevokeKwargs(TypedDict):
-    background: NotRequired[BackgroundMesh]
-
-
-class SceneElement(ABC):
-    @abstractmethod
-    def apply(self, **kwargs: Unpack[ApplyKwargs]) -> None: ...
-    @abstractmethod
-    def revoke(self, **kwargs: Unpack[RevokeKwargs]) -> None: ...
-    @abstractmethod
-    def manifest(self) -> dict[str, Any]: ...
-
-
-class BackgroundMesh(SceneElement):
+class Asset(ABC):
     def __init__(self, file: Path) -> None:
         self.file = file
-        self._obj: bproc.types.MeshObject | None = None
+
+
+class MeshAsset(Asset):
+    def __init__(self, file: Path) -> None:
+        self._mesh: bproc.types.MeshObject | None = None
+        super().__init__(file)
 
     def load(self) -> bproc.types.MeshObject:
-        # Loaded lazily on first use and reused afterwards, revoke only hides it
-        if self._obj is None:
+        if self._mesh is None:
             objs = cast(list[bproc.types.Struct], bproc.loader.load_blend(str(self.file)))
-            self._obj = cast(bproc.types.MeshObject, bproc.filter.one_by_attr(objs, "name", self.file.stem))
-        self._obj.hide(hide_object=False)
-        return self._obj
-
-    @override
-    def apply(self, **kwargs: Unpack[ApplyKwargs]) -> None:
-        _ = self.load()
-
-    @override
-    def revoke(self, **kwargs: Unpack[RevokeKwargs]) -> None:
-        if self._obj is not None:
-            self._obj.hide(hide_object=True)
-
-    @override
-    def manifest(self) -> dict[str, Any]:
-        return {"type": type(self).__name__, "file": str(self.file)}
+            self._mesh = cast(bproc.types.MeshObject, bproc.filter.one_by_attr(objs, "name", self.file.stem))
+        return self._mesh
 
 
-class Floor(BackgroundMesh):
+class FloorAsset(MeshAsset):
     def __init__(self, file: Path, bounds: npt.NDArray[np.float64]) -> None:
+        self._bounds = bounds
         super().__init__(file)
-        self.bounds = bounds
 
     def is_perimeter_outside_view(self, camera: Camera, samples_per_side: int = 20) -> bool:
-        (x_lo, y_lo, _), (x_hi, y_hi, z) = (map(float, corner) for corner in self.bounds)
+        (x_lo, y_lo, _), (x_hi, y_hi, z) = (map(float, corner) for corner in self._bounds)
         tx, ty = np.linspace(x_lo, x_hi, samples_per_side), np.linspace(y_lo, y_hi, samples_per_side)
         lo_x, hi_x = np.full(samples_per_side, x_lo), np.full(samples_per_side, x_hi)
         lo_y, hi_y = np.full(samples_per_side, y_lo), np.full(samples_per_side, y_hi)
@@ -118,84 +89,174 @@ class Floor(BackgroundMesh):
         return bool((np.abs(screen_points) > 1).any(axis=1).all())
 
 
-class Backdrop(BackgroundMesh):
+class BackdropAsset(MeshAsset):
     def __init__(self, file: Path) -> None:
-        super().__init__(file)
         self._base_rotation: npt.NDArray[np.float64] | None = None
+        super().__init__(file)
 
     @override
-    def apply(self, **kwargs: Unpack[ApplyKwargs]) -> None:
-        backdrop = self.load()
-        if self._base_rotation is None:
-            self._base_rotation = backdrop.get_rotation_euler()
-        camera = kwargs.get("camera")
-        assert camera is not None, "Backdrop.apply requires the 'camera' kwarg"
-        backdrop.set_rotation_euler(self._base_rotation + np.array((0.0, 0.0, self._rotation_z(camera))))
+    def load(self) -> bproc.types.MeshObject:
+        if not self._mesh:
+            self._mesh = super().load()
+            self._base_rotation = self._mesh.get_rotation_euler()
+        return self._mesh
 
-    @staticmethod
-    def _rotation_z(camera: Camera) -> float:
+    def set_yaw(self, yaw: float) -> None:
+        self.load().set_rotation_euler(self._base_rotation + np.array((0.0, 0.0, yaw)))
+
+
+class HDRIAsset(Asset): ...
+
+
+class MaterialAsset(Asset):
+    FILE_PATTERNS: ClassVar[list[str]] = ["diff", "diffuse", "col", "albedo"]
+
+    @classmethod
+    def is_usable(cls, directory: Path) -> bool:
+        return directory.is_dir() and any(True for p in cls.FILE_PATTERNS for _ in directory.glob(f"*{p}*"))
+
+
+class SceneElement(ABC):
+    @abstractmethod
+    def apply(self) -> None: ...
+    @abstractmethod
+    def revoke(self) -> None: ...
+    @abstractmethod
+    def manifest(self) -> dict[str, Any]: ...
+
+
+@dataclass
+class FloorPlacement(SceneElement):
+    mesh: FloorAsset
+
+    @override
+    def apply(self) -> None:
+        self.mesh.load().hide(hide_object=False)
+
+    @override
+    def revoke(self) -> None:
+        self.mesh.load().hide(hide_object=True)
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "floor", "file": str(self.mesh.file)}
+
+
+@dataclass
+class BackdropPlacement(SceneElement):
+    mesh: BackdropAsset
+    yaw: float
+
+    @classmethod
+    def facing(cls, mesh: BackdropAsset, camera: Camera) -> BackdropPlacement:
         x, y = camera.direction[0], camera.direction[1]
-        return np.arctan2(y, x)
-
-
-class Material(SceneElement):
-    MATERIAL_FILE_PATTERNS: ClassVar[list[str]] = ["diff", "diffuse", "col", "albedo"]
-
-    def __init__(self, directory: Path, uv_coordinates: float) -> None:
-        self.directory = directory
-        self.uv_coordinates = uv_coordinates
+        return cls(mesh, float(np.arctan2(y, x)))
 
     @override
-    def apply(self, **kwargs: Unpack[ApplyKwargs]) -> None:
-        background = kwargs.get("background")
-        assert background is not None, "Material.apply requires the 'background' kwarg"
-        mesh = background.load()
+    def apply(self) -> None:
+        self.mesh.set_yaw(self.yaw)
+        self.mesh.load().hide(hide_object=False)
+
+    @override
+    def revoke(self) -> None:
+        self.mesh.load().hide(hide_object=True)
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "backdrop", "file": str(self.mesh.file), "yaw": self.yaw}
+
+
+@dataclass
+class Surface(SceneElement):
+    material: MaterialAsset
+    target: FloorAsset
+    uv_scale: float
+
+    _uv_set: bool = False
+
+    @override
+    def apply(self) -> None:
+        mesh = self.target.load()
         material = cast(
             list[bproc.types.Material],
-            bproc.loader.load_haven_mat(folder_path=self.directory.parent, used_assets=[self.directory.stem]),
+            bproc.loader.load_haven_mat(folder_path=self.material.file.parent, used_assets=[self.material.file.stem]),
         )[0]
-        mesh.add_uv_mapping("cube")
-        mesh.scale_uv_coordinates(self.uv_coordinates)
+        self.setup_uv()
         mesh.replace_materials(cast(bpy.types.Material, material))
 
     @override
-    def revoke(self, **kwargs: Unpack[RevokeKwargs]) -> None:
-        background = kwargs.get("background")
-        assert background is not None, "Material.revoke requires the 'background' kwarg"
-        mesh = background.load()
+    def revoke(self) -> None:
+        self.target.load().clear_materials()
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "material", "directory": str(self.material.file), "uv_scale": self.uv_scale}
+
+    def setup_uv(self) -> None:
+        if not self._uv_set:
+            mesh = self.target.load()
+            mesh.add_uv_mapping("cube", overwrite=True)
+            mesh.scale_uv_coordinates(self.uv_scale)
+            self._uv_set = True
+
+
+@dataclass
+class Paint(SceneElement):
+    target: BackdropAsset
+    rgb: tuple[float, float, float]
+    roughness: float
+
+    @staticmethod
+    def generate_params_uniformly(
+        rng: np.random.Generator, cfg: PaintSamplingConfig
+    ) -> tuple[tuple[float, float, float], float]:
+        hue = rng.uniform(0.0, 1.0)
+        saturation = rng.uniform(cfg.saturation_range[0], cfg.saturation_range[1])
+        value = rng.uniform(cfg.value_range[0], cfg.value_range[1])
+        roughness = rng.uniform(cfg.roughness_range[0], cfg.roughness_range[1])
+        return colorsys.hsv_to_rgb(hue, saturation, value), roughness
+
+    @override
+    def apply(self) -> None:
+        material = bproc.material.create("paint")
+        material.set_principled_shader_value("Base Color", [*self.rgb, 1.0])  # pyright: ignore[reportArgumentType]
+        material.set_principled_shader_value("Roughness", self.roughness)
+        self.target.load().replace_materials(cast(bpy.types.Material, material))
+
+    @override
+    def revoke(self) -> None:
+        mesh = self.target.load()
+        materials = mesh.get_materials()
+        for material in materials:
+            if material is not None:
+                cast(bpy.types.BlendDataMaterials, bpy.data.materials).remove(material.blender_obj)
         mesh.clear_materials()
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": type(self).__name__, "material": str(self.directory)}
+        return {"type": "paint", "rgb": self.rgb, "roughness": self.roughness}
 
 
 @dataclass
-class HDRIRandomizedParams:
+class Lighting(SceneElement):
+    hdri: HDRIAsset
     strength: float
     rotation: float
 
-    @classmethod
-    def generate_uniformly(cls, rng: np.random.Generator, cfg: HDRISamplingConfig) -> HDRIRandomizedParams:
+    @staticmethod
+    def generate_params_uniformly(rng: np.random.Generator, cfg: HDRISamplingConfig) -> tuple[float, float]:
         strength = rng.uniform(cfg.strength_range[0], cfg.strength_range[1])
         rotation = rng.uniform(np.radians(cfg.rotation_range_deg[0]), np.radians(cfg.rotation_range_deg[1]))
-        return cls(strength, rotation)
-
-
-class HDRI(SceneElement):
-    def __init__(self, file: Path) -> None:
-        self.file = file
+        return strength, rotation
 
     @override
-    def apply(self, **kwargs: Unpack[ApplyKwargs]) -> None:
-        params = kwargs.get("hdri_params")
-        assert params is not None, "HDRI.apply requires "
+    def apply(self) -> None:
         bproc.world.set_world_background_hdr_img(
-            str(self.file), strength=params.strength, rotation_euler=[0.0, 0.0, params.rotation]
+            str(self.hdri.file), strength=self.strength, rotation_euler=[0.0, 0.0, self.rotation]
         )
 
     @override
-    def revoke(self, env: Environment) -> None:
+    def revoke(self) -> None:
         world = bpy.context.scene.world
         nodes = cast(Nodes, world.node_tree.nodes)
         for node in cast(Sequence[Node], nodes):
@@ -204,37 +265,49 @@ class HDRI(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": type(self).__name__, "file": str(self.file)}
+        return {"type": "hdri", "file": str(self.hdri.file), "strength": self.strength, "rotation": self.rotation}
 
 
 class Library:
     def __init__(self, cfg: AssetsConfig) -> None:
-        self.floor = Floor(cfg.floor, np.array(cfg.metadata.floor_bbox))
-        self.backdrop = Backdrop(cfg.backdrop)
+        self.floor = FloorAsset(cfg.floor, np.array(cfg.metadata.floor_bbox))
+        self.backdrop = BackdropAsset(cfg.backdrop)
+        self.uv_scale = cfg.metadata.floor_bbxox_max_dimensions / 2
         self.hdris = [
-            HDRI(file)
+            HDRIAsset(file)
             for file in sorted([*cfg.hdris.glob("*/*.hdr"), *cfg.hdris.glob("*/*.exr")])
             if file.parent.name in self._read_names(cfg.hdris_list)
         ]
-        logger.info(cfg.metadata.floor_bbxox_max_dimensions)
         self.materials = [
-            Material(directory, cfg.metadata.floor_bbxox_max_dimensions / 2)
+            MaterialAsset(directory)
             for directory in sorted([*cfg.materials.glob("*")])
-            if directory.is_dir()
-            and directory.name in self._read_names(cfg.materials_list)
-            and any(True for p in Material.MATERIAL_FILE_PATTERNS for _ in directory.glob(f"*{p}*"))
+            if directory.name in self._read_names(cfg.materials_list) and MaterialAsset.is_usable(directory)
         ]
         if not self.materials or not self.hdris:
             raise ValueError(
                 f"No usable assets: {len(self.materials)} materials, {len(self.hdris)} hdris, use 'blenderproc download' to fill missing data"
             )
 
-    def sample(self, rng: np.random.Generator, camera: Camera, hdri_cfg: HDRISamplingConfig) -> Environment:
-        background = self.floor if self.floor.is_perimeter_outside_view(camera) else self.backdrop
+    def sample(
+        self,
+        rng: np.random.Generator,
+        camera: Camera,
+        *,
+        hdri_cfg: HDRISamplingConfig,
+        paint_cfg: PaintSamplingConfig,
+    ) -> Environment:
         hdri = self.hdris[rng.integers(len(self.hdris))]
-        hdri_params = HDRIRandomizedParams.generate_uniformly(rng, hdri_cfg)
-        material = self.materials[rng.integers(len(self.materials))] if isinstance(background, Floor) else None
-        return Environment(camera, background, hdri, material)
+        lighting = Lighting(hdri, *Lighting.generate_params_uniformly(rng, hdri_cfg))
+        if self.floor.is_perimeter_outside_view(camera):
+            background = FloorPlacement(self.floor)
+            material = self.materials[rng.integers(len(self.materials))]
+            surface = Surface(material, self.floor, self.uv_scale)
+        else:
+            background = BackdropPlacement.facing(self.backdrop, camera)
+            surface = Paint(self.backdrop, *Paint.generate_params_uniformly(rng, paint_cfg))
+
+        elements = (lighting, background, surface)
+        return Environment(camera, elements)
 
     @staticmethod
     def _read_names(file: Path) -> set[str]:
@@ -242,29 +315,20 @@ class Library:
         return {line for line in lines if line}
 
 
-@dataclass(frozen=True)
+@dataclass
 class Environment:
     camera: Camera
-    background: BackgroundMesh
-    hdri: HDRI
-    material: Material | None
-
-    @property
-    def scene_elements(self) -> list[SceneElement]:
-        base: list[SceneElement] = [self.background, self.hdri]
-        if self.material is not None:
-            base.append(self.material)
-        return base
+    elements: tuple[SceneElement, ...]
 
     @capture_stream_logging_context_manager(dest_logger=logger, scope="BLENDERPROC")
     @contextmanager
     def apply(self) -> Generator[None]:
         applied: list[SceneElement] = []
         try:
-            for element in self.scene_elements:
-                element.apply(self)
+            for element in self.elements:
+                element.apply()
                 applied.append(element)
             yield
         finally:
             for element in reversed(applied):
-                element.revoke(self)
+                element.revoke()
