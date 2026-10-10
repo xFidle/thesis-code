@@ -137,9 +137,9 @@ class SceneElement(ABC):
     def manifest(self) -> dict[str, Any]: ...
 
 
-@dataclass
+@dataclass(frozen=True)
 class FloorPlacement(SceneElement):
-    @dataclass
+    @dataclass(frozen=True)
     class PlacementParams:
         center: tuple[float, float]
         side: float
@@ -176,9 +176,9 @@ class FloorPlacement(SceneElement):
         return {"type": "floor", "file": str(self.mesh.file), **asdict(self.params)}
 
 
-@dataclass
+@dataclass(frozen=True)
 class BackdropPlacement(SceneElement):
-    @dataclass
+    @dataclass(frozen=True)
     class BackdropParams:
         yaw: float
 
@@ -204,7 +204,7 @@ class BackdropPlacement(SceneElement):
         return {"type": "backdrop", "file": str(self.mesh.file), "yaw": self.params.yaw}
 
 
-@dataclass
+@dataclass(frozen=True)
 class Surface(SceneElement):
     material: MaterialAsset
     target: FloorAsset
@@ -226,9 +226,9 @@ class Surface(SceneElement):
         return {"type": "material", "directory": str(self.material.file)}
 
 
-@dataclass
+@dataclass(frozen=True)
 class Paint(SceneElement):
-    @dataclass
+    @dataclass(frozen=True)
     class PaintParams:
         rgb: tuple[float, float, float]
         roughness: float
@@ -265,9 +265,9 @@ class Paint(SceneElement):
         return {"type": "paint", **asdict(self.params)}
 
 
-@dataclass
+@dataclass(frozen=True)
 class Lighting(SceneElement):
-    @dataclass
+    @dataclass(frozen=True)
     class HDRIParams:
         strength: float
         rotation: float
@@ -348,7 +348,7 @@ class Library:
         return {line for line in lines if line}
 
 
-@dataclass
+@dataclass(frozen=True)
 class Environment:
     camera: Camera
     elements: tuple[SceneElement, ...]
