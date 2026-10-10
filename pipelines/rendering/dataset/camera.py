@@ -44,6 +44,7 @@ class BBox:
 
     @classmethod
     def from_screen_extent(cls, extent: ScreenExtent) -> BBox:
+        """Convert an NDC screen extent into a normalized, top-left-origin image bounding box."""
         assert -1 <= extent.x_min and extent.x_max <= 1
         assert -1 <= extent.y_min and extent.y_max <= 1
 
@@ -102,6 +103,7 @@ class Camera:
         fov: tuple[float, float],
         azimuth_bin: int,
     ) -> Camera:
+        """Sample a random camera pose within the given azimuth bin that frames the model at the sampled fill and offset."""
         params = CameraRandomizedParams.generate_uniformly(rng, cfg, azimuth_bin)
         direction = cls._direction(params)
         rotation_matrix = cls._rotation(direction, params)
@@ -120,17 +122,22 @@ class Camera:
         }
 
     def heading_frame(self) -> npt.NDArray[np.float64]:
-        e_v = -self.direction[:2] / np.linalg.norm(self.direction[:2])
+        """Return the ground-plane basis (right, forward) aligned with the camera's horizontal heading."""
+        e_v =-self.direction[:2] / np.linalg.norm(self.direction[:2])
         e_u = np.array((e_v[1], -e_v[0]))
         return np.stack((e_u, e_v))
 
     def corner_rays_plane_intersection(
-        self, plane_normal: npt.NDArray[np.float64], plane_point: npt.NDArray[np.float64]
+        self,
+        plane_normal: npt.NDArray[np.float64],
+        plane_point: npt.NDArray[np.float64],
     ) -> npt.NDArray[np.float64]:
+        """Return the points where the view frustum's corner rays hit the plane, NaN for corners that miss it."""
         corners = np.array([(-1, -1), (-1, 1), (1, 1), (1, -1)])
         right, up, forward = self.rotation_matrix[:, 0], self.rotation_matrix[:, 1], -self.rotation_matrix[:, 2]
         fov_x, fov_y = self.fov
         tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)
+        # 'corners[:, :1] instead of corners[:, 0] to enable broadcasting'
         rays = forward + corners[:, :1] * tan_x * right + corners[:, 1:] * tan_y * up
         t_raw = ((plane_point - self.location) @ plane_normal) / (rays @ plane_normal)
         t = np.where(np.isfinite(t_raw) & (t_raw > 0), t_raw, np.nan)
@@ -143,8 +150,10 @@ class Camera:
         return ScreenExtent.of(*self.to_screen_coordinates(points))
 
     def to_screen_coordinates(
-        self, points: npt.NDArray[np.float64]
+        self,
+        points: npt.NDArray[np.float64],
     ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
+        """Project world points onto normalized screen coordinates, where the visible frame spans [-1, 1]."""
         right, up, forward = self.rotation_matrix[:, 0], self.rotation_matrix[:, 1], -self.rotation_matrix[:, 2]
         fov_x, fov_y = self.fov
         tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)

@@ -35,12 +35,15 @@ _SAMPLES_FILE = "samples.jsonl"
 
 @dataclass(frozen=True)
 class RenderingFrame:
+    """Single rendering sample of a model: its camera pose and sampled scene environment."""
+
     index: int
     model: ModelOutline
     environment: Environment
 
     @classmethod
     def get(cls, sample: int, cfg: PipelineConfig, lib: Library, model: ModelOutline) -> RenderingFrame:
+        """Deterministically sample the camera and environment for the given sample index of the model."""
         c_rng, e_rng = map(np.random.default_rng, np.random.SeedSequence([cfg.seed, int(model.id), sample]).spawn(2))
         azimuth_bin = sample % cfg.camera_sampling.azimuths
         camera = Camera.sample(c_rng, cfg.camera_sampling, model, bproc.camera.get_fov(), azimuth_bin)
@@ -55,6 +58,7 @@ class RenderingFrame:
     @reraise_as(RenderError)
     @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
     def render(self) -> Image.Image:
+        """Render the frame's scene from its camera pose and return the resulting image."""
         bproc.utility.reset_keyframes()
         _ = bproc.camera.add_camera_pose(self.environment.camera.transformation_matrix)
         with self.environment.apply():
