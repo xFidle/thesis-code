@@ -44,7 +44,12 @@ class RenderingFrame:
         c_rng, e_rng = map(np.random.default_rng, np.random.SeedSequence([cfg.seed, int(model.id), sample]).spawn(2))
         azimuth_bin = sample % cfg.camera_sampling.azimuths
         camera = Camera.sample(c_rng, cfg.camera_sampling, model, bproc.camera.get_fov(), azimuth_bin)
-        environment = lib.sample(e_rng, camera, hdri_cfg=cfg.hdri_sampling, paint_cfg=cfg.paint_sampling)
+        environment = lib.sample(
+            e_rng,
+            camera,
+            hdri_cfg=cfg.hdri_sampling,
+            paint_cfg=cfg.paint_sampling,
+        )
         return cls(index=sample, model=model, environment=environment)
 
     @reraise_as(RenderError)

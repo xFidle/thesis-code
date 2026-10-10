@@ -215,9 +215,77 @@ def test_to_screen_coordinates_maps_the_frame_borders_to_the_unit_square(
     assert (x[0], y[0]) == pytest.approx(expected)
 
 
-# ================
-# `Camera.bbox`
-# ================
+# =========================
+# `Camera.heading_frame`
+# =========================
+@pytest.mark.parametrize("azimuth", [0.0, 0.9, np.pi, 4.0], ids=["x_axis", "diagonal", "opposite", "fourth_quadrant"])
+def test_heading_frame_is_a_right_handed_orthonormal_basis(
+    azimuth: float, camera: CameraFactory, params: ParamsFactory
+) -> None:
+    frame = camera(params_override=params(azimuth=azimuth, elevation=0.4)).heading_frame()
+    assert frame @ frame.T == pytest.approx(np.eye(2))
+    assert np.linalg.det(frame) == pytest.approx(1.0)
+
+
+def test_heading_frame_points_where_the_camera_looks(camera: CameraFactory) -> None:
+    e_u, e_v = camera().heading_frame()
+    assert e_v == pytest.approx((-1.0, 0.0))
+    assert e_u == pytest.approx((0.0, 1.0))
+
+
+def test_heading_frame_u_axis_matches_the_camera_right_without_roll(
+    camera: CameraFactory, params: ParamsFactory
+) -> None:
+    sampled = camera(params_override=params(azimuth=0.9, elevation=0.4))
+    e_u, _ = sampled.heading_frame()
+    assert e_u == pytest.approx(sampled.rotation_matrix[:2, 0])
+
+
+@pytest.mark.parametrize(("other_elevation", "other_roll"), [(1.0, 0.0), (0.4, 0.3)], ids=["elevation", "roll"])
+def test_heading_frame_ignores_pitch_and_roll(
+    other_elevation: float, other_roll: float, camera: CameraFactory, params: ParamsFactory
+) -> None:
+    reference = camera(params_override=params(azimuth=0.9, elevation=0.4)).heading_frame()
+    other = camera(params_override=params(azimuth=0.9, elevation=other_elevation, roll=other_roll)).heading_frame()
+    assert other == pytest.approx(reference)
+
+
+# =========================================
+# `Camera.corner_rays_plane_intersection`
+# =========================================
+FLOOR_NORMAL, ORIGIN = np.array((0.0, 0.0, 1.0)), np.zeros(3)
+
+
+def test_corner_rays_plane_intersection_hits_the_frame_corners_on_the_viewed_plane(camera: CameraFactory) -> None:
+    hits = camera().corner_rays_plane_intersection(np.array((1.0, 0.0, 0.0)), ORIGIN)
+    expected = [(0.0, -1.0, -1.0), (0.0, -1.0, 1.0), (0.0, 1.0, 1.0), (0.0, 1.0, -1.0)]
+    assert hits == pytest.approx(np.array(expected))
+
+
+@pytest.mark.parametrize("roll", [0.0, 0.25], ids=["level", "rolled"])
+def test_corner_rays_plane_intersection_lands_on_the_floor_at_the_screen_corners(
+    roll: float, camera: CameraFactory, params: ParamsFactory
+) -> None:
+    sampled = camera(location=(3.0, 1.0, 4.0), params_override=params(azimuth=0.3, elevation=np.radians(60), roll=roll))
+    hits = sampled.corner_rays_plane_intersection(FLOOR_NORMAL, ORIGIN)
+    assert hits[:, 2] == pytest.approx(np.zeros(4))
+    x, y = sampled.to_screen_coordinates(hits)
+    assert np.column_stack((x, y)) == pytest.approx(np.array([(-1, -1), (-1, 1), (1, 1), (1, -1)]))
+
+
+def test_corner_rays_plane_intersection_misses_a_plane_behind_the_camera(camera: CameraFactory) -> None:
+    behind = np.array((10.0, 0.0, 0.0))
+    hits = camera().corner_rays_plane_intersection(np.array((1.0, 0.0, 0.0)), behind)
+    assert np.isnan(hits).all()
+
+
+def test_corner_rays_plane_intersection_misses_the_floor_above_the_horizon(camera: CameraFactory) -> None:
+    hits = camera(location=(5.0, 0.0, 2.0)).corner_rays_plane_intersection(FLOOR_NORMAL, ORIGIN)
+    bottom, top = hits[[0, 3]], hits[[1, 2]]
+    assert not np.isnan(bottom).any()
+    assert np.isnan(top).all()
+
+
 def test_bbox_bounds_the_projected_points(camera: CameraFactory) -> None:
     points = np.array([(0.0, -0.5, -0.5), (0.0, 0.5, 0.5), (0.0, 0.0, 0.0)])
     bbox = camera().bbox(points)

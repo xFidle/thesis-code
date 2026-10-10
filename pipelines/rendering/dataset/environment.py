@@ -1,11 +1,13 @@
 # pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
+
 from __future__ import annotations
 
 import colorsys
+import math
 from abc import ABC, abstractmethod
 from collections.abc import Generator, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
@@ -25,7 +27,11 @@ import numpy.typing as npt
 from typing_extensions import override
 
 from rendering.dataset.camera import Camera
-from rendering.dataset.config import AssetsConfig, HDRISamplingConfig, PaintSamplingConfig
+from rendering.dataset.config import (
+    AssetsConfig,
+    HDRISamplingConfig,
+    PaintSamplingConfig,
+)
 from rendering.dataset.model import ModelOutline
 
 logger = logging.getLogger(__name__)
@@ -73,20 +79,24 @@ class MeshAsset(Asset):
 
 
 class FloorAsset(MeshAsset):
-    def __init__(self, file: Path, bounds: npt.NDArray[np.float64]) -> None:
-        self._bounds = bounds
+    def __init__(self, file: Path, max_side: float) -> None:
+        self.max_side = max_side
+        self._base_scale: npt.NDArray[np.float64] | None = None
         super().__init__(file)
 
-    def is_perimeter_outside_view(self, camera: Camera, samples_per_side: int = 20) -> bool:
-        (x_lo, y_lo, _), (x_hi, y_hi, z) = (map(float, corner) for corner in self._bounds)
-        tx, ty = np.linspace(x_lo, x_hi, samples_per_side), np.linspace(y_lo, y_hi, samples_per_side)
-        lo_x, hi_x = np.full(samples_per_side, x_lo), np.full(samples_per_side, x_hi)
-        lo_y, hi_y = np.full(samples_per_side, y_lo), np.full(samples_per_side, y_hi)
-        edges = [(tx, lo_y), (tx, hi_y), (lo_x, ty), (hi_x, ty)]
-        points = np.concatenate([np.column_stack((x, y, np.full(samples_per_side, z))) for x, y in edges])
-        x, y = camera.to_screen_coordinates(points)
-        screen_points = np.column_stack((x, y))
-        return bool((np.abs(screen_points) > 1).any(axis=1).all())
+    @override
+    def load(self) -> bproc.types.MeshObject:
+        if not self._mesh:
+            self._mesh = super().load()
+            self._base_scale = self._mesh.get_scale()
+        return self._mesh
+
+    def set_in_space(self, location: tuple[float, float], rotation: float, scale: tuple[float, float]) -> None:
+        mesh = self.load()
+        assert self._base_scale is not None
+        mesh.set_location(np.array((*location, 0.0)))
+        mesh.set_rotation_euler(np.array((0.0, 0.0, rotation)))
+        mesh.set_scale(np.array((*scale, self._base_scale[2])))
 
 
 class BackdropAsset(MeshAsset):
@@ -102,7 +112,9 @@ class BackdropAsset(MeshAsset):
         return self._mesh
 
     def set_yaw(self, yaw: float) -> None:
-        self.load().set_rotation_euler(self._base_rotation + np.array((0.0, 0.0, yaw)))
+        mesh = self.load()
+        assert self._base_rotation is not None
+        mesh.set_rotation_euler(self._base_rotation + np.array((0.0, 0.0, yaw)))
 
 
 class HDRIAsset(Asset): ...
@@ -127,10 +139,32 @@ class SceneElement(ABC):
 
 @dataclass
 class FloorPlacement(SceneElement):
+    @dataclass
+    class PlacementParams:
+        center: tuple[float, float]
+        side: float
+        angle: float
+
     mesh: FloorAsset
+    params: PlacementParams
+
+    @classmethod
+    def covering(cls, mesh: FloorAsset, camera: Camera) -> FloorPlacement:
+        hits = camera.corner_rays_plane_intersection(np.array((0.0, 0.0, 1.0)), np.zeros(3))
+        frame = camera.heading_frame()
+        local = hits[:, :2] @ frame.T
+        lo, hi = local.min(axis=0), local.max(axis=0)
+        center = ((lo + hi) / 2) @ frame
+        e_u = frame[0]
+        return cls(mesh, cls.PlacementParams((center[0], center[1]), (hi - lo).max(), np.arctan2(e_u[1], e_u[0])))
+
+    def fills_view(self) -> bool:
+        return self.params.side <= self.mesh.max_side
 
     @override
     def apply(self) -> None:
+        half = self.params.side / 2
+        self.mesh.set_in_space(self.params.center, self.params.angle, (half, half))
         self.mesh.load().hide(hide_object=False)
 
     @override
@@ -139,22 +173,26 @@ class FloorPlacement(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "floor", "file": str(self.mesh.file)}
+        return {"type": "floor", "file": str(self.mesh.file), **asdict(self.params)}
 
 
 @dataclass
 class BackdropPlacement(SceneElement):
+    @dataclass
+    class BackdropParams:
+        yaw: float
+
     mesh: BackdropAsset
-    yaw: float
+    params: BackdropParams
 
     @classmethod
     def facing(cls, mesh: BackdropAsset, camera: Camera) -> BackdropPlacement:
         x, y = camera.direction[0], camera.direction[1]
-        return cls(mesh, float(np.arctan2(y, x)))
+        return cls(mesh, BackdropPlacement.BackdropParams(float(np.arctan2(y, x))))
 
     @override
     def apply(self) -> None:
-        self.mesh.set_yaw(self.yaw)
+        self.mesh.set_yaw(self.params.yaw)
         self.mesh.load().hide(hide_object=False)
 
     @override
@@ -163,26 +201,21 @@ class BackdropPlacement(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "backdrop", "file": str(self.mesh.file), "yaw": self.yaw}
+        return {"type": "backdrop", "file": str(self.mesh.file), "yaw": self.params.yaw}
 
 
 @dataclass
 class Surface(SceneElement):
     material: MaterialAsset
     target: FloorAsset
-    uv_scale: float
-
-    _uv_set: bool = False
 
     @override
     def apply(self) -> None:
-        mesh = self.target.load()
         material = cast(
             list[bproc.types.Material],
             bproc.loader.load_haven_mat(folder_path=self.material.file.parent, used_assets=[self.material.file.stem]),
         )[0]
-        self.setup_uv()
-        mesh.replace_materials(cast(bpy.types.Material, material))
+        self.target.load().replace_materials(cast(bpy.types.Material, material))
 
     @override
     def revoke(self) -> None:
@@ -190,37 +223,32 @@ class Surface(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "material", "directory": str(self.material.file), "uv_scale": self.uv_scale}
-
-    def setup_uv(self) -> None:
-        if not self._uv_set:
-            mesh = self.target.load()
-            mesh.add_uv_mapping("cube", overwrite=True)
-            mesh.scale_uv_coordinates(self.uv_scale)
-            self._uv_set = True
+        return {"type": "material", "directory": str(self.material.file)}
 
 
 @dataclass
 class Paint(SceneElement):
+    @dataclass
+    class PaintParams:
+        rgb: tuple[float, float, float]
+        roughness: float
+
     target: BackdropAsset
-    rgb: tuple[float, float, float]
-    roughness: float
+    params: PaintParams
 
     @staticmethod
-    def generate_params_uniformly(
-        rng: np.random.Generator, cfg: PaintSamplingConfig
-    ) -> tuple[tuple[float, float, float], float]:
+    def generate_params_uniformly(rng: np.random.Generator, cfg: PaintSamplingConfig) -> PaintParams:
         hue = rng.uniform(0.0, 1.0)
         saturation = rng.uniform(cfg.saturation_range[0], cfg.saturation_range[1])
         value = rng.uniform(cfg.value_range[0], cfg.value_range[1])
         roughness = rng.uniform(cfg.roughness_range[0], cfg.roughness_range[1])
-        return colorsys.hsv_to_rgb(hue, saturation, value), roughness
+        return Paint.PaintParams(colorsys.hsv_to_rgb(hue, saturation, value), roughness)
 
     @override
     def apply(self) -> None:
         material = bproc.material.create("paint")
-        material.set_principled_shader_value("Base Color", [*self.rgb, 1.0])  # pyright: ignore[reportArgumentType]
-        material.set_principled_shader_value("Roughness", self.roughness)
+        material.set_principled_shader_value("Base Color", [*self.params.rgb, 1.0])  # pyright: ignore[reportArgumentType]
+        material.set_principled_shader_value("Roughness", self.params.roughness)
         self.target.load().replace_materials(cast(bpy.types.Material, material))
 
     @override
@@ -234,25 +262,29 @@ class Paint(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "paint", "rgb": self.rgb, "roughness": self.roughness}
+        return {"type": "paint", **asdict(self.params)}
 
 
 @dataclass
 class Lighting(SceneElement):
+    @dataclass
+    class HDRIParams:
+        strength: float
+        rotation: float
+
     hdri: HDRIAsset
-    strength: float
-    rotation: float
+    params: HDRIParams
 
     @staticmethod
-    def generate_params_uniformly(rng: np.random.Generator, cfg: HDRISamplingConfig) -> tuple[float, float]:
+    def generate_params_uniformly(rng: np.random.Generator, cfg: HDRISamplingConfig) -> HDRIParams:
         strength = rng.uniform(cfg.strength_range[0], cfg.strength_range[1])
-        rotation = rng.uniform(np.radians(cfg.rotation_range_deg[0]), np.radians(cfg.rotation_range_deg[1]))
-        return strength, rotation
+        rotation = rng.uniform(math.radians(cfg.rotation_range_deg[0]), math.radians(cfg.rotation_range_deg[1]))
+        return Lighting.HDRIParams(strength, rotation)
 
     @override
     def apply(self) -> None:
         bproc.world.set_world_background_hdr_img(
-            str(self.hdri.file), strength=self.strength, rotation_euler=[0.0, 0.0, self.rotation]
+            str(self.hdri.file), strength=self.params.strength, rotation_euler=[0.0, 0.0, self.params.rotation]
         )
 
     @override
@@ -265,14 +297,13 @@ class Lighting(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "hdri", "file": str(self.hdri.file), "strength": self.strength, "rotation": self.rotation}
+        return {"type": "hdri", "file": str(self.hdri.file), **asdict(self.params)}
 
 
 class Library:
     def __init__(self, cfg: AssetsConfig) -> None:
-        self.floor = FloorAsset(cfg.floor, np.array(cfg.metadata.floor_bbox))
+        self.floor = FloorAsset(cfg.floor, cfg.floor_metadata.bbox_max_dimensions)
         self.backdrop = BackdropAsset(cfg.backdrop)
-        self.uv_scale = cfg.metadata.floor_bbxox_max_dimensions / 2
         self.hdris = [
             HDRIAsset(file)
             for file in sorted([*cfg.hdris.glob("*/*.hdr"), *cfg.hdris.glob("*/*.exr")])
@@ -297,14 +328,16 @@ class Library:
         paint_cfg: PaintSamplingConfig,
     ) -> Environment:
         hdri = self.hdris[rng.integers(len(self.hdris))]
-        lighting = Lighting(hdri, *Lighting.generate_params_uniformly(rng, hdri_cfg))
-        if self.floor.is_perimeter_outside_view(camera):
-            background = FloorPlacement(self.floor)
+        lighting = Lighting(hdri, Lighting.generate_params_uniformly(rng, hdri_cfg))
+
+        floor = FloorPlacement.covering(self.floor, camera)
+        if floor.fills_view():
+            background = floor
             material = self.materials[rng.integers(len(self.materials))]
-            surface = Surface(material, self.floor, self.uv_scale)
+            surface = Surface(material, self.floor)
         else:
             background = BackdropPlacement.facing(self.backdrop, camera)
-            surface = Paint(self.backdrop, *Paint.generate_params_uniformly(rng, paint_cfg))
+            surface = Paint(self.backdrop, Paint.generate_params_uniformly(rng, paint_cfg))
 
         elements = (lighting, background, surface)
         return Environment(camera, elements)

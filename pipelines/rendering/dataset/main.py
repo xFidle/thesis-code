@@ -43,9 +43,8 @@ def _resolve_files(mode: Mode, source: Path) -> list[Path]:
 
 
 def _resolve_action(
-    cfg: PipelineConfig, output_dir: Path, overwrite: bool, progress: StageProgress | None
+    cfg: PipelineConfig, lib: Library, output_dir: Path, overwrite: bool, progress: StageProgress | None
 ) -> Action[Path]:
-    lib = Library(cfg.assets)
     return functools.partial(
         action.render, cfg=cfg, lib=lib, output_dir=output_dir, resave=overwrite, progress=progress
     )
@@ -73,6 +72,7 @@ def _run(mode: Mode, source: Path, config_file: Path, output_dir: Path, overwrit
     output_dir.mkdir(exist_ok=True, parents=True)
 
     cfg = PipelineConfig.load(config_file)
+    lib = Library(cfg.assets)
 
     manifest_file = output_dir / _MANIFEST_FILE
     expected_manifest = cfg.model_dump()
@@ -91,7 +91,7 @@ def _run(mode: Mode, source: Path, config_file: Path, output_dir: Path, overwrit
             raise typer.Exit(
                 run_stage(
                     _resolve_files(mode, source),
-                    _resolve_action(cfg, output_dir, config_changed or overwrite, progress),
+                    _resolve_action(cfg, lib, output_dir, config_changed or overwrite, progress),
                     errors=[RenderError],
                     label="RENDERING",
                     describe=lambda file: file.stem,

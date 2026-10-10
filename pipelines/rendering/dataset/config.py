@@ -43,23 +43,23 @@ class CameraSamplingConfig(BaseModel):
     roll_range_deg: tuple[float, float]
 
 
-class HDRISamplingConfig(BaseModel):
-    strength_range: tuple[float, float]
-    rotation_range_deg: tuple[float, float]
-
-
 class PaintSamplingConfig(BaseModel):
     saturation_range: tuple[float, float]
     value_range: tuple[float, float]
     roughness_range: tuple[float, float]
 
 
-class AssetsMetadata(BaseModel):
-    floor_bbox: BBox
+class HDRISamplingConfig(BaseModel):
+    strength_range: tuple[float, float]
+    rotation_range_deg: tuple[float, float]
+
+
+class FloorMetadata(BaseModel):
+    bbox: BBox
 
     @property
-    def floor_bbxox_max_dimensions(self) -> float:
-        min_corner, max_corner = self.floor_bbox
+    def bbox_max_dimensions(self) -> float:
+        min_corner, max_corner = self.bbox
         min_corner_np, max_corner_np = np.array(min_corner), np.array(max_corner)
         dist = np.linalg.norm(max_corner_np - min_corner_np)
         return dist / np.sqrt(2)
@@ -67,7 +67,7 @@ class AssetsMetadata(BaseModel):
 
 class AssetsConfig(BaseModel):
     directory: Path
-    metadata: AssetsMetadata
+    floor_metadata: FloorMetadata
 
     @property
     def floor(self) -> Path:
@@ -101,8 +101,8 @@ class PipelineConfig(BaseModel):
     output: OutputConfig
     assets: AssetsConfig
     camera_sampling: CameraSamplingConfig
-    hdri_sampling: HDRISamplingConfig
     paint_sampling: PaintSamplingConfig
+    hdri_sampling: HDRISamplingConfig
 
     @classmethod
     def load(cls, file: Path) -> PipelineConfig:

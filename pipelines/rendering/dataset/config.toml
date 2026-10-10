@@ -1,6 +1,6 @@
 [config]
 seed = 420 
-images = 5
+images = 10 
 
 [config.render]
 device = "HIP"
@@ -35,7 +35,7 @@ roughness_range = [0.3, 0.9]
 [config.assets]
 directory = "assets"
 
-[config.assets.metadata]
-floor_bbox = [[-1000, -1000, 0], [1000, 1000, 0]]
+[config.assets.floor_metadata]
+bbox = [[-50, -50, 0], [50, 50, 0]]
 
 

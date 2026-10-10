@@ -112,12 +112,29 @@ class Camera:
         return {
             "fov": np.round(self.fov, 2).tolist(),
             "offset": np.round(self.params.offset, 2).tolist(),
-            "location": np.round(self.location, 4).tolist(),
+            "location": np.round(self.location, 2).tolist(),
             "fill": round(self.params.fill, 2),
             "azimuth_deg": round(np.degrees(self.params.azimuth), 2),
             "elevation_deg": round(np.degrees(self.params.elevation), 2),
             "roll_deg": round(np.degrees(self.params.roll), 2),
         }
+
+    def heading_frame(self) -> npt.NDArray[np.float64]:
+        e_v = -self.direction[:2] / np.linalg.norm(self.direction[:2])
+        e_u = np.array((e_v[1], -e_v[0]))
+        return np.stack((e_u, e_v))
+
+    def corner_rays_plane_intersection(
+        self, plane_normal: npt.NDArray[np.float64], plane_point: npt.NDArray[np.float64]
+    ) -> npt.NDArray[np.float64]:
+        corners = np.array([(-1, -1), (-1, 1), (1, 1), (1, -1)])
+        right, up, forward = self.rotation_matrix[:, 0], self.rotation_matrix[:, 1], -self.rotation_matrix[:, 2]
+        fov_x, fov_y = self.fov
+        tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)
+        rays = forward + corners[:, :1] * tan_x * right + corners[:, 1:] * tan_y * up
+        t_raw = ((plane_point - self.location) @ plane_normal) / (rays @ plane_normal)
+        t = np.where(np.isfinite(t_raw) & (t_raw > 0), t_raw, np.nan)
+        return self.location + t[:, None] * rays
 
     def bbox(self, points: npt.NDArray[np.float64]) -> BBox:
         return BBox.from_screen_extent(self.to_screen_extent(points))
@@ -160,7 +177,6 @@ class Camera:
         x_axis /= np.linalg.norm(x_axis)
         y_axis = np.cross(z_axis, x_axis)
         rotation_matrix = np.column_stack((x_axis, y_axis, z_axis))
-
         c, s = np.cos(roll), np.sin(roll)
         roll_matrix = np.array([[c, -s, 0.0], [s, c, 0.0], [0.0, 0.0, 1.0]])
         return rotation_matrix @ roll_matrix
