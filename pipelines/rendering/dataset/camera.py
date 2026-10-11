@@ -73,22 +73,35 @@ class CameraRandomizedParams:
     roll: float
     fill: float
     offset: tuple[float, float]
+    fov: tuple[float, float]
 
     @classmethod
     def generate_uniformly(
-        cls, rng: np.random.Generator, cfg: CameraSamplingConfig, azimuth_bin: int
+        cls, rng: np.random.Generator, cfg: CameraSamplingConfig, azimuth_bin: int, resolution: tuple[int, int]
     ) -> CameraRandomizedParams:
         azimuth = ((azimuth_bin + rng.uniform()) / cfg.azimuths) * 2 * np.pi
-        elevation = rng.uniform(math.radians(cfg.elevation_range_deg[0]), math.radians(cfg.elevation_range_deg[1]))
-        roll = rng.uniform(math.radians(cfg.roll_range_deg[0]), math.radians(cfg.roll_range_deg[1]))
-        fill = rng.uniform(cfg.fill_range[0], cfg.fill_range[1])
-        offset_x, offset_y = rng.uniform(cfg.offset_range[0], cfg.offset_range[1], 2)
-        return CameraRandomizedParams(azimuth, elevation, roll, fill, (offset_x, offset_y))
+        elevation = cfg.elevation_range_deg.uniform_one(rng, convert=math.radians)
+        roll = cfg.roll_range_deg.uniform_one(rng, convert=math.radians)
+        fill = cfg.fill_range.uniform_one(rng)
+        offset_x, offset_y = cfg.offset_range.uniform_many(rng, n=2)
+        fov = cfg.fov_range_deg.uniform_one(rng, convert=math.radians)
+        fov_x, fov_y = cls._fov_from_longer_side(fov, resolution)
+        return CameraRandomizedParams(azimuth, elevation, roll, fill, (offset_x, offset_y), (fov_x, fov_y))
+
+    @property
+    def fov_longer_side(self) -> float:
+        return max(self.fov)
+
+    @staticmethod
+    def _fov_from_longer_side(fov: float, resolution: tuple[int, int]) -> tuple[float, float]:
+        width, height = resolution
+        ar = min(width, height) / max(width, height)
+        fov_short = 2 * math.atan(ar * math.tan(fov / 2))
+        return (fov, fov_short) if width >= height else (fov_short, fov)
 
 
 @dataclass(frozen=True)
 class Camera:
-    fov: tuple[float, float]
     direction: npt.NDArray[np.float64]
     rotation_matrix: npt.NDArray[np.float64]
     location: npt.NDArray[np.float64]
@@ -100,19 +113,19 @@ class Camera:
         rng: np.random.Generator,
         cfg: CameraSamplingConfig,
         model: ModelOutline,
-        fov: tuple[float, float],
         azimuth_bin: int,
+        resolution: tuple[int, int],
     ) -> Camera:
         """Sample a random camera pose within the given azimuth bin that frames the model at the sampled fill and offset."""
-        params = CameraRandomizedParams.generate_uniformly(rng, cfg, azimuth_bin)
+        params = CameraRandomizedParams.generate_uniformly(rng, cfg, azimuth_bin, resolution)
         direction = cls._direction(params)
         rotation_matrix = cls._rotation(direction, params)
-        location = cls._location(cfg, model, fov, direction, rotation_matrix, params)
-        return cls(fov, direction, rotation_matrix, location, params)
+        location = cls._location(cfg, model, direction, rotation_matrix, params)
+        return cls(direction, rotation_matrix, location, params)
 
     def manifest(self) -> dict[str, Any]:
         return {
-            "fov": np.round(self.fov, 2).tolist(),
+            "fov_deg": np.round(np.degrees(self.params.fov), 2).tolist(),
             "offset": np.round(self.params.offset, 2).tolist(),
             "location": np.round(self.location, 2).tolist(),
             "fill": round(self.params.fill, 2),
@@ -123,7 +136,7 @@ class Camera:
 
     def heading_frame(self) -> npt.NDArray[np.float64]:
         """Return the ground-plane basis (right, forward) aligned with the camera's horizontal heading."""
-        e_v =-self.direction[:2] / np.linalg.norm(self.direction[:2])
+        e_v = -self.direction[:2] / np.linalg.norm(self.direction[:2])
         e_u = np.array((e_v[1], -e_v[0]))
         return np.stack((e_u, e_v))
 
@@ -135,7 +148,7 @@ class Camera:
         """Return the points where the view frustum's corner rays hit the plane, NaN for corners that miss it."""
         corners = np.array([(-1, -1), (-1, 1), (1, 1), (1, -1)])
         right, up, forward = self.rotation_matrix[:, 0], self.rotation_matrix[:, 1], -self.rotation_matrix[:, 2]
-        fov_x, fov_y = self.fov
+        fov_x, fov_y = self.params.fov
         tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)
         # 'corners[:, :1] instead of corners[:, 0] to enable broadcasting'
         rays = forward + corners[:, :1] * tan_x * right + corners[:, 1:] * tan_y * up
@@ -155,7 +168,7 @@ class Camera:
     ) -> tuple[npt.NDArray[np.float64], npt.NDArray[np.float64]]:
         """Project world points onto normalized screen coordinates, where the visible frame spans [-1, 1]."""
         right, up, forward = self.rotation_matrix[:, 0], self.rotation_matrix[:, 1], -self.rotation_matrix[:, 2]
-        fov_x, fov_y = self.fov
+        fov_x, fov_y = self.params.fov
         tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)
         rel = points - self.location
         x_c, y_c, z_c = rel @ right, rel @ up, rel @ forward
@@ -194,14 +207,13 @@ class Camera:
     def _location(
         cfg: CameraSamplingConfig,
         model: ModelOutline,
-        fov: tuple[float, float],
         direction: npt.NDArray[np.float64],
         rotation_matrix: npt.NDArray[np.float64],
         params: CameraRandomizedParams,
     ) -> npt.NDArray[np.float64]:
         offset, fill = params.offset, params.fill
         right, up, forward = rotation_matrix[:, 0], rotation_matrix[:, 1], -rotation_matrix[:, 2]
-        fov_x, fov_y = fov
+        fov_x, fov_y = params.fov
         tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)
         offset_x, offset_y = np.array(offset) * (1 - fill)
 

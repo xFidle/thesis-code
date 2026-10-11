@@ -46,13 +46,8 @@ class RenderingFrame:
         """Deterministically sample the camera and environment for the given sample index of the model."""
         c_rng, e_rng = map(np.random.default_rng, np.random.SeedSequence([cfg.seed, int(model.id), sample]).spawn(2))
         azimuth_bin = sample % cfg.camera_sampling.azimuths
-        camera = Camera.sample(c_rng, cfg.camera_sampling, model, bproc.camera.get_fov(), azimuth_bin)
-        environment = lib.sample(
-            e_rng,
-            camera,
-            hdri_cfg=cfg.hdri_sampling,
-            paint_cfg=cfg.paint_sampling,
-        )
+        camera = Camera.sample(c_rng, cfg.camera_sampling, model, azimuth_bin, cfg.output.resolution)
+        environment = lib.sample(e_rng, camera, hdri_cfg=cfg.hdri_sampling, paint_cfg=cfg.paint_sampling)
         return cls(index=sample, model=model, environment=environment)
 
     @reraise_as(RenderError)
@@ -60,7 +55,8 @@ class RenderingFrame:
     def render(self) -> Image.Image:
         """Render the frame's scene from its camera pose and return the resulting image."""
         bproc.utility.reset_keyframes()
-        _ = bproc.camera.add_camera_pose(self.environment.camera.transformation_matrix)
+        bproc.camera.add_camera_pose(self.environment.camera.transformation_matrix)
+        bproc.camera.set_intrinsics_from_blender_params(lens=self.environment.camera.params.fov_longer_side, lens_unit="FOV")
         with self.environment.apply():
             output = bproc.renderer.render()
         return Image.fromarray(output["colors"][0])

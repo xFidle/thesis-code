@@ -1,14 +1,41 @@
 from __future__ import annotations
 
 import tomllib
+from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
-from typing import Any
+from typing import Any, TypeAlias
 
 import numpy as np
-from pydantic import BaseModel
+import numpy.typing as npt
+from pydantic import BaseModel, model_validator
 
-BBox = tuple[tuple[float, float, float], tuple[float, float, float]]
+ConvertFn: TypeAlias = Callable[[float], float]
+BBox: TypeAlias = tuple[tuple[float, float, float], tuple[float, float, float]]
+
+
+class Range(BaseModel, frozen=True):
+    low: float
+    high: float
+
+    @model_validator(mode="before")
+    @classmethod
+    def _from_pair(cls, data: tuple[float, float]) -> Any:
+        low, high = data
+        return {"low": low, "high": high}
+
+    def _boundaries(self, convert: ConvertFn | None) -> tuple[float, float]:
+        return (self.low, self.high) if convert is None else (convert(self.low), convert(self.high))
+
+    def uniform_one(self, rng: np.random.Generator, convert: ConvertFn | None = None) -> float:
+        low, high = self._boundaries(convert)
+        return rng.uniform(low, high, 1).item()
+
+    def uniform_many(
+        self, rng: np.random.Generator, n: int, convert: Callable[[float], float] | None = None
+    ) -> npt.NDArray[np.float64]:
+        low, high = self._boundaries(convert)
+        return rng.uniform(low, high, n)
 
 
 class Device(StrEnum):
@@ -23,38 +50,39 @@ class Denoiser(StrEnum):
     OPTIX = "OPTIX"
 
 
-class RenderConfig(BaseModel):
+class RenderConfig(BaseModel, frozen=True):
     device: Device
     denoiser: Denoiser
     samples: int
     noise_threshold: float
 
 
-class OutputConfig(BaseModel):
+class OutputConfig(BaseModel, frozen=True):
     resolution: tuple[int, int]
 
 
-class CameraSamplingConfig(BaseModel):
+class CameraSamplingConfig(BaseModel, frozen=True):
     azimuths: int
     framing_rounds: int
-    offset_range: tuple[float, float]
-    fill_range: tuple[float, float]
-    elevation_range_deg: tuple[float, float]
-    roll_range_deg: tuple[float, float]
+    offset_range: Range
+    fill_range: Range
+    elevation_range_deg: Range
+    roll_range_deg: Range
+    fov_range_deg: Range
 
 
-class PaintSamplingConfig(BaseModel):
-    saturation_range: tuple[float, float]
-    value_range: tuple[float, float]
-    roughness_range: tuple[float, float]
+class PaintSamplingConfig(BaseModel, frozen=True):
+    saturation_range: Range
+    value_range: Range
+    roughness_range: Range
 
 
-class HDRISamplingConfig(BaseModel):
-    strength_range: tuple[float, float]
-    rotation_range_deg: tuple[float, float]
+class HDRISamplingConfig(BaseModel, frozen=True):
+    strength_range: Range
+    rotation_range_deg: Range
 
 
-class FloorMetadata(BaseModel):
+class FloorMetadata(BaseModel, frozen=True):
     bbox: BBox
 
     @property
@@ -65,7 +93,7 @@ class FloorMetadata(BaseModel):
         return dist / np.sqrt(2)
 
 
-class AssetsConfig(BaseModel):
+class AssetsConfig(BaseModel, frozen=True):
     directory: Path
     floor_metadata: FloorMetadata
 
@@ -94,7 +122,7 @@ class AssetsConfig(BaseModel):
         return self.directory / "textures.txt"
 
 
-class PipelineConfig(BaseModel):
+class PipelineConfig(BaseModel, frozen=True):
     images: int
     seed: int
     render: RenderConfig

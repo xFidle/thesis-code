@@ -1,5 +1,5 @@
 [config]
-seed = 420 
+seed = 67 
 images = 10 
 
 [config.render]
@@ -11,9 +11,8 @@ noise_threshold = 0.01
 [config.output]
 resolution = [512, 512]
 
-[config.camera_properties]
-focal_length_mm_range = [30, 70]
-f_stop_range = [2.0, 16.0]
+[config.assets]
+directory = "assets"
 
 [config.camera_sampling]
 azimuths = 8
@@ -22,6 +21,7 @@ offset_range = [-0.25, 0.25]
 fill_range = [0.6, 0.9]
 elevation_range_deg = [10, 60]
 roll_range_deg = [-15, 15]
+fov_range_deg = [30, 70]
 
 [config.hdri_sampling]
 strength_range = [0.5, 1.5]
@@ -32,8 +32,6 @@ saturation_range = [0.0, 0.6]
 value_range = [0.3, 0.95]
 roughness_range = [0.3, 0.9]
 
-[config.assets]
-directory = "assets"
 
 [config.assets.floor_metadata]
 bbox = [[-50, -50, 0], [50, 50, 0]]

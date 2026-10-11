@@ -239,9 +239,9 @@ class Paint(SceneElement):
     @staticmethod
     def generate_params_uniformly(rng: np.random.Generator, cfg: PaintSamplingConfig) -> PaintParams:
         hue = rng.uniform(0.0, 1.0)
-        saturation = rng.uniform(cfg.saturation_range[0], cfg.saturation_range[1])
-        value = rng.uniform(cfg.value_range[0], cfg.value_range[1])
-        roughness = rng.uniform(cfg.roughness_range[0], cfg.roughness_range[1])
+        saturation = cfg.saturation_range.uniform_one(rng)
+        value = cfg.value_range.uniform_one(rng)
+        roughness = cfg.roughness_range.uniform_one(rng)
         return Paint.PaintParams(colorsys.hsv_to_rgb(hue, saturation, value), roughness)
 
     @override
@@ -277,8 +277,8 @@ class Lighting(SceneElement):
 
     @staticmethod
     def generate_params_uniformly(rng: np.random.Generator, cfg: HDRISamplingConfig) -> HDRIParams:
-        strength = rng.uniform(cfg.strength_range[0], cfg.strength_range[1])
-        rotation = rng.uniform(math.radians(cfg.rotation_range_deg[0]), math.radians(cfg.rotation_range_deg[1]))
+        strength = cfg.strength_range.uniform_one(rng)
+        rotation = cfg.rotation_range_deg.uniform_one(rng, convert=math.radians)
         return Lighting.HDRIParams(strength, rotation)
 
     @override
