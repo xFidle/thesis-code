@@ -7,7 +7,7 @@ import pytest
 
 from rendering.dataset.camera import BBox, CameraRandomizedParams, PinholeCamera, ScreenExtent
 from tests.rendering.dataset.conftest import (
-    NARROW_FOV,
+    SQUARE,
     CameraFactory,
     OutlineFactory,
     ParamsFactory,
@@ -120,7 +120,7 @@ def test_generate_uniformly_keeps_the_azimuth_inside_its_bin(
 ) -> None:
     cfg = position_config(azimuths=8)
     bin_width = 2 * np.pi / cfg.azimuths
-    params = CameraRandomizedParams.generate_uniformly(np.random.default_rng(azimuth_bin), cfg, azimuth_bin)
+    params = CameraRandomizedParams.generate_uniformly(np.random.default_rng(azimuth_bin), cfg, azimuth_bin, SQUARE)
     assert azimuth_bin * bin_width <= params.azimuth < (azimuth_bin + 1) * bin_width
 
 
@@ -133,7 +133,7 @@ def test_generate_uniformly_draws_every_parameter_from_its_configured_range(
         elevation_range_deg=(10.0, 60.0),
         roll_range_deg=(-15.0, 15.0),
     )
-    params = CameraRandomizedParams.generate_uniformly(np.random.default_rng(42), cfg, azimuth_bin=0)
+    params = CameraRandomizedParams.generate_uniformly(np.random.default_rng(42), cfg, 0, SQUARE)
     assert np.radians(10.0) <= params.elevation <= np.radians(60.0)
     assert np.radians(-15.0) <= params.roll <= np.radians(15.0)
     assert 0.6 <= params.fill <= 0.9
@@ -142,9 +142,38 @@ def test_generate_uniformly_draws_every_parameter_from_its_configured_range(
 
 def test_generate_uniformly_is_reproducible_for_a_given_seed(position_config: PositionConfigFactory) -> None:
     cfg = position_config(fill_range=(0.6, 0.9))
-    first = CameraRandomizedParams.generate_uniformly(np.random.default_rng(7), cfg, azimuth_bin=3)
-    second = CameraRandomizedParams.generate_uniformly(np.random.default_rng(7), cfg, azimuth_bin=3)
+    first = CameraRandomizedParams.generate_uniformly(np.random.default_rng(7), cfg, 3, SQUARE)
+    second = CameraRandomizedParams.generate_uniformly(np.random.default_rng(7), cfg, 3, SQUARE)
     assert first == second
+
+
+def test_generate_uniformly_draws_the_fov_in_degrees_and_converts_it_to_radians(
+    position_config: PositionConfigFactory,
+) -> None:
+    cfg = position_config(fov_range_deg=(30.0, 70.0))
+    params = CameraRandomizedParams.generate_uniformly(np.random.default_rng(0), cfg, 0, SQUARE)
+    assert np.radians(30.0) <= params.fov_longer_side <= np.radians(70.0)
+
+
+# ==============================================
+# `CameraRandomizedParams._fov_from_longer_side`
+# ==============================================
+def test_fov_from_longer_side_of_a_square_image_is_equal_on_both_axes() -> None:
+    assert CameraRandomizedParams._fov_from_longer_side(1.0, SQUARE) == pytest.approx((1.0, 1.0))
+
+
+@pytest.mark.parametrize(("resolution", "long_axis"), [((640, 480), 0), ((480, 640), 1)], ids=["landscape", "portrait"])
+def test_fov_from_longer_side_narrows_the_shorter_axis_by_the_aspect_ratio(
+    resolution: tuple[int, int], long_axis: int
+) -> None:
+    fov = CameraRandomizedParams._fov_from_longer_side(1.0, resolution)
+    long, short = fov[long_axis], fov[1 - long_axis]
+    assert long == pytest.approx(1.0)
+    assert np.tan(short / 2) / np.tan(long / 2) == pytest.approx(480 / 640)
+
+
+def test_fov_longer_side_is_the_wider_angle(params: ParamsFactory) -> None:
+    assert params(fov=(0.6, 0.8)).fov_longer_side == pytest.approx(0.8)
 
 
 # ====================
@@ -309,7 +338,7 @@ def test_sample_frames_the_model_to_the_requested_fill(
 ) -> None:
     cfg = position_config(fill_range=(0.8, 0.8))
     model = outline()
-    sampled = PinholeCamera.sample(np.random.default_rng(0), cfg, model, (NARROW_FOV, NARROW_FOV), azimuth_bin=0)
+    sampled = PinholeCamera.sample(np.random.default_rng(0), cfg, model, 0, SQUARE)
     bbox = sampled.bbox(model.hull)
     assert max(bbox.width, bbox.height) == pytest.approx(0.8, abs=0.05)
     assert (bbox.x_center, bbox.y_center) == pytest.approx((0.5, 0.5), abs=0.05)
@@ -320,7 +349,7 @@ def test_sample_offsets_the_model_away_from_the_image_center(
 ) -> None:
     cfg = position_config(fill_range=(0.8, 0.8), offset_range=(0.25, 0.25))
     model = outline()
-    sampled = PinholeCamera.sample(np.random.default_rng(0), cfg, model, (NARROW_FOV, NARROW_FOV), azimuth_bin=0)
+    sampled = PinholeCamera.sample(np.random.default_rng(0), cfg, model, 0, SQUARE)
     bbox = sampled.bbox(model.hull)
     assert bbox.x_center == pytest.approx(0.525, abs=0.02)
     assert bbox.y_center == pytest.approx(0.475, abs=0.02)
@@ -332,9 +361,7 @@ def test_sample_keeps_the_model_in_front_of_the_camera(
     cfg = position_config(elevation_range_deg=(10.0, 60.0), roll_range_deg=(-15.0, 15.0), fill_range=(0.6, 0.9))
     model = outline()
     for azimuth_bin in range(cfg.azimuths):
-        sampled = PinholeCamera.sample(
-            np.random.default_rng(azimuth_bin), cfg, model, (NARROW_FOV, NARROW_FOV), azimuth_bin=azimuth_bin
-        )
+        sampled = PinholeCamera.sample(np.random.default_rng(azimuth_bin), cfg, model, azimuth_bin, SQUARE)
         assert sampled.bbox(model.hull).width > 0
 
 

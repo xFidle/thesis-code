@@ -1,7 +1,7 @@
 # pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
 from __future__ import annotations
 
-import json
+import functools
 import logging
 from collections.abc import Callable
 from contextlib import AbstractContextManager, nullcontext
@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
+from PIL import Image
 
 from common.exceptions import reraise_as
 from common.progress import StageProgress
@@ -18,16 +19,15 @@ from common.timer import timed
 from rendering.dataset.camera import PinholeCamera
 from rendering.dataset.config import PipelineConfig
 from rendering.dataset.model import ModelOutline
+from rendering.dataset.output import DatasetOutput, render_frames
 from rendering.dataset.scene import Library, Scene, blender_model
 from rendering.exceptions import RenderError
 
 logger = logging.getLogger(__name__)
 
-_SAMPLES_FILE = "samples.jsonl"
-
 
 @dataclass(frozen=True)
-class RenderingFrame:
+class Sample:
     """Single rendering sample of a model: its camera pose and sampled scene environment."""
 
     index: int
@@ -36,13 +36,16 @@ class RenderingFrame:
     scene: Scene
 
     @classmethod
-    def create(cls, sample: int, cfg: PipelineConfig, lib: Library, model: ModelOutline) -> RenderingFrame:
+    def create(cls, sample: int, cfg: PipelineConfig, lib: Library, model: ModelOutline) -> Sample:
         """Deterministically sample the camera and environment for the given sample index of the model."""
         c_rng, e_rng = map(np.random.default_rng, np.random.SeedSequence([cfg.seed, int(model.id), sample]).spawn(2))
         azimuth_bin = sample % cfg.camera_sampling.azimuths
         pinhole_camera = PinholeCamera.sample(c_rng, cfg.camera_sampling, model, azimuth_bin, cfg.output.resolution)
-        scene = lib.generate_scene(e_rng, pinhole_camera, hdri_cfg=cfg.hdri_sampling, paint_cfg=cfg.paint_sampling)
+        scene = Scene.sample(e_rng, lib, pinhole_camera, hdri_cfg=cfg.hdri_sampling, paint_cfg=cfg.paint_sampling)
         return cls(sample, model, pinhole_camera, scene)
+
+    def render(self) -> Image.Image:
+        return self.scene.render()
 
     def manifest(self, image: Path) -> dict[str, Any]:
         return {
@@ -62,37 +65,28 @@ def _samples_bar(
 
 @reraise_as(RenderError)
 def render(
-    file: Path, cfg: PipelineConfig, lib: Library, output_dir: Path, resave: bool, progress: StageProgress | None
+    file: Path, cfg: PipelineConfig, lib: Library, output: DatasetOutput, resave: bool, progress: StageProgress | None
 ) -> bool:
     """
     Render frames of one standardized model, resuming after the frames already on disk.
     Any failure ends the whole model as RenderError, so the stage skips it and moves on to the next one.
     """
     model_id = file.stem
-    model_dir = output_dir / model_id
-    samples_file = model_dir / _SAMPLES_FILE
-
-    rendered = 0 if resave else (samples_file.read_text().count("\n") if samples_file.exists() else 0)
-    if rendered == cfg.images:
-        logger.info(
-            f"Skipping {model_id!r} because '{rendered}/{cfg.images}' images are already rendered in {model_dir} with the same manifest"
-        )
+    model_output = output.model(model_id)
+    rendered = model_output.already_rendered(resave)
+    if rendered >= cfg.images:
+        logger.info(f"Skipping {model_id!r} because '{rendered}/{cfg.images}' images are already rendered")
         return UNFLAGGED
 
-    model_dir.mkdir(exist_ok=True, parents=True)
     with (
         timed() as timer,
         blender_model(file) as model,
-        open(samples_file, "w" if resave else "a") as samples,
         _samples_bar(progress, model_id, cfg.images, rendered) as advance,
     ):
-        for i in range(rendered, cfg.images):
-            frame = RenderingFrame.create(i, cfg, lib, model)
-            image = frame.scene.render()
-            img_path = model_dir / f"{i:04d}.png"
-            image.save(img_path)
-            samples.write(json.dumps(frame.manifest(img_path)) + "\n")
-            advance()
+        create = functools.partial(Sample.create, cfg=cfg, lib=lib, model=model)
+        render_frames(model_output, create, rendered, cfg.images, advance)
 
-    logger.info(f"Rendered {cfg.images - rendered} images of {model_id!r} to {model_dir} in {timer.elapsed:.1f}s")
+    logger.info(
+        f"Rendered {cfg.images - rendered} images of {model_id!r} to {model_output.directory} in {timer.elapsed:.1f}s"
+    )
     return UNFLAGGED

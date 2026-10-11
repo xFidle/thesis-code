@@ -1,0 +1,84 @@
+# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
+
+from __future__ import annotations
+
+import logging
+from collections.abc import Generator
+from contextlib import contextmanager
+from dataclasses import dataclass
+
+import numpy as np
+from PIL import Image
+
+from common.logger import capture_stream_logging, capture_stream_logging_context_manager
+from common.streams import silence
+
+with silence():
+    import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
+
+from rendering.dataset.camera import PinholeCamera
+from rendering.dataset.config import HDRISamplingConfig, PaintSamplingConfig
+from rendering.dataset.scene.assets import Library
+from rendering.dataset.scene.elements import (
+    BackdropPlacement,
+    Camera,
+    FloorPlacement,
+    Lighting,
+    Paint,
+    SceneElement,
+    Surface,
+)
+
+logger = logging.getLogger(__name__)
+
+
+@dataclass(frozen=True)
+class Scene:
+    elements: tuple[SceneElement, ...]
+
+    @classmethod
+    def sample(
+        cls,
+        rng: np.random.Generator,
+        lib: Library,
+        pinhole_camera: PinholeCamera,
+        *,
+        hdri_cfg: HDRISamplingConfig,
+        paint_cfg: PaintSamplingConfig,
+    ) -> Scene:
+        camera = Camera(pinhole_camera)
+        hdri = lib.hdris[rng.integers(len(lib.hdris))]
+        lighting = Lighting(hdri, Lighting.generate_params_uniformly(rng, hdri_cfg))
+
+        floor = FloorPlacement.covering(lib.floor, pinhole_camera)
+        background: SceneElement
+        surface: SceneElement
+        if floor.fills_view():
+            background = floor
+            material = lib.materials[rng.integers(len(lib.materials))]
+            surface = Surface(material, lib.floor)
+        else:
+            background = BackdropPlacement.facing(lib.backdrop, pinhole_camera)
+            surface = Paint(lib.backdrop, Paint.generate_params_uniformly(rng, paint_cfg))
+
+        return cls((camera, lighting, background, surface))
+
+    @capture_stream_logging_context_manager(dest_logger=logger, scope="BLENDERPROC")
+    @contextmanager
+    def apply(self) -> Generator[None]:
+        applied: list[SceneElement] = []
+        try:
+            for element in self.elements:
+                element.apply()
+                applied.append(element)
+            yield
+        finally:
+            for element in reversed(applied):
+                element.revoke()
+
+    @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
+    def render(self) -> Image.Image:
+        bproc.utility.reset_keyframes()
+        with self.apply():
+            output = bproc.renderer.render()
+        return Image.fromarray(output["colors"][0])

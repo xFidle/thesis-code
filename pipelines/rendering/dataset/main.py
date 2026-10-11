@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import functools
-import json
 import logging
 from enum import StrEnum
 from pathlib import Path
@@ -21,12 +20,11 @@ from common.progress import StageProgress, rich_progress_bar
 from common.runner import Action, run_stage
 from rendering.dataset import action
 from rendering.dataset.config import Device, OutputConfig, PipelineConfig, RenderConfig
+from rendering.dataset.output import DatasetOutput
 from rendering.dataset.scene import Library
 from rendering.exceptions import RenderError
 
 logger = logging.getLogger(__name__)
-
-_MANIFEST_FILE = "manifest.json"
 
 
 class Mode(StrEnum):
@@ -43,11 +41,9 @@ def _resolve_files(mode: Mode, source: Path) -> list[Path]:
 
 
 def _resolve_action(
-    cfg: PipelineConfig, lib: Library, output_dir: Path, overwrite: bool, progress: StageProgress | None
+    cfg: PipelineConfig, lib: Library, output: DatasetOutput, overwrite: bool, progress: StageProgress | None
 ) -> Action[Path]:
-    return functools.partial(
-        action.render, cfg=cfg, lib=lib, output_dir=output_dir, resave=overwrite, progress=progress
-    )
+    return functools.partial(action.render, cfg=cfg, lib=lib, output=output, resave=overwrite, progress=progress)
 
 
 @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
@@ -69,21 +65,18 @@ def _teardown_blenderproc() -> None:
 
 def _run(mode: Mode, source: Path, config_file: Path, output_dir: Path, overwrite: bool, log_level: str) -> int:
     setup_root_logger(LoggerConfig(level=log_level))
-    output_dir.mkdir(exist_ok=True, parents=True)
-
     cfg = PipelineConfig.load(config_file)
     lib = Library(cfg.assets)
+    output = DatasetOutput(output_dir)
 
-    manifest_file = output_dir / _MANIFEST_FILE
-    expected_manifest = cfg.model_dump()
-    existing_manifest = json.loads(manifest_file.read_text()) if manifest_file.exists() else None
-
-    config_changed = existing_manifest is not None and existing_manifest != expected_manifest
+    manifest = cfg.model_dump(mode="json")
+    config_changed = output.config_changed(manifest)
     if config_changed:
         logger.warning("Output directory already hold images rendered with a different config")
         if not overwrite:
             logger.error("Refusing to proceed, because flag 'overwrite' is not enabled")
             raise typer.Exit(1)
+    output.write_manifest(manifest)
 
     try:
         _setup_blenderproc(cfg.render, cfg.output)
@@ -91,7 +84,7 @@ def _run(mode: Mode, source: Path, config_file: Path, output_dir: Path, overwrit
             raise typer.Exit(
                 run_stage(
                     _resolve_files(mode, source),
-                    _resolve_action(cfg, lib, output_dir, config_changed or overwrite, progress),
+                    _resolve_action(cfg, lib, output, config_changed or overwrite, progress),
                     errors=[RenderError],
                     label="RENDERING",
                     describe=lambda file: file.stem,

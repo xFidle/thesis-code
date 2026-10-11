@@ -7,13 +7,15 @@ import numpy.typing as npt
 import pytest
 
 from rendering.dataset.camera import CameraRandomizedParams, PinholeCamera
-from rendering.dataset.config import CameraSamplingConfig
+from rendering.dataset.config import CameraSamplingConfig, Range
 from rendering.dataset.model import ModelOutline
 
 Triplet = tuple[float, float, float]
 
 FRAMING_DISTANCE = 5.0
 NARROW_FOV = 2 * float(np.arctan(1 / FRAMING_DISTANCE))
+NARROW_FOV_DEG = float(np.degrees(NARROW_FOV))
+SQUARE = (512, 512)
 
 
 class PointsFactory(Protocol):
@@ -32,6 +34,7 @@ class ParamsFactory(Protocol):
         roll: float = ...,
         fill: float = ...,
         offset: tuple[float, float] = ...,
+        fov: tuple[float, float] = ...,
     ) -> CameraRandomizedParams: ...
 
 
@@ -39,7 +42,6 @@ class CameraFactory(Protocol):
     def __call__(
         self,
         location: Triplet = ...,
-        fov: tuple[float, float] = ...,
         params_override: CameraRandomizedParams | None = ...,
     ) -> PinholeCamera: ...
 
@@ -53,6 +55,7 @@ class PositionConfigFactory(Protocol):
         fill_range: tuple[float, float] = ...,
         elevation_range_deg: tuple[float, float] = ...,
         roll_range_deg: tuple[float, float] = ...,
+        fov_range_deg: tuple[float, float] = ...,
     ) -> CameraSamplingConfig: ...
 
 
@@ -83,8 +86,11 @@ def params() -> ParamsFactory:
         roll: float = 0.0,
         fill: float = 0.8,
         offset: tuple[float, float] = (0.0, 0.0),
+        fov: tuple[float, float] = (NARROW_FOV, NARROW_FOV),
     ) -> CameraRandomizedParams:
-        return CameraRandomizedParams(azimuth=azimuth, elevation=elevation, roll=roll, fill=fill, offset=offset)
+        return CameraRandomizedParams(
+            azimuth=azimuth, elevation=elevation, roll=roll, fill=fill, offset=offset, fov=fov
+        )
 
     return _make
 
@@ -94,13 +100,11 @@ def camera(params: ParamsFactory) -> CameraFactory:
 
     def _make(
         location: Triplet = (FRAMING_DISTANCE, 0.0, 0.0),
-        fov: tuple[float, float] = (NARROW_FOV, NARROW_FOV),
         params_override: CameraRandomizedParams | None = None,
     ) -> PinholeCamera:
         sampled = params_override if params_override is not None else params()
         direction = PinholeCamera._direction(sampled)
         return PinholeCamera(
-            fov=fov,
             direction=direction,
             rotation_matrix=PinholeCamera._rotation(direction, sampled),
             location=np.array(location, dtype=np.float64),
@@ -120,14 +124,16 @@ def position_config() -> PositionConfigFactory:
         fill_range: tuple[float, float] = (0.8, 0.8),
         elevation_range_deg: tuple[float, float] = (30.0, 30.0),
         roll_range_deg: tuple[float, float] = (0.0, 0.0),
+        fov_range_deg: tuple[float, float] = (NARROW_FOV_DEG, NARROW_FOV_DEG),
     ) -> CameraSamplingConfig:
         return CameraSamplingConfig(
             azimuths=azimuths,
             framing_rounds=framing_rounds,
-            offset_range=offset_range,
-            fill_range=fill_range,
-            elevation_range_deg=elevation_range_deg,
-            roll_range_deg=roll_range_deg,
+            offset_range=Range.model_validate(offset_range),
+            fill_range=Range.model_validate(fill_range),
+            elevation_range_deg=Range.model_validate(elevation_range_deg),
+            roll_range_deg=Range.model_validate(roll_range_deg),
+            fov_range_deg=Range.model_validate(fov_range_deg),
         )
 
     return _make

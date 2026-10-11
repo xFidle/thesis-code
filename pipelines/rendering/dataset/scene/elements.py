@@ -1,0 +1,217 @@
+# pyright: reportUnknownMemberType=false, reportUnknownArgumentType=false, reportUnknownVariableType=false
+
+from __future__ import annotations
+
+import colorsys
+import math
+from abc import ABC, abstractmethod
+from collections.abc import Sequence
+from dataclasses import asdict, dataclass
+from typing import Any, cast
+
+import numpy as np
+from typing_extensions import override
+
+from common.streams import silence
+
+with silence():
+    import bpy
+    from bpy.types import Node, Nodes  # pyright: ignore[reportMissingModuleSource]
+
+    import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
+
+from rendering.dataset.camera import PinholeCamera
+from rendering.dataset.config import HDRISamplingConfig, PaintSamplingConfig
+from rendering.dataset.scene.assets import BackdropAsset, FloorAsset, HDRIAsset, MaterialAsset
+
+
+class SceneElement(ABC):
+    @abstractmethod
+    def apply(self) -> None: ...
+    @abstractmethod
+    def revoke(self) -> None: ...
+    @abstractmethod
+    def manifest(self) -> dict[str, Any]: ...
+
+
+@dataclass(frozen=True)
+class FloorPlacement(SceneElement):
+    @dataclass(frozen=True)
+    class PlacementParams:
+        center: tuple[float, float]
+        side: float
+        angle: float
+
+    mesh: FloorAsset
+    params: PlacementParams
+
+    @classmethod
+    def covering(cls, mesh: FloorAsset, camera: PinholeCamera) -> FloorPlacement:
+        hits = camera.corner_rays_plane_intersection(np.array((0.0, 0.0, 1.0)), np.zeros(3))
+        frame = camera.heading_frame()
+        local = hits[:, :2] @ frame.T
+        lo, hi = local.min(axis=0), local.max(axis=0)
+        center = ((lo + hi) / 2) @ frame
+        e_u = frame[0]
+        return cls(mesh, cls.PlacementParams((center[0], center[1]), (hi - lo).max(), np.arctan2(e_u[1], e_u[0])))
+
+    def fills_view(self) -> bool:
+        return self.params.side <= self.mesh.max_side
+
+    @override
+    def apply(self) -> None:
+        half = self.params.side / 2
+        self.mesh.set_in_space(self.params.center, self.params.angle, (half, half))
+        self.mesh.load().hide(hide_object=False)
+
+    @override
+    def revoke(self) -> None:
+        self.mesh.load().hide(hide_object=True)
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "floor", "file": str(self.mesh.file), **asdict(self.params)}
+
+
+@dataclass(frozen=True)
+class BackdropPlacement(SceneElement):
+    @dataclass(frozen=True)
+    class BackdropParams:
+        yaw: float
+
+    mesh: BackdropAsset
+    params: BackdropParams
+
+    @classmethod
+    def facing(cls, mesh: BackdropAsset, camera: PinholeCamera) -> BackdropPlacement:
+        x, y = camera.direction[0], camera.direction[1]
+        return cls(mesh, BackdropPlacement.BackdropParams(float(np.arctan2(y, x))))
+
+    @override
+    def apply(self) -> None:
+        self.mesh.set_yaw(self.params.yaw)
+        self.mesh.load().hide(hide_object=False)
+
+    @override
+    def revoke(self) -> None:
+        self.mesh.load().hide(hide_object=True)
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "backdrop", "file": str(self.mesh.file), "yaw": self.params.yaw}
+
+
+@dataclass(frozen=True)
+class Surface(SceneElement):
+    material: MaterialAsset
+    target: FloorAsset
+
+    @override
+    def apply(self) -> None:
+        material = cast(
+            list[bproc.types.Material],
+            bproc.loader.load_haven_mat(folder_path=self.material.file.parent, used_assets=[self.material.file.stem]),
+        )[0]
+        self.target.load().replace_materials(cast(bpy.types.Material, material))
+
+    @override
+    def revoke(self) -> None:
+        self.target.load().clear_materials()
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "material", "directory": str(self.material.file)}
+
+
+@dataclass(frozen=True)
+class Paint(SceneElement):
+    @dataclass(frozen=True)
+    class PaintParams:
+        rgb: tuple[float, float, float]
+        roughness: float
+
+    target: BackdropAsset
+    params: PaintParams
+
+    @staticmethod
+    def generate_params_uniformly(rng: np.random.Generator, cfg: PaintSamplingConfig) -> PaintParams:
+        hue = rng.uniform(0.0, 1.0)
+        saturation = cfg.saturation_range.uniform_one(rng)
+        value = cfg.value_range.uniform_one(rng)
+        roughness = cfg.roughness_range.uniform_one(rng)
+        return Paint.PaintParams(colorsys.hsv_to_rgb(hue, saturation, value), roughness)
+
+    @override
+    def apply(self) -> None:
+        material = bproc.material.create("paint")
+        material.set_principled_shader_value("Base Color", [*self.params.rgb, 1.0])  # pyright: ignore[reportArgumentType]
+        material.set_principled_shader_value("Roughness", self.params.roughness)
+        self.target.load().replace_materials(cast(bpy.types.Material, material))
+
+    @override
+    def revoke(self) -> None:
+        mesh = self.target.load()
+        materials = mesh.get_materials()
+        for material in materials:
+            if material is not None:
+                cast(bpy.types.BlendDataMaterials, bpy.data.materials).remove(material.blender_obj)
+        mesh.clear_materials()
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "paint", **asdict(self.params)}
+
+
+@dataclass(frozen=True)
+class Lighting(SceneElement):
+    @dataclass(frozen=True)
+    class HDRIParams:
+        strength: float
+        rotation: float
+
+    hdri: HDRIAsset
+    params: HDRIParams
+
+    @staticmethod
+    def generate_params_uniformly(rng: np.random.Generator, cfg: HDRISamplingConfig) -> HDRIParams:
+        strength = cfg.strength_range.uniform_one(rng)
+        rotation = cfg.rotation_range_deg.uniform_one(rng, convert=math.radians)
+        return Lighting.HDRIParams(strength, rotation)
+
+    @override
+    def apply(self) -> None:
+        bproc.world.set_world_background_hdr_img(
+            str(self.hdri.file), strength=self.params.strength, rotation_euler=[0.0, 0.0, self.params.rotation]
+        )
+
+    @override
+    def revoke(self) -> None:
+        world = bpy.context.scene.world
+        nodes = cast(Nodes, world.node_tree.nodes)
+        for node in cast(Sequence[Node], nodes):
+            if node.bl_idname not in ["ShaderNodeBackground", "ShaderNodeOutputWorld"]:
+                nodes.remove(node)
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "hdri", "file": str(self.hdri.file), **asdict(self.params)}
+
+
+@dataclass(frozen=True)
+class Camera(SceneElement):
+    pinhole_camera: PinholeCamera
+
+    @override
+    def apply(self) -> None:
+        bproc.camera.add_camera_pose(self.pinhole_camera.transformation_matrix)
+        bproc.camera.set_intrinsics_from_blender_params(
+            lens=self.pinhole_camera.params.fov_longer_side, lens_unit="FOV"
+        )
+
+    @override
+    def revoke(self) -> None:
+        pass
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return self.pinhole_camera.manifest()
