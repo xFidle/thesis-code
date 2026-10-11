@@ -5,7 +5,7 @@ from __future__ import annotations
 import colorsys
 import math
 from abc import ABC, abstractmethod
-from collections.abc import Sequence
+from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
 from typing import Any, cast
 
@@ -22,7 +22,7 @@ with silence():
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
 from rendering.dataset.camera import PinholeCamera
-from rendering.dataset.config import HDRISamplingConfig, PaintSamplingConfig
+from rendering.dataset.config import DustSamplingConfig, HDRISamplingConfig, PaintSamplingConfig
 from rendering.dataset.output import dict_rounding_factory
 from rendering.dataset.scene.assets import BackdropAsset, FloorAsset, FocusPoint, HDRIAsset, MaterialAsset
 
@@ -242,3 +242,69 @@ class Camera(SceneElement):
     @override
     def manifest(self) -> dict[str, Any]:
         return self.pinhole_camera.manifest()
+
+
+_Sockets = Mapping[str, bpy.types.NodeSocket]
+
+
+def install_dust(materials: Iterable[bpy.types.Material]) -> None:
+    """
+    Rewires nodes hierarchy created by 'bproc.material.add_dust' to avoid using UV coordinates.
+    Redirects postion in 3D space directly to output Vector. Should be ran once the model is loaded.
+    After installing dust material, its configuration can be change by adjusting socket inputs.
+    """
+    for material in materials:
+        nodes = cast(Sequence[Node], material.node_tree.nodes) if material.use_nodes else []
+        outputs = [n for n in nodes if isinstance(n, bpy.types.ShaderNodeOutputMaterial)]
+        if len(outputs) == 1:
+            bproc.material.add_dust(bproc.types.Material(material), strength=0.0)
+            for n in nodes:
+                if not (isinstance(n, bpy.types.ShaderNodeGroup) and "Dust strength" in cast(_Sockets, n.inputs)):
+                    continue
+
+                for group in [n for n in cast(_Sockets, n.inputs) if isinstance(n, bpy.types.ShaderNodeGroup)]:
+                    tree = group.node_tree
+                    nodes = cast(Sequence[Node], tree.nodes)
+                    geometry = next(n for n in nodes if isinstance(n, bpy.types.ShaderNodeNewGeometry))
+                    mapping = next(n for n in nodes if isinstance(n, bpy.types.ShaderNodeMapping))
+                    cast(bpy.types.NodeLinks, tree.links).new(
+                        cast(_Sockets, geometry.outputs)["Position"], cast(_Sockets, mapping.inputs)["Vector"]
+                    )
+
+
+@dataclass(frozen=True)
+class Dust(SceneElement):
+    @dataclass(frozen=True)
+    class DustParams:
+        strength: float
+        texture_scale: float
+
+    params: DustParams
+
+    @staticmethod
+    def generate_params_uniformly(rng: np.random.Generator, cfg: DustSamplingConfig) -> DustParams:
+        return Dust.DustParams(cfg.strength_range.uniform_one(rng), cfg.texture_scale_range.uniform_one(rng))
+
+    @override
+    def apply(self) -> None:
+        self._set(self.params.strength, self.params.texture_scale)
+
+    @override
+    def revoke(self) -> None:
+        self._set(0.0, self.params.texture_scale)
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "dust", **asdict(self.params, dict_factory=dict_rounding_factory)}
+
+    @staticmethod
+    def _set(strength: float, ts: float) -> None:
+        for material in cast(Sequence[bpy.types.Material], bpy.data.materials):
+            nodes = cast(Sequence[Node], material.node_tree.nodes) if material.use_nodes else []
+            for n in nodes:
+                if not (isinstance(n, bpy.types.ShaderNodeGroup) and "Dust strength" in cast(_Sockets, n.inputs)):
+                    continue
+                for group in [n for n in cast(_Sockets, n.inputs) if isinstance(n, bpy.types.ShaderNodeGroup)]:
+                    inputs = cast(_Sockets, group.inputs)
+                    cast(bpy.types.NodeSocketFloat, inputs["Dust strength"]).default_value = strength
+                    cast(bpy.types.NodeSocketVector, inputs["Texture scale"]).default_value = (ts, ts, ts)

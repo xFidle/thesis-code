@@ -1,6 +1,6 @@
 [config]
 seed = 67 
-images = 10 
+images = 5 
 
 [config.render]
 device = "HIP"
@@ -21,6 +21,9 @@ resolution = [512, 512]
 [config.assets]
 directory = "assets"
 
+[config.assets.floor_metadata]
+bbox = [[-100, -100, 0], [100, 100, 0]]
+
 [config.camera_sampling]
 azimuths = 8
 framing_rounds = 5
@@ -40,4 +43,6 @@ saturation_range = [0.0, 0.6]
 value_range = [0.3, 0.95]
 roughness_range = [0.3, 0.9]
 
-
+[config.dust_sampling]
+strength_range = [0.1, 0.3]
+texture_scale_range = [0.05, 0.3]

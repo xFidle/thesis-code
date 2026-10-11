@@ -82,6 +82,11 @@ class HDRISamplingConfig(BaseModel, frozen=True):
     rotation_range_deg: Range
 
 
+class DustSamplingConfig(BaseModel, frozen=True):
+    strength_range: Range
+    texture_scale_range: Range
+
+
 class FloorMetadata(BaseModel, frozen=True):
     bbox: BBox
 
@@ -132,6 +137,7 @@ class PipelineConfig(BaseModel, frozen=True):
     camera_sampling: CameraSamplingConfig
     paint_sampling: PaintSamplingConfig
     hdri_sampling: HDRISamplingConfig
+    dust_sampling: DustSamplingConfig
 
     @classmethod
     def load(cls, file: Path) -> PipelineConfig:

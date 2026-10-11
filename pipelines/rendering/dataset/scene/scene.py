@@ -17,12 +17,13 @@ with silence():
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
 from rendering.dataset.camera import PinholeCamera
-from rendering.dataset.config import HDRISamplingConfig, PaintSamplingConfig
+from rendering.dataset.config import DustSamplingConfig, HDRISamplingConfig, PaintSamplingConfig
 from rendering.dataset.model import ModelOutline
 from rendering.dataset.scene.assets import Library
 from rendering.dataset.scene.elements import (
     BackdropPlacement,
     Camera,
+    Dust,
     FloorPlacement,
     Lighting,
     Paint,
@@ -47,6 +48,7 @@ class Scene:
         *,
         hdri_cfg: HDRISamplingConfig,
         paint_cfg: PaintSamplingConfig,
+        dust_cfg: DustSamplingConfig,
     ) -> Scene:
         camera = Camera(pinhole_camera, model, lib.focus_point)
         hdri = lib.hdris[rng.integers(len(lib.hdris))]
@@ -61,7 +63,8 @@ class Scene:
             background = BackdropPlacement.facing(lib.backdrop, pinhole_camera)
             surface = Paint(lib.backdrop, Paint.generate_params_uniformly(rng, paint_cfg))
 
-        return cls((camera, lighting, background, surface))
+        dust = Dust(Dust.generate_params_uniformly(rng, dust_cfg))
+        return cls((camera, lighting, background, surface, dust))
 
     @capture_stream_logging_context_manager(dest_logger=logger, scope="BLENDERPROC")
     @contextmanager

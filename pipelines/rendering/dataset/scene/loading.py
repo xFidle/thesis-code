@@ -19,6 +19,7 @@ with silence():
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
 from rendering.dataset.model import ModelOutline
+from rendering.dataset.scene.elements import install_dust
 
 logger = logging.getLogger(__name__)
 
@@ -41,6 +42,7 @@ def blender_model(file: Path) -> Generator[ModelOutline]:
     objs = bproc.loader.load_blend(str(file))
     try:
         meshes = [o for o in objs if isinstance(o, bproc.types.MeshObject)]
+        install_dust({m.blender_obj for mesh in meshes for m in mesh.get_materials() if m is not None})
         yield ModelOutline.from_points(model_id=file.stem, points=_world_points(meshes))
     finally:
         bproc.object.delete_multiple(objs, remove_all_offspring=True)
