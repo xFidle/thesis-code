@@ -44,5 +44,5 @@ value_range = [0.3, 0.95]
 roughness_range = [0.3, 0.9]
 
 [config.dust_sampling]
-strength_range = [0.1, 0.3]
+strength_range = [0.1, 0.5]
 texture_scale_range = [0.05, 0.3]
