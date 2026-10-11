@@ -262,14 +262,13 @@ def install_dust(materials: Iterable[bpy.types.Material]) -> None:
                 if not (isinstance(n, bpy.types.ShaderNodeGroup) and "Dust strength" in cast(_Sockets, n.inputs)):
                     continue
 
-                for group in [n for n in cast(_Sockets, n.inputs) if isinstance(n, bpy.types.ShaderNodeGroup)]:
-                    tree = group.node_tree
-                    nodes = cast(Sequence[Node], tree.nodes)
-                    geometry = next(n for n in nodes if isinstance(n, bpy.types.ShaderNodeNewGeometry))
-                    mapping = next(n for n in nodes if isinstance(n, bpy.types.ShaderNodeMapping))
-                    cast(bpy.types.NodeLinks, tree.links).new(
-                        cast(_Sockets, geometry.outputs)["Position"], cast(_Sockets, mapping.inputs)["Vector"]
-                    )
+                tree = n.node_tree
+                group_nodes = cast(Sequence[Node], tree.nodes)
+                geometry = next(g for g in group_nodes if isinstance(g, bpy.types.ShaderNodeNewGeometry))
+                mapping = next(g for g in group_nodes if isinstance(g, bpy.types.ShaderNodeMapping))
+                cast(bpy.types.NodeLinks, tree.links).new(
+                    cast(_Sockets, geometry.outputs)["Position"], cast(_Sockets, mapping.inputs)["Vector"]
+                )
 
 
 @dataclass(frozen=True)
@@ -297,14 +296,12 @@ class Dust(SceneElement):
     def manifest(self) -> dict[str, Any]:
         return {"type": "dust", **asdict(self.params, dict_factory=dict_rounding_factory)}
 
-    @staticmethod
-    def _set(strength: float, ts: float) -> None:
+    def _set(self, strength: float, ts: float) -> None:
         for material in cast(Sequence[bpy.types.Material], bpy.data.materials):
             nodes = cast(Sequence[Node], material.node_tree.nodes) if material.use_nodes else []
             for n in nodes:
                 if not (isinstance(n, bpy.types.ShaderNodeGroup) and "Dust strength" in cast(_Sockets, n.inputs)):
                     continue
-                for group in [n for n in cast(_Sockets, n.inputs) if isinstance(n, bpy.types.ShaderNodeGroup)]:
-                    inputs = cast(_Sockets, group.inputs)
-                    cast(bpy.types.NodeSocketFloat, inputs["Dust strength"]).default_value = strength
-                    cast(bpy.types.NodeSocketVector, inputs["Texture scale"]).default_value = (ts, ts, ts)
+                inputs = cast(_Sockets, n.inputs)
+                cast(bpy.types.NodeSocketFloat, inputs["Dust strength"]).default_value = strength
+                cast(bpy.types.NodeSocketVector, inputs["Texture scale"]).default_value = (ts, ts, ts)
