@@ -101,7 +101,7 @@ class CameraRandomizedParams:
 
 
 @dataclass(frozen=True)
-class Camera:
+class PinholeCamera:
     direction: npt.NDArray[np.float64]
     rotation_matrix: npt.NDArray[np.float64]
     location: npt.NDArray[np.float64]
@@ -115,7 +115,7 @@ class Camera:
         model: ModelOutline,
         azimuth_bin: int,
         resolution: tuple[int, int],
-    ) -> Camera:
+    ) -> PinholeCamera:
         """Sample a random camera pose within the given azimuth bin that frames the model at the sampled fill and offset."""
         params = CameraRandomizedParams.generate_uniformly(rng, cfg, azimuth_bin, resolution)
         direction = cls._direction(params)

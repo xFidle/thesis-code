@@ -10,22 +10,15 @@ from pathlib import Path
 from typing import Any
 
 import numpy as np
-from PIL import Image
-
-from common.logger.routing import capture_stream_logging
-from common.streams import silence
-from common.timer import timed
-from rendering.dataset.model import ModelOutline
-
-with silence():
-    import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
 from common.exceptions import reraise_as
 from common.progress import StageProgress
 from common.runner import UNFLAGGED
-from rendering.dataset.camera import Camera
+from common.timer import timed
+from rendering.dataset.camera import PinholeCamera
 from rendering.dataset.config import PipelineConfig
-from rendering.dataset.environment import Environment, Library, blender_model
+from rendering.dataset.model import ModelOutline
+from rendering.dataset.scene import Library, Scene, blender_model
 from rendering.exceptions import RenderError
 
 logger = logging.getLogger(__name__)
@@ -39,36 +32,25 @@ class RenderingFrame:
 
     index: int
     model: ModelOutline
-    environment: Environment
+    pinhole_camera: PinholeCamera
+    scene: Scene
 
     @classmethod
-    def get(cls, sample: int, cfg: PipelineConfig, lib: Library, model: ModelOutline) -> RenderingFrame:
+    def create(cls, sample: int, cfg: PipelineConfig, lib: Library, model: ModelOutline) -> RenderingFrame:
         """Deterministically sample the camera and environment for the given sample index of the model."""
         c_rng, e_rng = map(np.random.default_rng, np.random.SeedSequence([cfg.seed, int(model.id), sample]).spawn(2))
         azimuth_bin = sample % cfg.camera_sampling.azimuths
-        camera = Camera.sample(c_rng, cfg.camera_sampling, model, azimuth_bin, cfg.output.resolution)
-        environment = lib.sample(e_rng, camera, hdri_cfg=cfg.hdri_sampling, paint_cfg=cfg.paint_sampling)
-        return cls(index=sample, model=model, environment=environment)
-
-    @reraise_as(RenderError)
-    @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
-    def render(self) -> Image.Image:
-        """Render the frame's scene from its camera pose and return the resulting image."""
-        bproc.utility.reset_keyframes()
-        bproc.camera.add_camera_pose(self.environment.camera.transformation_matrix)
-        bproc.camera.set_intrinsics_from_blender_params(lens=self.environment.camera.params.fov_longer_side, lens_unit="FOV")
-        with self.environment.apply():
-            output = bproc.renderer.render()
-        return Image.fromarray(output["colors"][0])
+        pinhole_camera = PinholeCamera.sample(c_rng, cfg.camera_sampling, model, azimuth_bin, cfg.output.resolution)
+        scene = lib.generate_scene(e_rng, pinhole_camera, hdri_cfg=cfg.hdri_sampling, paint_cfg=cfg.paint_sampling)
+        return cls(sample, model, pinhole_camera, scene)
 
     def manifest(self, image: Path) -> dict[str, Any]:
         return {
             "model_id": self.model.id,
             "sample": self.index,
             "image": image.name,
-            "bbox": self.environment.camera.bbox(self.model.hull).manifest(),
-            "camera": self.environment.camera.manifest(),
-            "environment": [element.manifest() for element in self.environment.elements],
+            "bbox": self.pinhole_camera.bbox(self.model.hull).manifest(),
+            "scene": [element.manifest() for element in self.scene.elements],
         }
 
 
@@ -105,8 +87,8 @@ def render(
         _samples_bar(progress, model_id, cfg.images, rendered) as advance,
     ):
         for i in range(rendered, cfg.images):
-            frame = RenderingFrame.get(i, cfg, lib, model)
-            image = frame.render()
+            frame = RenderingFrame.create(i, cfg, lib, model)
+            image = frame.scene.render()
             img_path = model_dir / f"{i:04d}.png"
             image.save(img_path)
             samples.write(json.dumps(frame.manifest(img_path)) + "\n")

@@ -5,7 +5,7 @@ import json
 import numpy as np
 import pytest
 
-from rendering.dataset.camera import BBox, Camera, CameraRandomizedParams, ScreenExtent
+from rendering.dataset.camera import BBox, CameraRandomizedParams, PinholeCamera, ScreenExtent
 from tests.rendering.dataset.conftest import (
     NARROW_FOV,
     CameraFactory,
@@ -162,12 +162,12 @@ def test_generate_uniformly_is_reproducible_for_a_given_seed(position_config: Po
 def test_direction_points_along_the_sampled_angles(
     azimuth: float, elevation: float, expected: tuple[float, float, float], params: ParamsFactory
 ) -> None:
-    direction = Camera._direction(params(azimuth=azimuth, elevation=elevation))
+    direction = PinholeCamera._direction(params(azimuth=azimuth, elevation=elevation))
     assert direction == pytest.approx(expected)
 
 
 def test_direction_is_a_unit_vector(params: ParamsFactory) -> None:
-    direction = Camera._direction(params(azimuth=1.2, elevation=0.7))
+    direction = PinholeCamera._direction(params(azimuth=1.2, elevation=0.7))
     assert np.linalg.norm(direction) == pytest.approx(1.0)
 
 
@@ -177,7 +177,7 @@ def test_direction_is_a_unit_vector(params: ParamsFactory) -> None:
 @pytest.mark.parametrize("elevation_deg", [10.0, 30.0, 60.0], ids=["low", "mid", "high"])
 def test_rotation_is_a_right_handed_orthonormal_basis(elevation_deg: float, params: ParamsFactory) -> None:
     sampled = params(azimuth=0.9, elevation=np.radians(elevation_deg), roll=0.2)
-    rotation = Camera._rotation(Camera._direction(sampled), sampled)
+    rotation = PinholeCamera._rotation(PinholeCamera._direction(sampled), sampled)
     assert rotation @ rotation.T == pytest.approx(np.eye(3))
     assert np.linalg.det(rotation) == pytest.approx(1.0)
 
@@ -185,9 +185,11 @@ def test_rotation_is_a_right_handed_orthonormal_basis(elevation_deg: float, para
 def test_rotation_spins_around_the_view_axis(params: ParamsFactory) -> None:
     unrolled = params(azimuth=0.9, elevation=0.4, roll=0.0)
     rolled = params(azimuth=0.9, elevation=0.4, roll=0.5)
-    direction = Camera._direction(unrolled)
-    assert Camera._rotation(direction, rolled)[:, 2] == pytest.approx(direction)
-    assert Camera._rotation(direction, rolled)[:, 0] != pytest.approx(Camera._rotation(direction, unrolled)[:, 0])
+    direction = PinholeCamera._direction(unrolled)
+    assert PinholeCamera._rotation(direction, rolled)[:, 2] == pytest.approx(direction)
+    assert PinholeCamera._rotation(direction, rolled)[:, 0] != pytest.approx(
+        PinholeCamera._rotation(direction, unrolled)[:, 0]
+    )
 
 
 # ==============================
@@ -307,7 +309,7 @@ def test_sample_frames_the_model_to_the_requested_fill(
 ) -> None:
     cfg = position_config(fill_range=(0.8, 0.8))
     model = outline()
-    sampled = Camera.sample(np.random.default_rng(0), cfg, model, (NARROW_FOV, NARROW_FOV), azimuth_bin=0)
+    sampled = PinholeCamera.sample(np.random.default_rng(0), cfg, model, (NARROW_FOV, NARROW_FOV), azimuth_bin=0)
     bbox = sampled.bbox(model.hull)
     assert max(bbox.width, bbox.height) == pytest.approx(0.8, abs=0.05)
     assert (bbox.x_center, bbox.y_center) == pytest.approx((0.5, 0.5), abs=0.05)
@@ -318,7 +320,7 @@ def test_sample_offsets_the_model_away_from_the_image_center(
 ) -> None:
     cfg = position_config(fill_range=(0.8, 0.8), offset_range=(0.25, 0.25))
     model = outline()
-    sampled = Camera.sample(np.random.default_rng(0), cfg, model, (NARROW_FOV, NARROW_FOV), azimuth_bin=0)
+    sampled = PinholeCamera.sample(np.random.default_rng(0), cfg, model, (NARROW_FOV, NARROW_FOV), azimuth_bin=0)
     bbox = sampled.bbox(model.hull)
     assert bbox.x_center == pytest.approx(0.525, abs=0.02)
     assert bbox.y_center == pytest.approx(0.475, abs=0.02)
@@ -330,7 +332,7 @@ def test_sample_keeps_the_model_in_front_of_the_camera(
     cfg = position_config(elevation_range_deg=(10.0, 60.0), roll_range_deg=(-15.0, 15.0), fill_range=(0.6, 0.9))
     model = outline()
     for azimuth_bin in range(cfg.azimuths):
-        sampled = Camera.sample(
+        sampled = PinholeCamera.sample(
             np.random.default_rng(azimuth_bin), cfg, model, (NARROW_FOV, NARROW_FOV), azimuth_bin=azimuth_bin
         )
         assert sampled.bbox(model.hull).width > 0

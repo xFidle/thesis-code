@@ -21,7 +21,7 @@ from common.progress import StageProgress, rich_progress_bar
 from common.runner import Action, run_stage
 from rendering.dataset import action
 from rendering.dataset.config import Device, OutputConfig, PipelineConfig, RenderConfig
-from rendering.dataset.environment import Library
+from rendering.dataset.scene import Library
 from rendering.exceptions import RenderError
 
 logger = logging.getLogger(__name__)

@@ -11,7 +11,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any, ClassVar, cast
 
-from common.logger import capture_stream_logging_context_manager
+from PIL import Image
+
+from common.logger import capture_stream_logging, capture_stream_logging_context_manager
 from common.streams import silence
 
 with silence():
@@ -26,7 +28,7 @@ import numpy as np
 import numpy.typing as npt
 from typing_extensions import override
 
-from rendering.dataset.camera import Camera
+from rendering.dataset.camera import PinholeCamera
 from rendering.dataset.config import (
     AssetsConfig,
     HDRISamplingConfig,
@@ -149,7 +151,7 @@ class FloorPlacement(SceneElement):
     params: PlacementParams
 
     @classmethod
-    def covering(cls, mesh: FloorAsset, camera: Camera) -> FloorPlacement:
+    def covering(cls, mesh: FloorAsset, camera: PinholeCamera) -> FloorPlacement:
         hits = camera.corner_rays_plane_intersection(np.array((0.0, 0.0, 1.0)), np.zeros(3))
         frame = camera.heading_frame()
         local = hits[:, :2] @ frame.T
@@ -186,7 +188,7 @@ class BackdropPlacement(SceneElement):
     params: BackdropParams
 
     @classmethod
-    def facing(cls, mesh: BackdropAsset, camera: Camera) -> BackdropPlacement:
+    def facing(cls, mesh: BackdropAsset, camera: PinholeCamera) -> BackdropPlacement:
         x, y = camera.direction[0], camera.direction[1]
         return cls(mesh, BackdropPlacement.BackdropParams(float(np.arctan2(y, x))))
 
@@ -300,6 +302,24 @@ class Lighting(SceneElement):
         return {"type": "hdri", "file": str(self.hdri.file), **asdict(self.params)}
 
 
+@dataclass(frozen=True)
+class Camera(SceneElement):
+    camera: PinholeCamera
+
+    @override
+    def apply(self) -> None:
+        bproc.camera.add_camera_pose(self.camera.transformation_matrix)
+        bproc.camera.set_intrinsics_from_blender_params(lens=self.camera.params.fov_longer_side, lens_unit="FOV")
+
+    @override
+    def revoke(self) -> None:
+        pass
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return self.camera.manifest()
+
+
 class Library:
     def __init__(self, cfg: AssetsConfig) -> None:
         self.floor = FloorAsset(cfg.floor, cfg.floor_metadata.bbox_max_dimensions)
@@ -319,28 +339,29 @@ class Library:
                 f"No usable assets: {len(self.materials)} materials, {len(self.hdris)} hdris, use 'blenderproc download' to fill missing data"
             )
 
-    def sample(
+    def generate_scene(
         self,
         rng: np.random.Generator,
-        camera: Camera,
+        pinhole_camera: PinholeCamera,
         *,
         hdri_cfg: HDRISamplingConfig,
         paint_cfg: PaintSamplingConfig,
-    ) -> Environment:
+    ) -> Scene:
+        camera = Camera(pinhole_camera)
         hdri = self.hdris[rng.integers(len(self.hdris))]
         lighting = Lighting(hdri, Lighting.generate_params_uniformly(rng, hdri_cfg))
 
-        floor = FloorPlacement.covering(self.floor, camera)
+        floor = FloorPlacement.covering(self.floor, pinhole_camera)
         if floor.fills_view():
             background = floor
             material = self.materials[rng.integers(len(self.materials))]
             surface = Surface(material, self.floor)
         else:
-            background = BackdropPlacement.facing(self.backdrop, camera)
+            background = BackdropPlacement.facing(self.backdrop, pinhole_camera)
             surface = Paint(self.backdrop, Paint.generate_params_uniformly(rng, paint_cfg))
 
-        elements = (lighting, background, surface)
-        return Environment(camera, elements)
+        elements = (camera, lighting, background, surface)
+        return Scene(elements)
 
     @staticmethod
     def _read_names(file: Path) -> set[str]:
@@ -349,8 +370,7 @@ class Library:
 
 
 @dataclass(frozen=True)
-class Environment:
-    camera: Camera
+class Scene:
     elements: tuple[SceneElement, ...]
 
     @capture_stream_logging_context_manager(dest_logger=logger, scope="BLENDERPROC")
@@ -365,3 +385,10 @@ class Environment:
         finally:
             for element in reversed(applied):
                 element.revoke()
+
+    @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
+    def render(self) -> Image.Image:
+        bproc.utility.reset_keyframes()
+        with self.apply():
+            output = bproc.renderer.render()
+        return Image.fromarray(output["colors"][0])

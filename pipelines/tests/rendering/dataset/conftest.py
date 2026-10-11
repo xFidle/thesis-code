@@ -6,7 +6,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
-from rendering.dataset.camera import Camera, CameraRandomizedParams
+from rendering.dataset.camera import CameraRandomizedParams, PinholeCamera
 from rendering.dataset.config import CameraSamplingConfig
 from rendering.dataset.model import ModelOutline
 
@@ -41,7 +41,7 @@ class CameraFactory(Protocol):
         location: Triplet = ...,
         fov: tuple[float, float] = ...,
         params_override: CameraRandomizedParams | None = ...,
-    ) -> Camera: ...
+    ) -> PinholeCamera: ...
 
 
 class PositionConfigFactory(Protocol):
@@ -96,13 +96,13 @@ def camera(params: ParamsFactory) -> CameraFactory:
         location: Triplet = (FRAMING_DISTANCE, 0.0, 0.0),
         fov: tuple[float, float] = (NARROW_FOV, NARROW_FOV),
         params_override: CameraRandomizedParams | None = None,
-    ) -> Camera:
+    ) -> PinholeCamera:
         sampled = params_override if params_override is not None else params()
-        direction = Camera._direction(sampled)
-        return Camera(
+        direction = PinholeCamera._direction(sampled)
+        return PinholeCamera(
             fov=fov,
             direction=direction,
-            rotation_matrix=Camera._rotation(direction, sampled),
+            rotation_matrix=PinholeCamera._rotation(direction, sampled),
             location=np.array(location, dtype=np.float64),
             params=sampled,
         )
