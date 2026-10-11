@@ -8,7 +8,7 @@ from typing import Any, Protocol
 from PIL import Image
 
 
-class Frame(Protocol):
+class Sample(Protocol):
     def render(self) -> Image.Image: ...
     def manifest(self, image: Path) -> dict[str, Any]: ...
 
@@ -40,7 +40,7 @@ class ModelOutput:
 
 
 def render_frames(
-    output: ModelOutput, create: Callable[[int], Frame], start: int, total: int, advance: Callable[[], None]
+    output: ModelOutput, create: Callable[[int], Sample], start: int, total: int, advance: Callable[[], None]
 ) -> None:
     for index in range(start, total):
         frame = create(index)

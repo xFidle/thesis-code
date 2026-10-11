@@ -53,9 +53,10 @@ def _records(output: ModelOutput) -> list[dict[str, Any]]:
 # =================================
 def test_render_frames_saves_every_image_with_its_record_in_order(tmp_path: Path) -> None:
     output = ModelOutput(tmp_path / "model")
-    _run(output, Recorder())
+    create = Recorder()
+    _run(output, create)
+    assert create.created == list(range(TOTAL))
     assert [record["sample"] for record in _records(output)] == list(range(TOTAL))
-    assert all(output.image_path(i).exists() for i in range(TOTAL))
 
 
 def test_render_frames_resumes_after_the_frames_already_rendered(tmp_path: Path) -> None:
@@ -93,6 +94,7 @@ def test_render_frames_keeps_the_frames_rendered_before_a_crash(tmp_path: Path) 
     create = Recorder()
     _run(output, create)
     assert create.created == [3, 4]
+    assert len(_records(output)) == TOTAL
 
 
 def test_prepare_drops_a_half_written_record(tmp_path: Path) -> None:
@@ -101,7 +103,9 @@ def test_prepare_drops_a_half_written_record(tmp_path: Path) -> None:
     with open(output.samples_file, "a") as samples:
         samples.write('{"sample": 2, "ima')
     assert output.already_rendered(resave=False) == 2
-    _run(output, Recorder())
+    create = Recorder()
+    _run(output, create)
+    assert create.created == [2, 3, 4]
     assert [record["sample"] for record in _records(output)] == list(range(TOTAL))
 
 
