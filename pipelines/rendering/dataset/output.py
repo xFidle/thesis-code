@@ -5,7 +5,19 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any, Protocol
 
+import numpy as np
 from PIL import Image
+
+
+def dict_rounding_factory(fields: list[tuple[str, Any]]) -> dict[str, Any]:
+    def _round(value: Any) -> Any:
+        if isinstance(value, float):
+            return np.round(value, 2)
+        if isinstance(value, (list, tuple)):
+            return [_round(item) for item in value]  # pyright: ignore[reportUnknownVariableType]
+        return value
+
+    return {key: _round(value) for key, value in fields}
 
 
 class Sample(Protocol):

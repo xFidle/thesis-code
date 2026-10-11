@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import math
 from pathlib import Path
 
 import numpy as np
@@ -30,11 +29,6 @@ def test_range_rejects_anything_but_a_pair(pair: list[float]) -> None:
 def test_uniform_one_draws_inside_the_range() -> None:
     rng = np.random.default_rng(0)
     assert all(2.0 <= Range.model_validate([2.0, 3.0]).uniform_one(rng) <= 3.0 for _ in range(100))
-
-
-def test_uniform_one_converts_the_boundaries_before_drawing() -> None:
-    value = Range.model_validate([90.0, 90.0]).uniform_one(np.random.default_rng(0), convert=math.radians)
-    assert value == pytest.approx(math.pi / 2)
 
 
 def test_uniform_many_draws_the_requested_amount_inside_the_range() -> None:

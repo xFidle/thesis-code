@@ -19,7 +19,7 @@ from common.logger import LoggerConfig, capture_stream_logging, setup_root_logge
 from common.progress import StageProgress, rich_progress_bar
 from common.runner import Action, run_stage
 from rendering.dataset import action
-from rendering.dataset.config import Device, OutputConfig, PipelineConfig, RenderConfig
+from rendering.dataset.config import Device, LightingConfig, OutputConfig, PipelineConfig, RenderConfig
 from rendering.dataset.output import DatasetOutput
 from rendering.dataset.scene import Library
 from rendering.exceptions import RenderError
@@ -47,7 +47,7 @@ def _resolve_action(
 
 
 @capture_stream_logging(dest_logger=logger, scope="BLENDERPROC")
-def _setup_blenderproc(renderer_cfg: RenderConfig, output_cfg: OutputConfig) -> None:
+def _setup_blenderproc(renderer_cfg: RenderConfig, lighting_cfg: LightingConfig, output_cfg: OutputConfig) -> None:
     bproc.init()
     bproc.renderer.set_render_devices(
         use_only_cpu=renderer_cfg.device == Device.CPU, desired_gpu_device_type=renderer_cfg.device
@@ -55,6 +55,13 @@ def _setup_blenderproc(renderer_cfg: RenderConfig, output_cfg: OutputConfig) -> 
     bproc.renderer.set_denoiser(renderer_cfg.denoiser)
     bproc.renderer.set_max_amount_of_samples(renderer_cfg.samples)
     bproc.renderer.set_noise_threshold(renderer_cfg.noise_threshold)
+    bproc.renderer.set_light_bounces(
+        diffuse_bounces=lighting_cfg.diffuse_bounces,
+        glossy_bounces=lighting_cfg.glossy_bounces,
+        max_bounces=lighting_cfg.max_bounces,
+        transmission_bounces=lighting_cfg.transmission_bounces,
+        transparent_max_bounces=lighting_cfg.transmission_bounces,
+    )
     bproc.camera.set_resolution(*output_cfg.resolution)
 
 
@@ -79,7 +86,7 @@ def _run(mode: Mode, source: Path, config_file: Path, output_dir: Path, overwrit
     output.write_manifest(manifest)
 
     try:
-        _setup_blenderproc(cfg.render, cfg.output)
+        _setup_blenderproc(cfg.render, cfg.lighting, cfg.output)
         with rich_progress_bar() as progress:
             raise typer.Exit(
                 run_stage(

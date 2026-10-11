@@ -8,6 +8,13 @@ denoiser = "INTEL"
 samples = 1024
 noise_threshold = 0.01
 
+[config.lighting]
+diffuse_bounces = 4
+glossy_bounces = 4
+max_bounces = 12
+transmission_bounces = 12
+transparent_max_bounces = 8
+
 [config.output]
 resolution = [512, 512]
 
@@ -22,6 +29,7 @@ fill_range = [0.6, 0.9]
 elevation_range_deg = [10, 60]
 roll_range_deg = [-15, 15]
 fov_range_deg = [30, 70]
+fstop_range = [1.0, 22.0]
 
 [config.hdri_sampling]
 strength_range = [0.5, 1.5]
@@ -31,9 +39,5 @@ rotation_range_deg = [0, 360]
 saturation_range = [0.0, 0.6]
 value_range = [0.3, 0.95]
 roughness_range = [0.3, 0.9]
-
-
-[config.assets.floor_metadata]
-bbox = [[-50, -50, 0], [50, 50, 0]]
 
 

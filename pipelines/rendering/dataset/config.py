@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import tomllib
-from collections.abc import Callable
 from enum import StrEnum
 from pathlib import Path
 from typing import Any, TypeAlias
@@ -10,7 +9,6 @@ import numpy as np
 import numpy.typing as npt
 from pydantic import BaseModel, model_validator
 
-ConvertFn: TypeAlias = Callable[[float], float]
 BBox: TypeAlias = tuple[tuple[float, float, float], tuple[float, float, float]]
 
 
@@ -24,18 +22,11 @@ class Range(BaseModel, frozen=True):
         low, high = data
         return {"low": low, "high": high}
 
-    def _boundaries(self, convert: ConvertFn | None) -> tuple[float, float]:
-        return (self.low, self.high) if convert is None else (convert(self.low), convert(self.high))
+    def uniform_one(self, rng: np.random.Generator) -> float:
+        return rng.uniform(self.low, self.high, 1).item()
 
-    def uniform_one(self, rng: np.random.Generator, convert: ConvertFn | None = None) -> float:
-        low, high = self._boundaries(convert)
-        return rng.uniform(low, high, 1).item()
-
-    def uniform_many(
-        self, rng: np.random.Generator, n: int, convert: Callable[[float], float] | None = None
-    ) -> npt.NDArray[np.float64]:
-        low, high = self._boundaries(convert)
-        return rng.uniform(low, high, n)
+    def uniform_many(self, rng: np.random.Generator, n: int) -> npt.NDArray[np.float64]:
+        return rng.uniform(self.low, self.high, n)
 
 
 class Device(StrEnum):
@@ -57,6 +48,14 @@ class RenderConfig(BaseModel, frozen=True):
     noise_threshold: float
 
 
+class LightingConfig(BaseModel, frozen=True):
+    diffuse_bounces: int
+    glossy_bounces: int
+    max_bounces: int
+    transmission_bounces: int
+    transparent_max_bounces: int
+
+
 class OutputConfig(BaseModel, frozen=True):
     resolution: tuple[int, int]
 
@@ -69,6 +68,7 @@ class CameraSamplingConfig(BaseModel, frozen=True):
     elevation_range_deg: Range
     roll_range_deg: Range
     fov_range_deg: Range
+    fstop_range: Range
 
 
 class PaintSamplingConfig(BaseModel, frozen=True):
@@ -126,6 +126,7 @@ class PipelineConfig(BaseModel, frozen=True):
     images: int
     seed: int
     render: RenderConfig
+    lighting: LightingConfig
     output: OutputConfig
     assets: AssetsConfig
     camera_sampling: CameraSamplingConfig

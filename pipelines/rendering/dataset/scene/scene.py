@@ -18,6 +18,7 @@ with silence():
 
 from rendering.dataset.camera import PinholeCamera
 from rendering.dataset.config import HDRISamplingConfig, PaintSamplingConfig
+from rendering.dataset.model import ModelOutline
 from rendering.dataset.scene.assets import Library
 from rendering.dataset.scene.elements import (
     BackdropPlacement,
@@ -42,17 +43,16 @@ class Scene:
         rng: np.random.Generator,
         lib: Library,
         pinhole_camera: PinholeCamera,
+        model: ModelOutline,
         *,
         hdri_cfg: HDRISamplingConfig,
         paint_cfg: PaintSamplingConfig,
     ) -> Scene:
-        camera = Camera(pinhole_camera)
+        camera = Camera(pinhole_camera, model, lib.focus_point)
         hdri = lib.hdris[rng.integers(len(lib.hdris))]
         lighting = Lighting(hdri, Lighting.generate_params_uniformly(rng, hdri_cfg))
 
         floor = FloorPlacement.covering(lib.floor, pinhole_camera)
-        background: SceneElement
-        surface: SceneElement
         if floor.fills_view():
             background = floor
             material = lib.materials[rng.integers(len(lib.materials))]

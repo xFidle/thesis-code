@@ -13,6 +13,7 @@ import numpy as np
 from typing_extensions import override
 
 from common.streams import silence
+from rendering.dataset.model import ModelOutline
 
 with silence():
     import bpy
@@ -22,7 +23,8 @@ with silence():
 
 from rendering.dataset.camera import PinholeCamera
 from rendering.dataset.config import HDRISamplingConfig, PaintSamplingConfig
-from rendering.dataset.scene.assets import BackdropAsset, FloorAsset, HDRIAsset, MaterialAsset
+from rendering.dataset.output import dict_rounding_factory
+from rendering.dataset.scene.assets import BackdropAsset, FloorAsset, FocusPoint, HDRIAsset, MaterialAsset
 
 
 class SceneElement(ABC):
@@ -70,7 +72,11 @@ class FloorPlacement(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "floor", "file": str(self.mesh.file), **asdict(self.params)}
+        return {
+            "type": "floor",
+            "file": str(self.mesh.file),
+            **asdict(self.params, dict_factory=dict_rounding_factory),
+        }
 
 
 @dataclass(frozen=True)
@@ -98,7 +104,11 @@ class BackdropPlacement(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "backdrop", "file": str(self.mesh.file), "yaw": self.params.yaw}
+        return {
+            "type": "backdrop",
+            "file": str(self.mesh.file),
+            **asdict(self.params, dict_factory=dict_rounding_factory),
+        }
 
 
 @dataclass(frozen=True)
@@ -120,7 +130,10 @@ class Surface(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "material", "directory": str(self.material.file)}
+        return {
+            "type": "material",
+            "directory": str(self.material.file),
+        }
 
 
 @dataclass(frozen=True)
@@ -159,7 +172,10 @@ class Paint(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "paint", **asdict(self.params)}
+        return {
+            "type": "paint",
+            **asdict(self.params, dict_factory=dict_rounding_factory),
+        }
 
 
 @dataclass(frozen=True)
@@ -167,7 +183,7 @@ class Lighting(SceneElement):
     @dataclass(frozen=True)
     class HDRIParams:
         strength: float
-        rotation: float
+        rotation_deg: float
 
     hdri: HDRIAsset
     params: HDRIParams
@@ -175,13 +191,15 @@ class Lighting(SceneElement):
     @staticmethod
     def generate_params_uniformly(rng: np.random.Generator, cfg: HDRISamplingConfig) -> HDRIParams:
         strength = cfg.strength_range.uniform_one(rng)
-        rotation = cfg.rotation_range_deg.uniform_one(rng, convert=math.radians)
+        rotation = cfg.rotation_range_deg.uniform_one(rng)
         return Lighting.HDRIParams(strength, rotation)
 
     @override
     def apply(self) -> None:
         bproc.world.set_world_background_hdr_img(
-            str(self.hdri.file), strength=self.params.strength, rotation_euler=[0.0, 0.0, self.params.rotation]
+            str(self.hdri.file),
+            strength=self.params.strength,
+            rotation_euler=[0.0, 0.0, math.radians(self.params.rotation_deg)],
         )
 
     @override
@@ -194,12 +212,18 @@ class Lighting(SceneElement):
 
     @override
     def manifest(self) -> dict[str, Any]:
-        return {"type": "hdri", "file": str(self.hdri.file), **asdict(self.params)}
+        return {
+            "type": "hdri",
+            "file": str(self.hdri.file),
+            **asdict(self.params, dict_factory=dict_rounding_factory),
+        }
 
 
 @dataclass(frozen=True)
 class Camera(SceneElement):
     pinhole_camera: PinholeCamera
+    model: ModelOutline
+    focus_point: FocusPoint
 
     @override
     def apply(self) -> None:
@@ -207,6 +231,9 @@ class Camera(SceneElement):
         bproc.camera.set_intrinsics_from_blender_params(
             lens=self.pinhole_camera.params.fov_longer_side, lens_unit="FOV"
         )
+        focus_point = self.focus_point.load()
+        focus_point.set_location(self.pinhole_camera.focus_target(self.model.hull))
+        bproc.camera.add_depth_of_field(focus_point, self.pinhole_camera.params.fstop)
 
     @override
     def revoke(self) -> None:

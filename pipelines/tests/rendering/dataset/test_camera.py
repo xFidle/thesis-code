@@ -108,7 +108,7 @@ def test_manifest_holds_the_four_yolo_coordinates() -> None:
 def test_manifest_rounds_the_coordinates() -> None:
     extent = ScreenExtent(x_min=-1 / 3, x_max=1 / 3, y_min=-1 / 3, y_max=1 / 3)
     manifest = BBox.from_screen_extent(extent).manifest()
-    assert manifest["width"] == 0.3333
+    assert manifest["width"] == 0.33
 
 
 # ==================================
@@ -147,28 +147,34 @@ def test_generate_uniformly_is_reproducible_for_a_given_seed(position_config: Po
     assert first == second
 
 
-def test_generate_uniformly_draws_the_fov_in_degrees_and_converts_it_to_radians(
-    position_config: PositionConfigFactory,
-) -> None:
-    cfg = position_config(fov_range_deg=(30.0, 70.0))
+def test_generate_uniformly_keeps_the_angles_in_degrees(position_config: PositionConfigFactory) -> None:
+    cfg = position_config(fov_range_deg=(30.0, 70.0), elevation_range_deg=(10.0, 60.0))
     params = CameraRandomizedParams.generate_uniformly(np.random.default_rng(0), cfg, 0, SQUARE)
-    assert np.radians(30.0) <= params.fov_longer_side <= np.radians(70.0)
+    assert 30.0 <= max(params.fov_deg) <= 70.0
+    assert 10.0 <= params.elevation_deg <= 60.0
+
+
+def test_radian_properties_convert_the_sampled_degrees(params: ParamsFactory) -> None:
+    sampled = params(azimuth=np.pi, elevation=np.pi / 4, roll=-np.pi / 6, fov=(np.pi / 3, np.pi / 3))
+    assert (sampled.azimuth_deg, sampled.elevation_deg, sampled.roll_deg) == pytest.approx((180.0, 45.0, -30.0))
+    assert (sampled.azimuth, sampled.elevation, sampled.roll) == pytest.approx((np.pi, np.pi / 4, -np.pi / 6))
+    assert sampled.fov == pytest.approx((np.pi / 3, np.pi / 3))
 
 
 # ==============================================
 # `CameraRandomizedParams._fov_from_longer_side`
 # ==============================================
 def test_fov_from_longer_side_of_a_square_image_is_equal_on_both_axes() -> None:
-    assert CameraRandomizedParams._fov_from_longer_side(1.0, SQUARE) == pytest.approx((1.0, 1.0))
+    assert CameraRandomizedParams._fov_from_longer_side(60.0, SQUARE) == pytest.approx((60.0, 60.0))
 
 
 @pytest.mark.parametrize(("resolution", "long_axis"), [((640, 480), 0), ((480, 640), 1)], ids=["landscape", "portrait"])
 def test_fov_from_longer_side_narrows_the_shorter_axis_by_the_aspect_ratio(
     resolution: tuple[int, int], long_axis: int
 ) -> None:
-    fov = CameraRandomizedParams._fov_from_longer_side(1.0, resolution)
+    fov = np.radians(CameraRandomizedParams._fov_from_longer_side(60.0, resolution))
     long, short = fov[long_axis], fov[1 - long_axis]
-    assert long == pytest.approx(1.0)
+    assert long == pytest.approx(np.radians(60.0))
     assert np.tan(short / 2) / np.tan(long / 2) == pytest.approx(480 / 640)
 
 
@@ -365,6 +371,24 @@ def test_sample_keeps_the_model_in_front_of_the_camera(
         assert sampled.bbox(model.hull).width > 0
 
 
+# ========================
+# `Camera.focus_target`
+# ========================
+def test_focus_target_lies_a_third_into_the_model_depth(camera: CameraFactory, outline: OutlineFactory) -> None:
+    target = camera().focus_target(outline().hull)
+    assert target == pytest.approx((1 / 3, 0.0, 0.0))
+
+
+def test_focus_target_lies_on_the_view_axis_in_front_of_the_camera(
+    camera: CameraFactory, outline: OutlineFactory, params: ParamsFactory
+) -> None:
+    sampled = camera(location=(3.0, 1.0, 4.0), params_override=params(azimuth=0.3, elevation=np.radians(60), roll=0.2))
+    target = sampled.focus_target(outline().hull)
+    x, y = sampled.to_screen_coordinates(target[None])
+    assert (x[0], y[0]) == pytest.approx((0.0, 0.0))
+    assert (target - sampled.location) @ -sampled.rotation_matrix[:, 2] > 0
+
+
 # ===============================
 # `Camera.transformation_matrix`
 # ===============================
@@ -374,15 +398,3 @@ def test_transformation_matrix_combines_the_pose(camera: CameraFactory) -> None:
     assert matrix[:3, 3] == pytest.approx(sampled.location)
     assert matrix[:3, :3] == pytest.approx(sampled.rotation_matrix)
     assert matrix[3] == pytest.approx((0.0, 0.0, 0.0, 1.0))
-
-
-# ==================
-# `Camera.manifest`
-# ==================
-def test_manifest_is_json_serializable(camera: CameraFactory, params: ParamsFactory) -> None:
-    sampled = camera(params_override=params(azimuth=np.pi, elevation=0.5, roll=-0.1, fill=0.75, offset=(0.1, -0.2)))
-    manifest = sampled.manifest()
-    assert json.loads(json.dumps(manifest)) == manifest
-    assert manifest["azimuth_deg"] == pytest.approx(180.0)
-    assert manifest["fill"] == pytest.approx(0.75)
-    assert manifest["location"] == pytest.approx(sampled.location)

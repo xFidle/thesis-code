@@ -85,10 +85,21 @@ class MaterialAsset(Asset):
         return directory.is_dir() and any(True for p in cls.FILE_PATTERNS for _ in directory.glob(f"*{p}*"))
 
 
+class FocusPoint:
+    def __init__(self) -> None:
+        self._focus_point: bproc.types.Entity | None = None
+
+    def load(self) -> bproc.types.Entity:
+        if self._focus_point is None:
+            self._focus_point = bproc.object.create_empty("focus_point")
+        return self._focus_point
+
+
 class Library:
     def __init__(self, cfg: AssetsConfig) -> None:
         self.floor = FloorAsset(cfg.floor, cfg.floor_metadata.bbox_max_dimensions)
         self.backdrop = BackdropAsset(cfg.backdrop)
+        self.focus_point = FocusPoint()
         self.hdris = [
             HDRIAsset(file)
             for file in sorted([*cfg.hdris.glob("*/*.hdr"), *cfg.hdris.glob("*/*.exr")])

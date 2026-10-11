@@ -41,7 +41,9 @@ class Sample:
         c_rng, e_rng = map(np.random.default_rng, np.random.SeedSequence([cfg.seed, int(model.id), sample]).spawn(2))
         azimuth_bin = sample % cfg.camera_sampling.azimuths
         pinhole_camera = PinholeCamera.sample(c_rng, cfg.camera_sampling, model, azimuth_bin, cfg.output.resolution)
-        scene = Scene.sample(e_rng, lib, pinhole_camera, hdri_cfg=cfg.hdri_sampling, paint_cfg=cfg.paint_sampling)
+        scene = Scene.sample(
+            e_rng, lib, pinhole_camera, model, hdri_cfg=cfg.hdri_sampling, paint_cfg=cfg.paint_sampling
+        )
         return cls(sample, model, pinhole_camera, scene)
 
     def render(self) -> Image.Image:

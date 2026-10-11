@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from typing import Protocol
 
 import numpy as np
@@ -35,6 +36,7 @@ class ParamsFactory(Protocol):
         fill: float = ...,
         offset: tuple[float, float] = ...,
         fov: tuple[float, float] = ...,
+        fstop: float = ...,
     ) -> CameraRandomizedParams: ...
 
 
@@ -56,6 +58,7 @@ class PositionConfigFactory(Protocol):
         elevation_range_deg: tuple[float, float] = ...,
         roll_range_deg: tuple[float, float] = ...,
         fov_range_deg: tuple[float, float] = ...,
+        fstop_range: tuple[float, float] = ...,
     ) -> CameraSamplingConfig: ...
 
 
@@ -87,9 +90,16 @@ def params() -> ParamsFactory:
         fill: float = 0.8,
         offset: tuple[float, float] = (0.0, 0.0),
         fov: tuple[float, float] = (NARROW_FOV, NARROW_FOV),
+        fstop: float = 8.0,
     ) -> CameraRandomizedParams:
         return CameraRandomizedParams(
-            azimuth=azimuth, elevation=elevation, roll=roll, fill=fill, offset=offset, fov=fov
+            azimuth_deg=math.degrees(azimuth),
+            elevation_deg=math.degrees(elevation),
+            roll_deg=math.degrees(roll),
+            fill=fill,
+            offset=offset,
+            fov_deg=(math.degrees(fov[0]), math.degrees(fov[1])),
+            fstop=fstop,
         )
 
     return _make
@@ -125,6 +135,7 @@ def position_config() -> PositionConfigFactory:
         elevation_range_deg: tuple[float, float] = (30.0, 30.0),
         roll_range_deg: tuple[float, float] = (0.0, 0.0),
         fov_range_deg: tuple[float, float] = (NARROW_FOV_DEG, NARROW_FOV_DEG),
+        fstop_range: tuple[float, float] = (8.0, 8.0),
     ) -> CameraSamplingConfig:
         return CameraSamplingConfig(
             azimuths=azimuths,
@@ -134,6 +145,7 @@ def position_config() -> PositionConfigFactory:
             elevation_range_deg=Range.model_validate(elevation_range_deg),
             roll_range_deg=Range.model_validate(roll_range_deg),
             fov_range_deg=Range.model_validate(fov_range_deg),
+            fstop_range=Range.model_validate(fstop_range),
         )
 
     return _make

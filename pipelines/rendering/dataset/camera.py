@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import math
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from typing import Any
 
 import numpy as np
@@ -9,6 +9,7 @@ import numpy.typing as npt
 
 from rendering.dataset.config import CameraSamplingConfig
 from rendering.dataset.model import ModelOutline
+from rendering.dataset.output import dict_rounding_factory
 
 
 @dataclass(frozen=True)
@@ -58,35 +59,48 @@ class BBox:
         )
 
     def manifest(self) -> dict[str, Any]:
-        return {
-            "x_center": round(self.x_center, 4),
-            "y_center": round(self.y_center, 4),
-            "width": round(self.width, 4),
-            "height": round(self.height, 4),
-        }
+        return asdict(self, dict_factory=dict_rounding_factory)
 
 
 @dataclass(frozen=True)
 class CameraRandomizedParams:
-    azimuth: float
-    elevation: float
-    roll: float
+    azimuth_deg: float
+    elevation_deg: float
+    roll_deg: float
     fill: float
     offset: tuple[float, float]
-    fov: tuple[float, float]
+    fov_deg: tuple[float, float]
+    fstop: float
 
     @classmethod
     def generate_uniformly(
         cls, rng: np.random.Generator, cfg: CameraSamplingConfig, azimuth_bin: int, resolution: tuple[int, int]
     ) -> CameraRandomizedParams:
-        azimuth = ((azimuth_bin + rng.uniform()) / cfg.azimuths) * 2 * np.pi
-        elevation = cfg.elevation_range_deg.uniform_one(rng, convert=math.radians)
-        roll = cfg.roll_range_deg.uniform_one(rng, convert=math.radians)
+        azimuth = ((azimuth_bin + rng.uniform()) / cfg.azimuths) * 360
+        elevation = cfg.elevation_range_deg.uniform_one(rng)
+        roll = cfg.roll_range_deg.uniform_one(rng)
         fill = cfg.fill_range.uniform_one(rng)
         offset_x, offset_y = cfg.offset_range.uniform_many(rng, n=2)
-        fov = cfg.fov_range_deg.uniform_one(rng, convert=math.radians)
+        fov = cfg.fov_range_deg.uniform_one(rng)
         fov_x, fov_y = cls._fov_from_longer_side(fov, resolution)
-        return CameraRandomizedParams(azimuth, elevation, roll, fill, (offset_x, offset_y), (fov_x, fov_y))
+        fstop = cfg.fstop_range.uniform_one(rng)
+        return CameraRandomizedParams(azimuth, elevation, roll, fill, (offset_x, offset_y), (fov_x, fov_y), fstop)
+
+    @property
+    def azimuth(self) -> float:
+        return math.radians(self.azimuth_deg)
+
+    @property
+    def elevation(self) -> float:
+        return math.radians(self.elevation_deg)
+
+    @property
+    def roll(self) -> float:
+        return math.radians(self.roll_deg)
+
+    @property
+    def fov(self) -> tuple[float, float]:
+        return math.radians(self.fov_deg[0]), math.radians(self.fov_deg[1])
 
     @property
     def fov_longer_side(self) -> float:
@@ -96,8 +110,11 @@ class CameraRandomizedParams:
     def _fov_from_longer_side(fov: float, resolution: tuple[int, int]) -> tuple[float, float]:
         width, height = resolution
         ar = min(width, height) / max(width, height)
-        fov_short = 2 * math.atan(ar * math.tan(fov / 2))
+        fov_short = math.degrees(2 * math.atan(ar * math.tan(math.radians(fov) / 2)))
         return (fov, fov_short) if width >= height else (fov_short, fov)
+
+    def manifest(self) -> dict[str, Any]:
+        return asdict(self, dict_factory=dict_rounding_factory)
 
 
 @dataclass(frozen=True)
@@ -124,15 +141,7 @@ class PinholeCamera:
         return cls(direction, rotation_matrix, location, params)
 
     def manifest(self) -> dict[str, Any]:
-        return {
-            "fov_deg": np.round(np.degrees(self.params.fov), 2).tolist(),
-            "offset": np.round(self.params.offset, 2).tolist(),
-            "location": np.round(self.location, 2).tolist(),
-            "fill": round(self.params.fill, 2),
-            "azimuth_deg": round(np.degrees(self.params.azimuth), 2),
-            "elevation_deg": round(np.degrees(self.params.elevation), 2),
-            "roll_deg": round(np.degrees(self.params.roll), 2),
-        }
+        return self.params.manifest()
 
     def heading_frame(self) -> npt.NDArray[np.float64]:
         """Return the ground-plane basis (right, forward) aligned with the camera's horizontal heading."""
@@ -150,11 +159,17 @@ class PinholeCamera:
         right, up, forward = self.rotation_matrix[:, 0], self.rotation_matrix[:, 1], -self.rotation_matrix[:, 2]
         fov_x, fov_y = self.params.fov
         tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)
-        # 'corners[:, :1] instead of corners[:, 0] to enable broadcasting'
+        # 'corners[:, :1]' instead of 'corners[:, 0]' to enable broadcasting
         rays = forward + corners[:, :1] * tan_x * right + corners[:, 1:] * tan_y * up
         t_raw = ((plane_point - self.location) @ plane_normal) / (rays @ plane_normal)
         t = np.where(np.isfinite(t_raw) & (t_raw > 0), t_raw, np.nan)
         return self.location + t[:, None] * rays
+
+    def focus_target(self, points: npt.NDArray[np.float64]) -> npt.NDArray[np.float64]:
+        forward = -self.rotation_matrix[:, 2]
+        depth = (points - self.location) @ forward
+        near, far = depth.min(), depth.max()
+        return self.location + forward * (near + (far - near) / 3)
 
     def bbox(self, points: npt.NDArray[np.float64]) -> BBox:
         return BBox.from_screen_extent(self.to_screen_extent(points))
