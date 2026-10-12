@@ -51,7 +51,6 @@ strength_range = [0.1, 0.3]
 texture_scale_range = [0.05, 0.3]
 
 [config.light_sampling]
-count_range = [1, 4]
 azimuth_range_deg = [0, 360]
 elevation_range_deg = [20, 80]
 distance_range = [2.0, 5.0]

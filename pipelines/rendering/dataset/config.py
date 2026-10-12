@@ -88,7 +88,6 @@ class DustSamplingConfig(BaseModel, frozen=True):
 
 
 class LightSamplingConfig(BaseModel, frozen=True):
-    count_range: Range
     azimuth_range_deg: Range
     elevation_range_deg: Range
     distance_range: Range
