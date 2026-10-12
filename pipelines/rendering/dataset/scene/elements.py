@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass
 from typing import Any, cast
 
 import numpy as np
+import numpy.typing as npt
 from typing_extensions import override
 
 from common.streams import silence
@@ -22,9 +23,21 @@ with silence():
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
 from rendering.dataset.camera import PinholeCamera
-from rendering.dataset.config import DustSamplingConfig, HDRISamplingConfig, PaintSamplingConfig
+from rendering.dataset.config import (
+    DustSamplingConfig,
+    HDRISamplingConfig,
+    LightSamplingConfig,
+    PaintSamplingConfig,
+)
 from rendering.dataset.output import dict_rounding_factory
-from rendering.dataset.scene.assets import BackdropAsset, FloorAsset, FocusPoint, HDRIAsset, MaterialAsset
+from rendering.dataset.scene.assets import (
+    BackdropAsset,
+    FloorAsset,
+    FocusPoint,
+    HDRIAsset,
+    MaterialAsset,
+    PointLight,
+)
 
 
 class SceneElement(ABC):
@@ -143,16 +156,16 @@ class Paint(SceneElement):
         rgb: tuple[float, float, float]
         roughness: float
 
+        @classmethod
+        def generate_uniformly(cls, rng: np.random.Generator, cfg: PaintSamplingConfig) -> Paint.PaintParams:
+            hue = rng.uniform(0.0, 1.0)
+            saturation = cfg.saturation_range.uniform_one(rng)
+            value = cfg.value_range.uniform_one(rng)
+            roughness = cfg.roughness_range.uniform_one(rng)
+            return cls(colorsys.hsv_to_rgb(hue, saturation, value), roughness)
+
     target: BackdropAsset
     params: PaintParams
-
-    @staticmethod
-    def generate_params_uniformly(rng: np.random.Generator, cfg: PaintSamplingConfig) -> PaintParams:
-        hue = rng.uniform(0.0, 1.0)
-        saturation = cfg.saturation_range.uniform_one(rng)
-        value = cfg.value_range.uniform_one(rng)
-        roughness = cfg.roughness_range.uniform_one(rng)
-        return Paint.PaintParams(colorsys.hsv_to_rgb(hue, saturation, value), roughness)
 
     @override
     def apply(self) -> None:
@@ -185,14 +198,14 @@ class Lighting(SceneElement):
         strength: float
         rotation_deg: float
 
+        @classmethod
+        def generate_uniformly(cls, rng: np.random.Generator, cfg: HDRISamplingConfig) -> Lighting.HDRIParams:
+            strength = cfg.strength_range.uniform_one(rng)
+            rotation = cfg.rotation_range_deg.uniform_one(rng)
+            return cls(strength, rotation)
+
     hdri: HDRIAsset
     params: HDRIParams
-
-    @staticmethod
-    def generate_params_uniformly(rng: np.random.Generator, cfg: HDRISamplingConfig) -> HDRIParams:
-        strength = cfg.strength_range.uniform_one(rng)
-        rotation = cfg.rotation_range_deg.uniform_one(rng)
-        return Lighting.HDRIParams(strength, rotation)
 
     @override
     def apply(self) -> None:
@@ -217,6 +230,99 @@ class Lighting(SceneElement):
             "file": str(self.hdri.file),
             **asdict(self.params, dict_factory=dict_rounding_factory),
         }
+
+
+@dataclass(frozen=True)
+class Lamp(SceneElement):
+    @dataclass(frozen=True)
+    class LightParams:
+        azimuth_deg: float
+        elevation_deg: float
+        distance: float
+        intensity: float
+        size: float
+        temperature: float
+
+        @classmethod
+        def generate_uniformly(cls, rng: np.random.Generator, cfg: LightSamplingConfig) -> Lamp.LightParams:
+            azimuth = cfg.azimuth_range_deg.uniform_one(rng)
+            elevation = cfg.elevation_range_deg.uniform_one(rng)
+            distance = cfg.distance_range.uniform_one(rng)
+            intensity = cfg.intensity_range.uniform_one(rng)
+            size = cfg.size_range.uniform_one(rng)
+            temperature = cfg.temperature_range_k.uniform_one(rng)
+            return cls(azimuth, elevation, distance, intensity, size, temperature)
+
+        @property
+        def azimuth(self) -> float:
+            return math.radians(self.azimuth_deg)
+
+        @property
+        def elevation(self) -> float:
+            return math.radians(self.elevation_deg)
+
+        @property
+        def direction(self) -> npt.NDArray[np.float64]:
+            return np.array(
+                (
+                    np.cos(self.elevation) * np.cos(self.azimuth),
+                    np.cos(self.elevation) * np.sin(self.azimuth),
+                    np.sin(self.elevation),
+                )
+            )
+
+        def distance_scaled_by_model_radius(self, model: ModelOutline) -> float:
+            return float(model.radius) * self.distance
+
+        def size_scaled_by_model_radius(self, model: ModelOutline) -> float:
+            return float(model.radius) * self.size
+
+        def energy(self, model: ModelOutline) -> float:
+            return 4 * np.pi * self.intensity * self.distance_scaled_by_model_radius(model) ** 2
+
+        def location(self, model: ModelOutline) -> npt.NDArray[np.float64]:
+            x, y, z = model.center + self.distance_scaled_by_model_radius(model) * self.direction
+            return np.array((x, y, z))
+
+        @property
+        def rgb(self) -> list[float]:
+            """Random algorithm taken from internet :)"""
+            t = self.temperature / 100
+            if t <= 66:
+                r = 255.0
+                g = 99.4708025861 * math.log(t) - 161.1195681661
+                b = 0.0 if t <= 19 else 138.5177312231 * math.log(t - 10) - 305.0447927307
+            else:
+                r = 329.698727446 * (t - 60) ** -0.1332047592
+                g = 288.1221695283 * (t - 60) ** -0.0755148492
+                b = 255.0
+            r, g, b = (min(max(c, 0.0), 255.0) / 255 for c in (r, g, b))
+            return [r, g, b]
+
+    point_light: PointLight
+    params: LightParams
+    model: ModelOutline
+    enabled: bool
+
+    @override
+    def apply(self) -> None:
+        light = self.point_light.load()
+        if self.enabled:
+            light.set_location(self.params.location(self.model))
+            light.set_energy(self.params.energy(self.model))
+            light.set_radius(self.params.size_scaled_by_model_radius(self.model))
+            light.set_color(self.params.rgb)
+        else:
+            light.set_energy(0.0)
+
+    @override
+    def revoke(self) -> None:
+        light = self.point_light.load()
+        light.set_energy(0.0)
+
+    @override
+    def manifest(self) -> dict[str, Any]:
+        return {"type": "lamp", **asdict(self.params, dict_factory=dict_rounding_factory)}
 
 
 @dataclass(frozen=True)

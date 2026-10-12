@@ -95,11 +95,25 @@ class FocusPoint:
         return self._focus_point
 
 
+class PointLight:
+    def __init__(self, index: int) -> None:
+        self.index = index
+        self._light: bproc.types.Light | None = None
+
+    def load(self) -> bproc.types.Light:
+        if self._light is None:
+            self._light = bproc.types.Light("POINT", name=f"point_light_{self.index}")
+            self._light.set_energy(0.0)
+            self._light.blender_obj.visible_camera = False
+        return self._light
+
+
 class Library:
     def __init__(self, cfg: AssetsConfig) -> None:
         self.floor = FloorAsset(cfg.floor, cfg.floor_metadata.bbox_max_dimensions)
         self.backdrop = BackdropAsset(cfg.backdrop)
         self.focus_point = FocusPoint()
+        self.point_lights = [PointLight(i) for i in range(cfg.light_metadata.total_lights)]
         self.hdris = [
             HDRIAsset(file)
             for file in sorted([*cfg.hdris.glob("*/*.hdr"), *cfg.hdris.glob("*/*.exr")])

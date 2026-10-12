@@ -49,6 +49,7 @@ class Sample:
             hdri_cfg=cfg.hdri_sampling,
             paint_cfg=cfg.paint_sampling,
             dust_cfg=cfg.dust_sampling,
+            light_cfg=cfg.light_sampling,
         )
         return cls(sample, model, pinhole_camera, scene)
 

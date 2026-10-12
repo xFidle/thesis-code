@@ -87,6 +87,16 @@ class DustSamplingConfig(BaseModel, frozen=True):
     texture_scale_range: Range
 
 
+class LightSamplingConfig(BaseModel, frozen=True):
+    count_range: Range
+    azimuth_range_deg: Range
+    elevation_range_deg: Range
+    distance_range: Range
+    intensity_range: Range
+    size_range: Range
+    temperature_range_k: Range
+
+
 class FloorMetadata(BaseModel, frozen=True):
     bbox: BBox
 
@@ -98,9 +108,14 @@ class FloorMetadata(BaseModel, frozen=True):
         return dist / np.sqrt(2)
 
 
+class LightMetadata(BaseModel, frozen=True):
+    total_lights: int
+
+
 class AssetsConfig(BaseModel, frozen=True):
     directory: Path
     floor_metadata: FloorMetadata
+    light_metadata: LightMetadata
 
     @property
     def floor(self) -> Path:
@@ -138,6 +153,7 @@ class PipelineConfig(BaseModel, frozen=True):
     paint_sampling: PaintSamplingConfig
     hdri_sampling: HDRISamplingConfig
     dust_sampling: DustSamplingConfig
+    light_sampling: LightSamplingConfig
 
     @classmethod
     def load(cls, file: Path) -> PipelineConfig:
