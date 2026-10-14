@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from typing import Any, Generic, TypeAlias, TypeVar, cast
@@ -28,7 +29,7 @@ class Intersectable(ABC, Generic[T]):
 
     @abstractmethod
     def within(self, other: Intersectable[T], margin: float) -> bool:
-        """Whether the two touch or come no further apart than the margin."""
+        """Whether the two models touch or come no further apart than the margin."""
 
 
 @dataclass(frozen=True, eq=False)
@@ -55,25 +56,31 @@ class BoundingBox:
 
     @classmethod
     def from_points(cls, points: Points) -> BoundingBox:
+        """Box covering all provided points."""
         return cls(min_vertex=points.min(axis=0), max_vertex=points.max(axis=0))
 
     @property
     def center(self) -> Vec3:
+        """Center of the box."""
         return (self.min_vertex + self.max_vertex) / 2
 
     @property
     def volume(self) -> float:
+        """Volume of the box."""
         return float(np.prod(self.dimensions))
 
     @property
     def dimensions(self) -> Vec3:
+        """Distance between max and min vertices."""
         return self.max_vertex - self.min_vertex
 
     @property
     def longest_dim(self) -> float:
+        """Longest side of the box."""
         return float(self.dimensions.max())
 
     def expanded(self, margin: float) -> BoundingBox:
+        """Box expanded by the given margin from each side."""
         return BoundingBox(min_vertex=self.min_vertex - margin, max_vertex=self.max_vertex + margin)
 
     def __eq__(self, other: object) -> bool:
@@ -90,7 +97,7 @@ class BoundingBox:
 
 @dataclass(frozen=True)
 class LEGOPart:
-    """A single mesh object in the scene together with its world-space bounding box, vertices and up direction."""
+    """A single mesh object in the scene together with its world-space bounding box, hull points and up direction."""
 
     name: str
     vertices: Points
@@ -107,15 +114,8 @@ def _rotation_between(source: Vec3, target: Vec3) -> Mat3:
     axis = np.cross(source, target)
     sin, cos = np.linalg.norm(axis), np.dot(source, target)
     if sin < 1e-12:
-        # Parallel vectors leave no axis to turn about: same direction needs no turn,
-        # opposite needs half a turn about any axis perpendicular to them
-        if cos > 0:
-            return np.eye(3)
-        perpendicular = np.cross(source, [1.0, 0.0, 0.0])
-        if np.linalg.norm(perpendicular) < 1e-6:
-            perpendicular = np.cross(source, [0.0, 1.0, 0.0])
-        perpendicular /= np.linalg.norm(perpendicular)
-        return 2 * np.outer(perpendicular, perpendicular) - np.eye(3)
+        # First case handles 0 degrees, second 180 degrees
+        return np.eye(3) if cos > 0 else np.diag([1.0, -1.0, -1.0])
     k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
     return np.eye(3) + k + k @ k * ((1 - cos) / sin**2)
 
@@ -123,9 +123,10 @@ def _rotation_between(source: Vec3, target: Vec3) -> Mat3:
 @dataclass(frozen=True)
 class RestingPose:
     """
-    An orientation the model rests in on a flat floor: `rotation` turns it from its authored orientation,
+    An orientation the model rests in on a flat floor.
+    `rotation` turns it from its authored orientation,
     `probability` is the chance of landing in it when dropped at random,
-    `uprightness` is how vertical the model's up ends up - 1 when its studs point straight up.
+    `uprightness` is how vertical the model's up ends up in compare to some vector.
     """
 
     rotation: Mat3
@@ -135,10 +136,12 @@ class RestingPose:
     @property
     def tilt(self) -> float:
         """Angle, in degrees, the model is turned away from its authored orientation."""
-        return float(np.degrees(np.arccos(np.clip(self.rotation[2, 2], -1.0, 1.0))))
+        return np.degrees(np.arccos(np.clip(self.rotation[2, 2], -1.0, 1.0)))
 
 
 class LEGOModel:
+    """One LEGO Model loaded via loader. It can be composed of multiple submodels."""
+
     def __init__(self, parts: list[LEGOPart]) -> None:
         self.parts = parts
         self.bbox = BoundingBox.from_many_boxes([p.bbox for p in parts])
@@ -151,26 +154,27 @@ class LEGOModel:
 
     @property
     def center_translation(self) -> Vec3:
+        """Model's transaltion to center point."""
         return -self.anchor_location
 
     @property
     def blender_parts(self) -> list[str]:
+        """List of parts names that model is composed of."""
         return [p.name for p in self.parts]
 
     @property
     def typical_part_size(self) -> float:
+        """Median of parts' size that create the model."""
         return float(np.median([p.bbox.longest_dim for p in self.parts]))
 
-    @property
+    @functools.cached_property
     def vertices(self) -> Points:
+        """List of vertices of each part that create the model in world coordinates."""
         return np.concatenate([p.vertices for p in self.parts])
 
     @property
     def up(self) -> tuple[Vec3, float]:
-        """
-        The model's up as a vote of its parts' up directions, bigger parts weighing more, and how strongly parts
-        agree on it - 1 when all point the same way, near 0 when they cancel out.
-        """
+        """The model's up as a vote of its parts' up directions, bigger parts weighing more and how strongly parts agree on it."""
         directions = np.array([p.up for p in self.parts])
         weights = np.array([max(p.bbox.volume, 1e-12) for p in self.parts])
         vote = (directions * weights[:, None]).sum(axis=0) / weights.sum()
@@ -190,9 +194,9 @@ class LEGOModel:
     def stable_rotations(self) -> list[tuple[Mat3, float]]:
         """
         Every way the model can rest on a flat floor - one convex hull face on the floor with the center of mass
-        above it - as a rotation from its current orientation, with the chance of landing so when dropped at random.
+        above it - as a rotation from its current orientation.
         """
-        hull = trimesh.PointCloud(self.vertices).convex_hull
+        hull = trimesh.PointCloud(np.round(self.vertices, 2)).convex_hull
         transforms, probabilities = cast(
             tuple[Points, Points],
             trimesh.poses.compute_stable_poses(hull, center_mass=self.center_of_mass),  # pyright: ignore[reportUnknownMemberType]
@@ -206,7 +210,7 @@ class LEGOModel:
     def resting_pose(self, up: Vec3) -> RestingPose:
         """The stable pose that stands the model's up closest to vertical, the more likely one among equals."""
         poses = [RestingPose(r, p, (r @ up)[2]) for r, p in self.stable_rotations()]
-        return max(poses, key=lambda pose: (round(pose.uprightness, 3), pose.probability))
+        return max(poses, key=lambda pose: (pose.uprightness, pose.probability))
 
     def posed_bbox(self, rotation: Mat3) -> BoundingBox:
         """Bounding box of the model turned by the rotation about the world origin."""
@@ -216,7 +220,7 @@ class LEGOModel:
         """
         Group parts into connected components of touching parts, one submodel per component.
         Parts closer than `margin_ratio` of the typical part size count as touching, so bricks
-        that only nearly meet - imprecise placement, a hairline gap - still stay together.
+        that only nearly meet still stay together.
         """
         n = len(self.parts)
         margin = margin_ratio * self.typical_part_size
@@ -252,7 +256,8 @@ class LEGOModel:
         return {LEGOModel(parts) for parts in components}
 
     def divide(self, margin_ratio: float = 0.0, keep_ratio: float = 1.0) -> tuple[set[LEGOModel], set[LEGOModel]]:
+        """Divide original model into submodels using `cluster` method. Keep only those that have at least `keep_ratio` parts of biggest submodel."""
         submodels = self.cluster(margin_ratio)
         largest = max(len(m.parts) for m in submodels)
-        to_keep = {m for m in submodels if len(m.parts) >= keep_ratio * largest}
+        to_keep = {m for m in submodels if len(m.parts) >= keep_ratio * largest and len(m.parts) >= 15}
         return to_keep, submodels - to_keep

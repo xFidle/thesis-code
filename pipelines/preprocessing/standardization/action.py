@@ -51,6 +51,7 @@ class StandardizationPlan:
 
     @classmethod
     def build(cls, cfg: StandardizeConfig, set_id: str, mpd: LEGOModel) -> StandardizationPlan:
+        """Build standarization plan by dividing into submodels and calculating necessary properties."""
         to_keep, to_remove = mpd.divide(cfg.touch_margin, cfg.keep_ratio)
         to_keep_: list[StandardizationPlan.ModelToKeep] = []
         for submodel in sorted(to_keep, key=lambda m: len(m.parts), reverse=True):
@@ -69,25 +70,31 @@ class StandardizationPlan:
 
     @property
     def target_location(self) -> Vec3:
+        """Location derived from config to which standardized models will be eventually moved."""
         return np.array(self.cfg.target_location)
 
     @property
     def kept_parts(self) -> int:
+        """Count of parts that create kept models."""
         return sum(len(m.model.parts) for m in self.to_keep)
 
     @property
     def total_parts(self) -> int:
+        """Total count defining how many parts are in total, in each submodel, removed and kept."""
         return self.kept_parts + sum(len(m.parts) for m in self.to_remove)
 
     @property
     def drops_majority(self) -> bool:
+        """Checks if division rules drop more than 50% of all parts."""
         return self.kept_parts * 2 < self.total_parts
 
     @property
     def is_suspicious(self) -> bool:
+        """Checks if submodel `is_suspicious` -  drops majority of parts."""
         return self.drops_majority
 
     def report(self, level: int = logging.DEBUG) -> None:
+        """Report describing what was established in plan."""
         logger.log(
             level,
             f"{self.set_id!r} splits into {len(self.to_keep) + len(self.to_remove)} submodels, "
@@ -144,12 +151,10 @@ def _output_dir(output_dir: Path, blender_version: str) -> Path:
 
 
 def _existing_outputs(dir: Path, set_id: str) -> list[Path]:
-    """Every file standardization wrote for the set before - the whole set or its separate builds."""
     return [f for f in [dir / f"{set_id}.blend", *dir.glob(f"{set_id}{SEPARATOR}*.blend")] if f.is_file()]
 
 
 def _save_build(plan: StandardizationPlan, submodel_index: int, mpd: LEGOModel, dir: Path, version: str) -> None:
-    """Strip the scene down to one build, center and scale it, and save it under its own model id."""
     submodel, submodel_id = plan.to_keep[submodel_index], plan.submodel_id(submodel_index)
 
     build_names = set(submodel.model.blender_parts)
@@ -191,7 +196,9 @@ def standardize(cfg: SharedConfig, flags: StandardizeFlags, input_file: Path, ou
 
     existing = _existing_outputs(dir, set_id)
     if not flags.overwrite and existing:
-        logger.info(f"Skipping standardization for {set_id!r} because converted files {existing} already exist")
+        logger.info(
+            f"Skipping standardization for {set_id!r} because converted files {', '.join([str(e) for e in existing])} already exist"
+        )
         return UNFLAGGED
 
     with _loaded(cfg, input_file) as model:

@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any, ClassVar, cast
 
 import numpy as np
+from scipy.spatial import ConvexHull
 
 from common.streams import silence
 from preprocessing.standardization.config import SharedConfig
@@ -20,7 +21,7 @@ with silence():
     from mathutils.bvhtree import BVHTree  # pyright: ignore[reportMissingModuleSource]
 
 from preprocessing import blender_scene_utils
-from preprocessing.standardization.models import BoundingBox, Intersectable, LEGOModel, LEGOPart
+from preprocessing.standardization.models import BoundingBox, Intersectable, LEGOModel, LEGOPart, Points
 
 logger = logging.getLogger(__name__)
 
@@ -43,7 +44,7 @@ class Tree(Intersectable[BVHTree]):
     """Narrow phase backed by the part's real mesh: precise where a bounding box only approximates."""
 
     data: BVHTree
-    vertices: list[tuple[float, float, float]]
+    vertices: Points
 
     def __and__(self, other: Intersectable[BVHTree]) -> Any | None:
         return self.data.overlap(other.data)  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
@@ -110,10 +111,11 @@ class BlenderLoader(ABC):
                 bbox = BoundingBox.from_corners(np.array(obj.bound_box), np.array(obj.matrix_world))
                 bvh, vertices = blender_scene_utils.create_bvh_tree(obj.name)
                 up = np.array(obj.matrix_world)[:3, :3] @ np.array(self.UP_AXIS)
+
                 parts.append(
                     LEGOPart(
                         name=obj.name,
-                        vertices=np.array(vertices),
+                        vertices=vertices[ConvexHull(vertices).vertices],
                         up=up / np.linalg.norm(up),
                         bbox=bbox,
                         mesh=Tree(bvh, vertices),

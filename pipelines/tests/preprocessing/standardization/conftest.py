@@ -36,7 +36,14 @@ class BoxFactory(Protocol):
 
 
 class PartFactory(Protocol):
-    def __call__(self, name: str, min_corner: Corner, max_corner: Corner, detached: Iterable[str] = ()) -> LEGOPart: ...
+    def __call__(
+        self,
+        name: str,
+        min_corner: Corner,
+        max_corner: Corner,
+        detached: Iterable[str] = (),
+        up: Corner = (0, 0, 1),
+    ) -> LEGOPart: ...
 
 
 class BrickFactory(Protocol):
@@ -59,9 +66,20 @@ def box() -> BoxFactory:
 @pytest.fixture
 def part(box: BoxFactory) -> PartFactory:
 
-    def _make(name: str, min_corner: Corner, max_corner: Corner, detached: Iterable[str] = ()) -> LEGOPart:
+    def _make(
+        name: str, min_corner: Corner, max_corner: Corner, detached: Iterable[str] = (), up: Corner = (0, 0, 1)
+    ) -> LEGOPart:
         bbox = box(min_corner, max_corner)
-        return LEGOPart(name=name, bbox=bbox, mesh=StubMesh(bbox, name, frozenset(detached)))
+        (x0, y0, z0), (x1, y1, z1) = min_corner, max_corner
+        corners = np.array([(x, y, z) for x in (x0, x1) for y in (y0, y1) for z in (z0, z1)])
+        direction = np.array(up)
+        return LEGOPart(
+            name=name,
+            vertices=corners,
+            up=direction / np.linalg.norm(direction),
+            bbox=bbox,
+            mesh=StubMesh(bbox, name, frozenset(detached)),
+        )
 
     return _make
 

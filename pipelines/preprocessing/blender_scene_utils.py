@@ -13,6 +13,8 @@ with silence():
     from mathutils.bvhtree import BVHTree
 
 import bmesh
+import numpy as np
+import numpy.typing as npt
 
 from common.exceptions import reraise_as
 from preprocessing.exceptions import BlenderError
@@ -81,15 +83,19 @@ def remove_object(name: str) -> None:
 
 
 @reraise_as(BlenderError)
-def create_bvh_tree(name: str) -> tuple[BVHTree, list[tuple[float, float, float]]]:
-    """BVH tree over the object's mesh in world space, together with its world-space vertices."""
+def create_bvh_tree(name: str) -> tuple[BVHTree, npt.NDArray[np.float64]]:
+    objs = cast(Mapping[str, Object], bpy.data.objects)
+    obj = objs[name]
+
+    local = np.empty(len(obj.data.vertices) * 3)
+    obj.data.vertices.foreach_get("co", local)
+    matrix = np.array(obj.matrix_world)
+    vertices = local.reshape(-1, 3) @ matrix[:3, :3].T + matrix[:3, 3]
+
     bm = bmesh.new()
     try:
-        objs = cast(Mapping[str, Object], bpy.data.objects)
-        obj = objs[name]
         bm.from_mesh(obj.data)
         bm.transform(obj.matrix_world)
-        vertices = [tuple(v.co) for v in bm.verts]
         return BVHTree.FromBMesh(bm), vertices
     finally:
         bm.free()
