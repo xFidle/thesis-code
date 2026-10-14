@@ -6,9 +6,12 @@ from typing import Any, Generic, TypeAlias, TypeVar, cast
 
 import numpy as np
 import numpy.typing as npt
+import trimesh
 
 T = TypeVar("T")
 Vec3: TypeAlias = npt.NDArray[np.float64]
+Mat3: TypeAlias = npt.NDArray[np.float64]
+Points: TypeAlias = npt.NDArray[np.float64]
 
 
 class Intersectable(ABC, Generic[T]):
@@ -50,9 +53,17 @@ class BoundingBox:
         max_v = np.max([b.max_vertex for b in boxes], axis=0)
         return BoundingBox(min_vertex=min_v, max_vertex=max_v)
 
+    @classmethod
+    def from_points(cls, points: Points) -> BoundingBox:
+        return cls(min_vertex=points.min(axis=0), max_vertex=points.max(axis=0))
+
     @property
     def center(self) -> Vec3:
         return (self.min_vertex + self.max_vertex) / 2
+
+    @property
+    def volume(self) -> float:
+        return float(np.prod(self.dimensions))
 
     @property
     def dimensions(self) -> Vec3:
@@ -79,11 +90,52 @@ class BoundingBox:
 
 @dataclass(frozen=True)
 class LEGOPart:
-    """A single mesh object in the scene together with its world-space bounding box."""
+    """A single mesh object in the scene together with its world-space bounding box, vertices and up direction."""
 
     name: str
+    vertices: Points
+    up: Vec3
     bbox: BoundingBox
     mesh: Intersectable[Any]
+
+
+_DOWN = np.array([0.0, 0.0, -1.0])
+
+
+def _rotation_between(source: Vec3, target: Vec3) -> Mat3:
+    """The smallest rotation turning one unit vector onto another."""
+    axis = np.cross(source, target)
+    sin, cos = np.linalg.norm(axis), np.dot(source, target)
+    if sin < 1e-12:
+        # Parallel vectors leave no axis to turn about: same direction needs no turn,
+        # opposite needs half a turn about any axis perpendicular to them
+        if cos > 0:
+            return np.eye(3)
+        perpendicular = np.cross(source, [1.0, 0.0, 0.0])
+        if np.linalg.norm(perpendicular) < 1e-6:
+            perpendicular = np.cross(source, [0.0, 1.0, 0.0])
+        perpendicular /= np.linalg.norm(perpendicular)
+        return 2 * np.outer(perpendicular, perpendicular) - np.eye(3)
+    k = np.array([[0, -axis[2], axis[1]], [axis[2], 0, -axis[0]], [-axis[1], axis[0], 0]])
+    return np.eye(3) + k + k @ k * ((1 - cos) / sin**2)
+
+
+@dataclass(frozen=True)
+class RestingPose:
+    """
+    An orientation the model rests in on a flat floor: `rotation` turns it from its authored orientation,
+    `probability` is the chance of landing in it when dropped at random,
+    `uprightness` is how vertical the model's up ends up - 1 when its studs point straight up.
+    """
+
+    rotation: Mat3
+    probability: float
+    uprightness: float
+
+    @property
+    def tilt(self) -> float:
+        """Angle, in degrees, the model is turned away from its authored orientation."""
+        return float(np.degrees(np.arccos(np.clip(self.rotation[2, 2], -1.0, 1.0))))
 
 
 class LEGOModel:
@@ -107,8 +159,58 @@ class LEGOModel:
 
     @property
     def typical_part_size(self) -> float:
-        """Median longest dimension of a part - a scale the model's units can be measured against."""
         return float(np.median([p.bbox.longest_dim for p in self.parts]))
+
+    @property
+    def vertices(self) -> Points:
+        return np.concatenate([p.vertices for p in self.parts])
+
+    @property
+    def up(self) -> tuple[Vec3, float]:
+        """
+        The model's up as a vote of its parts' up directions, bigger parts weighing more, and how strongly parts
+        agree on it - 1 when all point the same way, near 0 when they cancel out.
+        """
+        directions = np.array([p.up for p in self.parts])
+        weights = np.array([max(p.bbox.volume, 1e-12) for p in self.parts])
+        vote = (directions * weights[:, None]).sum(axis=0) / weights.sum()
+        agreement = float(np.linalg.norm(vote))
+        return vote / agreement, agreement
+
+    @property
+    def center_of_mass(self) -> Vec3:
+        """
+        Parts weigh in proportion to their bounding boxes, so a large brick outweighs its detailed studs.
+        Vertex centroids rather than box centers keep the result inside the convex hull.
+        """
+        centroids = [p.vertices.mean(axis=0) for p in self.parts]
+        weights = [max(p.bbox.volume, 1e-12) for p in self.parts]
+        return np.average(centroids, axis=0, weights=weights)
+
+    def stable_rotations(self) -> list[tuple[Mat3, float]]:
+        """
+        Every way the model can rest on a flat floor - one convex hull face on the floor with the center of mass
+        above it - as a rotation from its current orientation, with the chance of landing so when dropped at random.
+        """
+        hull = trimesh.PointCloud(self.vertices).convex_hull
+        transforms, probabilities = cast(
+            tuple[Points, Points],
+            trimesh.poses.compute_stable_poses(hull, center_mass=self.center_of_mass),  # pyright: ignore[reportUnknownMemberType]
+        )
+        return [
+            # 'R.T @ _DOWN' finds which side trimesh puts on the floor
+            (_rotation_between(transform[:3, :3].T @ _DOWN, _DOWN), probability)
+            for transform, probability in zip(transforms, probabilities, strict=True)
+        ]
+
+    def resting_pose(self, up: Vec3) -> RestingPose:
+        """The stable pose that stands the model's up closest to vertical, the more likely one among equals."""
+        poses = [RestingPose(r, p, (r @ up)[2]) for r, p in self.stable_rotations()]
+        return max(poses, key=lambda pose: (round(pose.uprightness, 3), pose.probability))
+
+    def posed_bbox(self, rotation: Mat3) -> BoundingBox:
+        """Bounding box of the model turned by the rotation about the world origin."""
+        return BoundingBox.from_points(self.vertices @ rotation.T)
 
     def cluster(self, margin_ratio: float = 0.0) -> set[LEGOModel]:
         """
@@ -147,8 +249,6 @@ class LEGOModel:
                         stack.append(neighbor)
             components.append(component)
 
-        for comp in components:
-            print(len(comp))
         return {LEGOModel(parts) for parts in components}
 
     def divide(self, margin_ratio: float = 0.0, keep_ratio: float = 1.0) -> tuple[set[LEGOModel], set[LEGOModel]]:

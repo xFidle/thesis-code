@@ -21,6 +21,7 @@ class ZMBXLoader(BlenderLoader):
 
     ADDON: ClassVar[str] = "mecabricks lite"
     EXTENSIONS: ClassVar[list[FileExtension]] = [FileExtension.ZMBX]
+    UP_AXIS: ClassVar[tuple[float, float, float]] = (0.0, 1.0, 0.0)
 
     @override
     @capture_stream_logging(dest_logger=logger, regex=r"(?i)\b(DEBUG|INFO|WARN|ERROR)\b\s*:?\s*(.*)", scope="BLENDER")

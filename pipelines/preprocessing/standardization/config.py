@@ -21,6 +21,7 @@ class StandardizeConfig(BaseModel):
     target_location: tuple[float, float, float] = Field(default=(0, 0, 0))
     touch_margin: float = Field(default=0.1, ge=0)
     keep_ratio: float = Field(default=0.5, gt=0, le=1)
+    min_up_agreement: float = Field(default=0.5, ge=0, le=1)
 
     @property
     def eye_location(self) -> Vec3:

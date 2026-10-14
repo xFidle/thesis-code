@@ -16,7 +16,7 @@ from preprocessing.blender_runtime_utils import running_blender_version
 from preprocessing.exceptions import BlenderError
 from preprocessing.standardization.config import SharedConfig, StandardizeConfig
 from preprocessing.standardization.loader import FileExtension, get_loader_by_file_extension
-from preprocessing.standardization.models import LEGOModel, Vec3
+from preprocessing.standardization.models import BoundingBox, LEGOModel, RestingPose, Vec3
 
 logger = logging.getLogger(__name__)
 
@@ -31,32 +31,49 @@ class StandardizationPlan:
     and how to scale and move every build.
     """
 
+    @dataclass(frozen=True)
+    class ModelToKeep:
+        model: LEGOModel
+        pose: RestingPose
+        up_agreement: float
+
+        @property
+        def posed_bbox(self) -> BoundingBox:
+            return self.model.posed_bbox(self.pose.rotation)
+
+        def scaling_factor(self, cfg: StandardizeConfig) -> float:
+            return cfg.scaling_factor(self.posed_bbox)
+
     set_id: str
-    builds: list[LEGOModel]
+    to_keep: list[ModelToKeep]
     to_remove: list[LEGOModel]
     cfg: StandardizeConfig
 
     @classmethod
-    def build(cls, cfg: StandardizeConfig, set_id: str, model: LEGOModel) -> StandardizationPlan:
-        kept, to_remove = model.divide(cfg.touch_margin, cfg.keep_ratio)
-        builds = sorted(kept, key=lambda m: (-len(m.parts), min(m.blender_parts)))
+    def build(cls, cfg: StandardizeConfig, set_id: str, mpd: LEGOModel) -> StandardizationPlan:
+        to_keep, to_remove = mpd.divide(cfg.touch_margin, cfg.keep_ratio)
+        to_keep_: list[StandardizationPlan.ModelToKeep] = []
+        for submodel in sorted(to_keep, key=lambda m: len(m.parts), reverse=True):
+            up, agreement = submodel.up
+            up = up if agreement >= cfg.min_up_agreement else np.array([0.0, 0.0, 1.0])
+            to_keep_.append(StandardizationPlan.ModelToKeep(submodel, submodel.resting_pose(up), agreement))
         return cls(
             set_id=set_id,
-            builds=builds,
+            to_keep=to_keep_,
             to_remove=sorted(to_remove, key=lambda m: len(m.parts), reverse=True),
             cfg=cfg,
         )
 
+    def submodel_id(self, idx: int) -> str:
+        return self.set_id if len(self.to_keep) == 1 else f"{self.set_id}{SEPARATOR}{idx}"
+
     @property
     def target_location(self) -> Vec3:
-        return np.array(self.cfg.target_location, dtype=np.float64)
-
-    def model_id(self, index: int) -> str:
-        return self.set_id if len(self.builds) == 1 else f"{self.set_id}{SEPARATOR}{index}"
+        return np.array(self.cfg.target_location)
 
     @property
     def kept_parts(self) -> int:
-        return sum(len(m.parts) for m in self.builds)
+        return sum(len(m.model.parts) for m in self.to_keep)
 
     @property
     def total_parts(self) -> int:
@@ -73,20 +90,30 @@ class StandardizationPlan:
     def report(self, level: int = logging.DEBUG) -> None:
         logger.log(
             level,
-            f"{self.set_id!r} splits into {len(self.builds) + len(self.to_remove)} submodels, "
-            f"keeping {len(self.builds)} with {self.kept_parts}/{self.total_parts} parts "
+            f"{self.set_id!r} splits into {len(self.to_keep) + len(self.to_remove)} submodels, "
+            f"keeping {len(self.to_keep)} with {self.kept_parts}/{self.total_parts} parts "
             f"({self.kept_parts / self.total_parts:.0%})",
         )
 
         target = tuple(np.round(self.target_location, 2).tolist())
-        for i, build in enumerate(self.builds):
-            dims = "x".join(f"{d:.1f}" for d in build.bbox.dimensions)
-            anchor = tuple(np.round(build.anchor_location, 2).tolist())
+        for i, model_to_keep in enumerate(self.to_keep):
+            model_id = self.submodel_id(i)
+            dims = "x".join(f"{d:.1f}" for d in model_to_keep.posed_bbox.dimensions)
             logger.log(
                 level,
-                f"{self.model_id(i)!r}: {len(build.parts)} parts, bbox={dims} anchor={anchor}, "
-                f"moving to {target} and scaling by {self.cfg.scaling_factor(build.bbox):.4f}",
+                f"{model_id!r}: {len(model_to_keep.model.parts)} parts, bbox={dims}, tilted {model_to_keep.pose.tilt:.1f} deg to rest "
+                f"(uprightness {model_to_keep.pose.uprightness:.2f}, up agreement {model_to_keep.up_agreement:.2f}), "
+                f"moving to {target} and scaling by {model_to_keep.scaling_factor(self.cfg):.4f}",
             )
+
+            if model_to_keep.up_agreement < self.cfg.min_up_agreement:
+                logger.warning(
+                    f"{model_id!r}: parts barely agree on up ({model_to_keep.up_agreement:.2f}), keeping the authored up"
+                )
+            if model_to_keep.pose.uprightness < 0.7:
+                logger.warning(
+                    f"{model_id!r}: no stable pose stands it upright (uprightness {model_to_keep.pose.uprightness:.2f})"
+                )
 
         for i, submodel in enumerate(self.to_remove):
             logger.debug(f"Submodel {i} of {self.set_id!r}: removing {len(submodel.parts)} loose parts")
@@ -121,26 +148,32 @@ def _existing_outputs(dir: Path, set_id: str) -> list[Path]:
     return [f for f in [dir / f"{set_id}.blend", *dir.glob(f"{set_id}{SEPARATOR}*.blend")] if f.is_file()]
 
 
-def _save_build(plan: StandardizationPlan, index: int, model: LEGOModel, dir: Path, version: str) -> None:
+def _save_build(plan: StandardizationPlan, submodel_index: int, mpd: LEGOModel, dir: Path, version: str) -> None:
     """Strip the scene down to one build, center and scale it, and save it under its own model id."""
-    build_names = set(plan.builds[index].blender_parts)
-    for part in model.blender_parts:
+    submodel, submodel_id = plan.to_keep[submodel_index], plan.submodel_id(submodel_index)
+
+    build_names = set(submodel.model.blender_parts)
+    for part in mpd.blender_parts:
         if part not in build_names:
             blender_scene_utils.remove_object(part)
-    build = LEGOModel([p for p in model.parts if p.name in build_names])
+
+    build = LEGOModel([p for p in mpd.parts if p.name in build_names])
     if len(build.parts) != len(build_names):
-        raise BlenderError(f"Re-import of {plan.set_id!r} lost parts of build {index}, part names are not stable")
+        raise BlenderError(
+            f"Re-import of {plan.set_id!r} lost parts of build {submodel_index}, part names are not stable"
+        )
 
-    # After translation/scale LEGOModel no longer holds valid coordinates!
-    model_id = plan.model_id(index)
-    parent = blender_scene_utils.create_parentship(build.anchor_location, build.blender_parts, name=model_id)
-    parent.location = tuple(plan.target_location.tolist())
-    parent.scale = tuple((np.array(parent.scale) * plan.cfg.scaling_factor(build.bbox)).tolist())
+    bbox, scale, rotation = submodel.posed_bbox, submodel.scaling_factor(plan.cfg), submodel.pose.rotation
+    anchor = rotation.T @ np.array([*bbox.center[:2], bbox.min_vertex[2]])
+    parent = blender_scene_utils.create_parentship(anchor, build.blender_parts, name=submodel_id)
+    blender_scene_utils.set_rotation(submodel_id, rotation.tolist())
+    parent.scale = (np.array(parent.scale) * scale).tolist()
+    parent.location = plan.target_location.tolist()
 
-    file = dir / f"{model_id}.blend"
+    file = dir / f"{submodel_id}.blend"
     with silence():
         blender_scene_utils.save_scene_as_file(file)
-    logger.info(f"Saved standardized {model_id!r} to {file} using Blender {version}")
+    logger.info(f"Saved standardized {submodel_id!r} to {file} using Blender {version}")
 
 
 @dataclass(frozen=True)
@@ -168,13 +201,11 @@ def standardize(cfg: SharedConfig, flags: StandardizeFlags, input_file: Path, ou
             return plan.is_suspicious
 
         plan.report(logging.DEBUG)
-        # Outputs of an earlier run may be split differently, so none of them may survive next to the new ones
         for file in existing:
             file.unlink()
         _save_build(plan, 0, model, dir, version)
 
-    # Saving a build strips the scene, so every further build starts again from a fresh import
-    for index in range(1, len(plan.builds)):
+    for index in range(1, len(plan.to_keep)):
         with _loaded(cfg, input_file) as model:
             _save_build(plan, index, model, dir, version)
 

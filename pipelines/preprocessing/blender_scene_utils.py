@@ -35,6 +35,12 @@ def create_parentship(parent_world: Iterable[float], children: list[str], name: 
 
 
 @reraise_as(BlenderError)
+def set_rotation(name: str, rotation: Sequence[Sequence[float]]) -> None:
+    objs = cast(Mapping[str, Object], bpy.data.objects)
+    objs[name].rotation_euler = Matrix(rotation).to_euler()
+
+
+@reraise_as(BlenderError)
 def unlink_parent(name: str) -> None:
     objs = cast(Mapping[str, Object], bpy.data.objects)
     child = objs[name]

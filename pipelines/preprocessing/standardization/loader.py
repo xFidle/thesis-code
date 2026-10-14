@@ -68,6 +68,9 @@ class BlenderLoader(ABC):
 
     ADDON: ClassVar[str]
     EXTENSIONS: ClassVar[list[FileExtension]]
+    # Local up axis of every imported part in local coordinates system.
+    # 'zmbx' and 'ldr' follow different conventions.
+    UP_AXIS: ClassVar[tuple[float, float, float]]
 
     def __init__(self, cfg: SharedConfig) -> None:
         self.cfg = cfg
@@ -105,8 +108,17 @@ class BlenderLoader(ABC):
 
                 blender_scene_utils.unlink_parent(obj.name)
                 bbox = BoundingBox.from_corners(np.array(obj.bound_box), np.array(obj.matrix_world))
-                tree = Tree(*blender_scene_utils.create_bvh_tree(obj.name))
-                parts.append(LEGOPart(obj.name, bbox, tree))
+                bvh, vertices = blender_scene_utils.create_bvh_tree(obj.name)
+                up = np.array(obj.matrix_world)[:3, :3] @ np.array(self.UP_AXIS)
+                parts.append(
+                    LEGOPart(
+                        name=obj.name,
+                        vertices=np.array(vertices),
+                        up=up / np.linalg.norm(up),
+                        bbox=bbox,
+                        mesh=Tree(bvh, vertices),
+                    )
+                )
 
             model = LEGOModel(parts)
             logger.debug(f"Loaded {filename.stem!r} composed of {len(model.parts)} parts")

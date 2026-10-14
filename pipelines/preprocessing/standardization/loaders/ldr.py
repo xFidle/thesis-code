@@ -21,6 +21,7 @@ class LDRLoader(BlenderLoader, register=True):
 
     ADDON: ClassVar[str] = "io_scene_importldraw"
     EXTENSIONS: ClassVar[list[FileExtension]] = [FileExtension.LDR, FileExtension.MPD, FileExtension.L3B]
+    UP_AXIS: ClassVar[tuple[float, float, float]] = (0.0, -1.0, 0.0)
 
     @override
     @capture_stream_logging(dest_logger=logger, regex=r".*\]\s+(.*)", scope="BLENDER")
