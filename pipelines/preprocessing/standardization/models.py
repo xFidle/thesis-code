@@ -152,11 +152,6 @@ class LEGOModel:
         return {LEGOModel(parts) for parts in components}
 
     def divide(self, margin_ratio: float = 0.0, keep_ratio: float = 1.0) -> tuple[set[LEGOModel], set[LEGOModel]]:
-        """
-        Split the clusters into the submodels worth keeping and the rest. The largest submodel is always kept,
-        along with every other one holding at least `keep_ratio` of its parts - comparable halves of one set
-        (60/40, 60/60) are both the model, not a main build and its leftovers.
-        """
         submodels = self.cluster(margin_ratio)
         largest = max(len(m.parts) for m in submodels)
         to_keep = {m for m in submodels if len(m.parts) >= keep_ratio * largest}
