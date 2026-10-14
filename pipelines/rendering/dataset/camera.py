@@ -242,7 +242,7 @@ class PinholeCamera:
             extent = ScreenExtent.of(x, y)
             middle_x, middle_y = extent.middle
             size = max(extent.width, extent.height) / 2
-            depth = np.median(z_c)
+            depth = np.min(z_c)
 
             dx, dy, dz = (
                 right * (middle_x - offset_x) * depth * tan_x,

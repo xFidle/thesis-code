@@ -1,6 +1,6 @@
 [config]
 seed = 67 
-images = 5 
+images = 75 
 
 [config.render]
 device = "HIP"
@@ -16,7 +16,7 @@ transmission_bounces = 8
 transparent_max_bounces = 6
 
 [config.output]
-resolution = [512, 512]
+resolution = [256, 256]
 
 [config.assets]
 directory = "assets"
@@ -31,7 +31,7 @@ total_lights = 3
 azimuths = 8
 framing_rounds = 5
 offset_range = [-0.25, 0.25]
-fill_range = [0.6, 0.9]
+fill_range = [0.7, 0.9]
 elevation_range_deg = [10, 60]
 roll_range_deg = [-15, 15]
 fov_range_deg = [30, 70]
