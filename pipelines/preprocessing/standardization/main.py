@@ -94,7 +94,7 @@ def _run(
 
 app = typer.Typer(
     name="Standardize",
-    help="Standardize raw models - keep only the biggest submodel, center and resize to same bounding box.",
+    help="Standardize raw models - drop loose parts, save each comparable build on its own, centered and resized to same bounding box.",
 )
 
 ModelFile = Annotated[

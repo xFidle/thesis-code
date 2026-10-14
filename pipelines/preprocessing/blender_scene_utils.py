@@ -75,14 +75,16 @@ def remove_object(name: str) -> None:
 
 
 @reraise_as(BlenderError)
-def create_bvh_tree(name: str) -> BVHTree:
+def create_bvh_tree(name: str) -> tuple[BVHTree, list[tuple[float, float, float]]]:
+    """BVH tree over the object's mesh in world space, together with its world-space vertices."""
     bm = bmesh.new()
     try:
         objs = cast(Mapping[str, Object], bpy.data.objects)
         obj = objs[name]
         bm.from_mesh(obj.data)
         bm.transform(obj.matrix_world)
-        return BVHTree.FromBMesh(bm)
+        vertices = [tuple(v.co) for v in bm.verts]
+        return BVHTree.FromBMesh(bm), vertices
     finally:
         bm.free()
 

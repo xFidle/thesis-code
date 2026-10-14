@@ -43,9 +43,24 @@ class Tree(Intersectable[BVHTree]):
     """Narrow phase backed by the part's real mesh: precise where a bounding box only approximates."""
 
     data: BVHTree
+    vertices: list[tuple[float, float, float]]
 
     def __and__(self, other: Intersectable[BVHTree]) -> Any | None:
         return self.data.overlap(other.data)  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+
+    def within(self, other: Intersectable[BVHTree], margin: float) -> bool:
+        if self & other:
+            return True
+        if margin <= 0:
+            return False
+        other = cast(Tree, other)
+        return self._probe(other, margin) or other._probe(self, margin)
+
+    def _probe(self, other: Tree, margin: float) -> bool:
+        return any(
+            other.data.find_nearest(co, margin)[0] is not None  # pyright: ignore[reportUnknownMemberType]
+            for co in self.vertices
+        )
 
 
 class BlenderLoader(ABC):
@@ -90,7 +105,7 @@ class BlenderLoader(ABC):
 
                 blender_scene_utils.unlink_parent(obj.name)
                 bbox = BoundingBox.from_corners(np.array(obj.bound_box), np.array(obj.matrix_world))
-                tree = Tree(blender_scene_utils.create_bvh_tree(obj.name))
+                tree = Tree(*blender_scene_utils.create_bvh_tree(obj.name))
                 parts.append(LEGOPart(obj.name, bbox, tree))
 
             model = LEGOModel(parts)

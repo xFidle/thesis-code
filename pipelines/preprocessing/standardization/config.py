@@ -17,8 +17,10 @@ class StandardizeConfig(BaseModel):
 
     model_config = _CONFIG
 
-    target_size: float = Field(default=5, gt=0, alias="target-size")
-    target_location: tuple[float, float, float] = Field(default=(0, 0, 0), alias="target-location")
+    target_size: float = Field(default=5, gt=0)
+    target_location: tuple[float, float, float] = Field(default=(0, 0, 0))
+    touch_margin: float = Field(default=0.1, ge=0)
+    keep_ratio: float = Field(default=0.5, gt=0, le=1)
 
     @property
     def eye_location(self) -> Vec3:

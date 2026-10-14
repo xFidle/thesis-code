@@ -23,6 +23,10 @@ class Intersectable(ABC, Generic[T]):
     @abstractmethod
     def __and__(self, other: Intersectable[T]) -> Any | None: ...
 
+    @abstractmethod
+    def within(self, other: Intersectable[T], margin: float) -> bool:
+        """Whether the two touch or come no further apart than the margin."""
+
 
 @dataclass(frozen=True, eq=False)
 class BoundingBox:
@@ -57,6 +61,9 @@ class BoundingBox:
     @property
     def longest_dim(self) -> float:
         return float(self.dimensions.max())
+
+    def expanded(self, margin: float) -> BoundingBox:
+        return BoundingBox(min_vertex=self.min_vertex - margin, max_vertex=self.max_vertex + margin)
 
     def __eq__(self, other: object) -> bool:
         other = cast(BoundingBox, other)
@@ -98,17 +105,28 @@ class LEGOModel:
     def blender_parts(self) -> list[str]:
         return [p.name for p in self.parts]
 
-    def cluster(self) -> set[LEGOModel]:
-        """Group parts into connected components of overlapping bounding boxes, one submodel per component."""
+    @property
+    def typical_part_size(self) -> float:
+        """Median longest dimension of a part - a scale the model's units can be measured against."""
+        return float(np.median([p.bbox.longest_dim for p in self.parts]))
+
+    def cluster(self, margin_ratio: float = 0.0) -> set[LEGOModel]:
+        """
+        Group parts into connected components of touching parts, one submodel per component.
+        Parts closer than `margin_ratio` of the typical part size count as touching, so bricks
+        that only nearly meet - imprecise placement, a hairline gap - still stay together.
+        """
         n = len(self.parts)
+        margin = margin_ratio * self.typical_part_size
+        boxes = [p.bbox.expanded(margin / 2) for p in self.parts]
 
         adjacency: list[list[int]] = [[] for _ in range(n)]
         for i in range(n):
             for j in range(i + 1, n):
-                if (self.parts[i].bbox & self.parts[j].bbox) is None:
+                if (boxes[i] & boxes[j]) is None:
                     continue
 
-                if self.parts[i].mesh & self.parts[j].mesh:
+                if self.parts[i].mesh.within(self.parts[j].mesh, margin):
                     adjacency[i].append(j)
                     adjacency[j].append(i)
 
@@ -129,11 +147,17 @@ class LEGOModel:
                         stack.append(neighbor)
             components.append(component)
 
+        for comp in components:
+            print(len(comp))
         return {LEGOModel(parts) for parts in components}
 
-    def divide(self) -> tuple[LEGOModel, set[LEGOModel]]:
-        """Split the clusters into the submodel worth keeping - the one with the most parts - and the rest."""
-        submodels = self.cluster()
-        to_keep = max(submodels, key=lambda x: len(x.parts))
-        to_remove = submodels - {to_keep}
-        return to_keep, to_remove
+    def divide(self, margin_ratio: float = 0.0, keep_ratio: float = 1.0) -> tuple[set[LEGOModel], set[LEGOModel]]:
+        """
+        Split the clusters into the submodels worth keeping and the rest. The largest submodel is always kept,
+        along with every other one holding at least `keep_ratio` of its parts - comparable halves of one set
+        (60/40, 60/60) are both the model, not a main build and its leftovers.
+        """
+        submodels = self.cluster(margin_ratio)
+        largest = max(len(m.parts) for m in submodels)
+        to_keep = {m for m in submodels if len(m.parts) >= keep_ratio * largest}
+        return to_keep, submodels - to_keep

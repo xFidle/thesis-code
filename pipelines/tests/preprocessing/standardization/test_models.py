@@ -7,7 +7,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
-from preprocessing.standardization.models import BoundingBox, LEGOModel, Vec3
+from preprocessing.standardization.models import BoundingBox, LEGOModel, LEGOPart, Vec3
 from tests.preprocessing.standardization.conftest import BoxFactory, BrickFactory, Corner, PartFactory
 
 
@@ -297,13 +297,42 @@ def test_submodel_bbox_spans_only_its_own_parts(part: PartFactory) -> None:
     assert biggest.bbox.longest_dim == 2
 
 
+def test_parts_within_the_margin_cluster_together(brick: BrickFactory) -> None:
+    model = LEGOModel([brick("a"), brick("b", x=1.05)])
+    assert _partition(model.cluster()) == {frozenset({"a"}), frozenset({"b"})}
+    assert _partition(model.cluster(margin_ratio=0.1)) == {frozenset({"a", "b"})}
+
+
+def test_parts_beyond_the_margin_cluster_apart(brick: BrickFactory) -> None:
+    model = LEGOModel([brick("a"), brick("b", x=1.5)])
+    assert _partition(model.cluster(margin_ratio=0.1)) == {frozenset({"a"}), frozenset({"b"})}
+
+
+def test_margin_scales_with_the_typical_part_size(brick: BrickFactory) -> None:
+    model = LEGOModel([brick("a", size=10), brick("b", x=10.5, size=10)])
+    assert _partition(model.cluster(margin_ratio=0.1)) == {frozenset({"a", "b"})}
+
+
+def test_margin_does_not_join_parts_whose_meshes_stay_apart(brick: BrickFactory) -> None:
+    model = LEGOModel([brick("a", detached={"b"}), brick("b", x=1.05)])
+    assert _partition(model.cluster(margin_ratio=0.1)) == {frozenset({"a"}), frozenset({"b"})}
+
+
 # ===================
 # `LEGOModel.divide`
 # ===================
+def _kept(submodels: set[LEGOModel]) -> set[str]:
+    return {name for m in submodels for name in m.blender_parts}
+
+
+def _row(brick: BrickFactory, prefix: str, count: int, y: float = 0) -> list[LEGOPart]:
+    return [brick(f"{prefix}{i}", x=i, y=y) for i in range(count)]
+
+
 def test_divide_keeps_the_largest_submodel(brick: BrickFactory) -> None:
     model = LEGOModel([brick("a"), brick("b", x=1), brick("c", x=2), brick("loose", x=20)])
     to_keep, to_remove = model.divide()
-    assert set(to_keep.blender_parts) == {"a", "b", "c"}
+    assert _kept(to_keep) == {"a", "b", "c"}
     assert _partition(to_remove) == {frozenset({"loose"})}
 
 
@@ -311,18 +340,35 @@ def test_divide_removes_every_other_submodel(brick: BrickFactory) -> None:
     model = LEGOModel([brick("a"), brick("b", x=1), brick("loose1", x=20), brick("loose2", x=40)])
     to_keep, to_remove = model.divide()
     assert len(to_remove) == 2
-    assert _partition(to_remove | {to_keep}) == _partition(model.cluster())
+    assert _partition(to_remove | to_keep) == _partition(model.cluster())
 
 
 def test_divide_of_a_connected_model_removes_nothing(brick: BrickFactory) -> None:
     model = LEGOModel([brick("a"), brick("b", x=1), brick("c", x=2)])
     to_keep, to_remove = model.divide()
-    assert (set(to_keep.blender_parts), to_remove) == ({"a", "b", "c"}, set())
+    assert (_kept(to_keep), to_remove) == ({"a", "b", "c"}, set())
 
 
-def test_divide_with_tied_largest_submodels_keeps_one_of_them(brick: BrickFactory) -> None:
+def test_divide_keeps_tied_largest_submodels(brick: BrickFactory) -> None:
     model = LEGOModel([brick("a"), brick("b", x=1), brick("c", x=20), brick("d", x=21)])
     to_keep, to_remove = model.divide()
-    # Which half wins is set-iteration order, so only the invariants are pinned.
-    assert (len(to_keep.parts), len(to_remove)) == (2, 1)
-    assert _partition(to_remove | {to_keep}) == {frozenset({"a", "b"}), frozenset({"c", "d"})}
+    assert (_partition(to_keep), to_remove) == ({frozenset({"a", "b"}), frozenset({"c", "d"})}, set())
+
+
+def test_divide_keeps_comparable_submodels(brick: BrickFactory) -> None:
+    model = LEGOModel(_row(brick, "big", 6) + _row(brick, "mid", 4, y=50) + _row(brick, "small", 2, y=100))
+    to_keep, to_remove = model.divide(keep_ratio=0.5)
+    assert _kept(to_keep) == {f"big{i}" for i in range(6)} | {f"mid{i}" for i in range(4)}
+    assert _kept(to_remove) == {"small0", "small1"}
+
+
+def test_divide_with_full_keep_ratio_keeps_only_the_largest(brick: BrickFactory) -> None:
+    model = LEGOModel(_row(brick, "big", 6) + _row(brick, "mid", 4, y=50))
+    to_keep, _ = model.divide(keep_ratio=1.0)
+    assert _kept(to_keep) == {f"big{i}" for i in range(6)}
+
+
+def test_divide_applies_the_margin_before_comparing_sizes(brick: BrickFactory) -> None:
+    model = LEGOModel([brick("a"), brick("b", x=1.05), brick("c", x=2.1), brick("loose", x=20)])
+    to_keep, to_remove = model.divide(margin_ratio=0.1, keep_ratio=1.0)
+    assert (_kept(to_keep), _kept(to_remove)) == ({"a", "b", "c"}, {"loose"})

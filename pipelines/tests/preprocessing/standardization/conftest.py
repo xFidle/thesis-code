@@ -24,6 +24,12 @@ class StubMesh(Intersectable[BoundingBox]):
             return None
         return self.data & other.data
 
+    def within(self, other: Intersectable[BoundingBox], margin: float) -> bool:
+        assert isinstance(other, StubMesh), f"{other!r} is not a stub mesh"
+        if self.name in other.detached or other.name in self.detached:
+            return False
+        return (self.data.expanded(margin / 2) & other.data.expanded(margin / 2)) is not None
+
 
 class BoxFactory(Protocol):
     def __call__(self, min_corner: Corner, max_corner: Corner) -> BoundingBox: ...

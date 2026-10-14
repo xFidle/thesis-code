@@ -1,6 +1,8 @@
 [standardization]
-target-size = 5
-target-location = [0, 0, 0]
+target_size = 5
+target_location = [0, 0, 0]
+touch_margin = 0.1
+keep_ratio = 0.5
 
 [tools]
 ldraw-library = "/home/michau/thesis-tools/ldraw/"
