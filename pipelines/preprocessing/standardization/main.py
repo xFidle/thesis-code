@@ -88,7 +88,6 @@ def _run(
                 jobs=max(1, min(jobs, len(files))),
                 initializer=_setup_worker,
                 initargs=(log_level,),
-                max_tasks_per_child=8,
             )
         )
 
