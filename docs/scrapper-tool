@@ -1,0 +1,7 @@
+Python based, Ebay and Flickr added into ImageInfo class (struct)
+
+1. Ebay, Flickr, DuckDuckGo, Bind, Images -> 
+    button to fetch from more sources, A (accept), R (reject), HJKL for movement (will be git)
+    phash, state stored, easily resumable, sqlite for storage?
+    filters available
+    i think i can just store in sqlite state and wyjebane
