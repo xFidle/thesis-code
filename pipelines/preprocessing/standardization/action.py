@@ -53,11 +53,13 @@ class StandardizationPlan:
     def build(cls, cfg: StandardizeConfig, set_id: str, mpd: LEGOModel) -> StandardizationPlan:
         """Build standarization plan by dividing into submodels and calculating necessary properties."""
         to_keep, to_remove = mpd.divide(cfg.touch_margin, cfg.keep_ratio)
+        keep_orientation = set_id in cfg.keep_orientation
         to_keep_: list[StandardizationPlan.ModelToKeep] = []
         for submodel in sorted(to_keep, key=lambda m: len(m.parts), reverse=True):
             up, agreement = submodel.up
             up = up if agreement >= cfg.min_up_agreement else np.array([0.0, 0.0, 1.0])
-            to_keep_.append(StandardizationPlan.ModelToKeep(submodel, submodel.resting_pose(up), agreement))
+            pose = RestingPose(np.eye(3), 1.0, up[2]) if keep_orientation else submodel.resting_pose(up)
+            to_keep_.append(StandardizationPlan.ModelToKeep(submodel, pose, agreement))
         return cls(
             set_id=set_id,
             to_keep=to_keep_,
@@ -101,6 +103,9 @@ class StandardizationPlan:
             f"keeping {len(self.to_keep)} with {self.kept_parts}/{self.total_parts} parts "
             f"({self.kept_parts / self.total_parts:.0%})",
         )
+
+        if self.set_id in self.cfg.keep_orientation:
+            logger.log(level, f"{self.set_id!r} keeps its imported orientation, no rotation applied")
 
         target = tuple(np.round(self.target_location, 2).tolist())
         for i, model_to_keep in enumerate(self.to_keep):

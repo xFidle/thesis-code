@@ -22,6 +22,8 @@ class StandardizeConfig(BaseModel):
     touch_margin: float = Field(default=0.1, ge=0)
     keep_ratio: float = Field(default=0.5, gt=0, le=1)
     min_up_agreement: float = Field(default=0.5, ge=0, le=1)
+    # Set ids (file stems) whose builds keep the orientation they were imported with instead of being rested
+    keep_orientation: frozenset[str] = Field(default=frozenset())
 
     @property
     def eye_location(self) -> Vec3:

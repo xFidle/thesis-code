@@ -4,6 +4,11 @@ target_location = [0, 0, 0]
 touch_margin = 0.1
 keep_ratio = 0.5
 min_up_agreement = 0.5
+keep_orientation = [
+    "7115",
+    "7748",
+    "9490"
+]
 
 [tools]
 ldraw-library = "/home/michau/thesis-tools/ldraw/"
