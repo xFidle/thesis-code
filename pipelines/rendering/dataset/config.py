@@ -232,8 +232,12 @@ class AssetsConfig(BaseModel, frozen=True):
 
 
 class PipelineConfig(BaseModel, frozen=True):
-    images: int = Field(description="Number of images rendered per model. Already rendered images are skipped.")
-    seed: int = Field(description="Seed for all random sampling, makes the dataset reproducible.")
+    images: int = Field(
+        description="Number of images rendered per model. Already rendered images are skipped.",
+    )
+    seed: int = Field(
+        description="Seed for all random sampling, makes the dataset reproducible.",
+    )
     render: RenderConfig
     lighting: LightingConfig
     output: OutputConfig
