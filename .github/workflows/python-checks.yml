@@ -7,15 +7,13 @@ on:
         description: Project directory containing pyproject.toml
         required: true
         type: string
-      groups:
-        description: Space-separated uv dependency groups to install
-        required: false
-        default: dev
+      package:
+        description: uv workspace member to install
+        required: true
         type: string
-      paths:
-        description: Space-separated paths passed to ruff and basedpyright
-        required: false
-        default: .
+      path:
+        description: Member directory, relative to working-directory, passed to ruff, basedpyright and pytest
+        required: true
         type: string
 
 jobs:
@@ -39,26 +37,18 @@ jobs:
         run: uv python install
 
       - name: Install dependencies
-        env:
-          GROUPS: ${{ inputs.groups }}
         run: |
-          args=""
-          for group in $GROUPS; do args="$args --group $group"; done
-          uv sync --frozen $args
+          uv sync --locked --package ${{ inputs.package }}
+          uv sync --locked --inexact --only-group dev
 
       - name: Run linting check
-        run: uv run ruff check ${{ inputs.paths }}
+        run: uv run --no-sync ruff check ${{ inputs.path }}
 
       - name: Run formatting check
-        run: uv run ruff format --check ${{ inputs.paths }}
+        run: uv run --no-sync ruff format --check ${{ inputs.path }}
 
       - name: Run typechecker
-        run: uv run basedpyright ${{ inputs.paths }}
+        run: uv run --no-sync basedpyright ${{ inputs.path }}
 
       - name: Run tests
-        env:
-          PATHS: ${{ inputs.paths }}
-        run: |
-          args=""
-          for path in $PATHS; do args="$args tests/$path"; done
-          uv run pytest $args
+        run: uv run --no-sync pytest ${{ inputs.path }}/tests

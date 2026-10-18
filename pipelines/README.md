@@ -25,20 +25,25 @@ flowchart TD
     reports -.->|what is worth downloading| raw
 ```
 
-The stages live in three packages. `scraping` holds `lists`, `compare` and `download`, `preprocessing` holds
-`standardize`, and `rendering` holds `render`. Each package's README documents its commands and options.
+The code is a uv workspace. The stages live in three apps under `apps/`: `scraping` holds `lists`, `compare` and
+`download`, `preprocessing` holds `standardize`, and `rendering` holds `render`. Code they share is in two
+libraries under `packages/`: `common` and `blender` (helpers for driving Blender through `bpy`). Each app's README
+documents its commands and options.
 
 Everything runs on Python 3.11, because Blender 4.2 is only published as a `bpy` wheel for that version, and
-BlenderProc, which `render` is built on, targets Blender 4.2. Each package has a uv dependency group of the same
-name, so only what a stage needs gets installed:
+BlenderProc, which `render` is built on, targets Blender 4.2. Every member has its own `pyproject.toml` with its own
+dependencies, all resolved into one `uv.lock`, so only what a stage needs gets installed:
 
 ```bash
-git submodule update --init      # BlenderProc, used by the rendering group
-uv sync --group scraping         # lists, compare, download
-uv sync --group preprocessing    # standardize
-uv sync --group rendering        # render
-uv sync --all-groups             # everything, plus the dev tools
+git submodule update --init           # BlenderProc, used by rendering
+uv sync --package scraping            # lists, compare, download
+uv sync --package preprocessing       # standardize
+uv sync --package rendering           # render
+uv sync --all-packages                # everything, plus the dev tools
 ```
+
+Commands run from this directory, so relative paths in configs and options resolve against it. Tests live next to
+each member, in `<member>/tests`, and run one member at a time: `uv run pytest apps/rendering/tests`.
 
 Type checking is strict, except in modules that import `bpy` or `blenderproc`: those have no usable stubs and
 opt out with a file-level comment.
@@ -71,5 +76,5 @@ What that means when running a command:
 * When stderr is a terminal, a `rich` progress bar tracks the stage, with extra bars for work inside one item
   Log lines are printed above the bars.
 
-Shared code lives in `common/`: the runners, the logging setup and its scopes (`common/logger/`), the progress
+Shared code lives in `packages/common/`: the runners, the logging setup and its scopes (`common/logger/`), the progress
 bar, a timer and helpers that silence or capture output written straight to stdout.

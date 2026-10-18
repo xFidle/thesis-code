@@ -1,0 +1,18 @@
+[project]
+name = "blender"
+version = "0.1.0"
+description = "Helpers for driving Blender through the bpy module."
+requires-python = "==3.11.*"
+dependencies = [
+    "common",
+    "blender-stubs>=3.12.27",
+    "bpy==4.2.0",
+    "numpy>=1.26.4,<2",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+common = { workspace = true }

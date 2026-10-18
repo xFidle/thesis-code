@@ -18,26 +18,33 @@ jobs:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
-      groups: dev
-      paths: common
+      package: common
+      path: packages/common
+
+  check-pipelines-blender:
+    uses: ./.github/workflows/python-checks.yml
+    with:
+      working-directory: pipelines
+      package: blender
+      path: packages/blender
 
   check-pipelines-scraping:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
-      groups: dev scraping
-      paths: scraping
+      package: scraping
+      path: apps/scraping
 
   check-pipelines-preprocessing:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
-      groups: dev preprocessing
-      paths: preprocessing
+      package: preprocessing
+      path: apps/preprocessing
 
   check-pipelines-rendering:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
-      groups: dev rendering
-      paths: rendering
+      package: rendering
+      path: apps/rendering

@@ -1,0 +1,42 @@
+[project]
+name = "rendering"
+version = "0.1.0"
+description = "Stage render: renders dataset images of standardized models with BlenderProc."
+requires-python = "==3.11.*"
+dependencies = [
+    "common",
+    "pydantic>=2.13.5",
+    "python-dotenv>=1.2.3",
+    "rich>=15.0.0",
+    "typer>=0.27.2",
+    "typing-extensions>=4.15.0",
+    "blender-stubs>=3.12.27",
+    "blenderproc",
+    "bpy==4.2.0",
+    "numpy>=1.26.4,<2",
+    "pillow>=10.3.0",
+    "scipy>=1.13.1",
+    "scipy-stubs>=1.17.1.5",
+    "types-pillow>=10.2.0.20240822",
+    "gitpython==3.1.43",
+    "imageio==2.34.1",
+    "opencv-contrib-python==4.10.*",
+    "pypng==0.20220715.0",
+    "scikit-image==0.23.2",
+    "scikit-learn==1.5.0",
+    "trimesh==4.4.0",
+]
+
+[project.scripts]
+render = "rendering.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+common = { workspace = true }
+blenderproc = { path = "../../blenderproc", editable = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

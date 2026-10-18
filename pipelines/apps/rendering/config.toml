@@ -1,0 +1,65 @@
+[config]
+seed = 67 
+images = 50 
+
+[config.render]
+device = "HIP"
+denoiser = "INTEL"
+samples = 256
+noise_threshold = 0.05
+
+[config.lighting]
+diffuse_bounces = 4
+glossy_bounces = 4
+max_bounces = 8 
+transmission_bounces = 8 
+transparent_max_bounces = 6
+
+[config.output]
+resolution = [512, 512]
+
+[config.assets]
+directory = "apps/rendering/assets"
+
+[config.assets.floor_metadata]
+bbox = [[-100, -100, 0], [100, 100, 0]]
+
+[config.assets.light_metadata]
+total_lights = 3
+
+[config.camera_sampling]
+azimuths = 8
+framing_rounds = 5
+offset_range = [-0.0, 0.0]
+fill_range = [0.95, 0.99]
+elevation_range_deg = [5, 60]
+roll_range_deg = [-15, 15]
+fov_range_deg = [45, 75]
+fstop_range = [4.0, 22.0]
+
+[config.hdri_sampling]
+strength_range = [0.5, 1.5]
+rotation_range_deg = [0, 360]
+
+[config.paint_sampling]
+saturation_range = [0.0, 0.6]
+value_range = [0.3, 0.95]
+roughness_range = [0.3, 0.9]
+
+[config.surface_sampling]
+rotation_range_deg = [0, 360]
+hue_shift_range = [-0.04, 0.04]
+saturation_range = [0.6, 1.3]
+value_range = [0.6, 1.4]
+
+[config.dust_sampling]
+strength_range = [0.1, 0.3]
+texture_scale_range = [0.05, 0.3]
+
+[config.light_sampling]
+azimuth_range_deg = [0, 360]
+elevation_range_deg = [20, 80]
+distance_range = [2.0, 5.0]
+intensity_range = [0.5, 3.0]
+size_range = [0.05, 0.5]
+temperature_range_k = [2700, 6500]

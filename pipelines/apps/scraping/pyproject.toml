@@ -1,0 +1,35 @@
+[project]
+name = "scraping"
+version = "0.1.0"
+description = "Stages lists, compare and download: which sets exist as digital models and fetching them."
+requires-python = "==3.11.*"
+dependencies = [
+    "common",
+    "pydantic>=2.13.5",
+    "python-dotenv>=1.2.3",
+    "rich>=15.0.0",
+    "typer>=0.27.2",
+    "typing-extensions>=4.15.0",
+    "aiohttp>=3.14.3",
+    "beautifulsoup4>=4.15.0",
+    "fake-useragent>=2.2.0",
+    "httpx>=0.28.1",
+    "lxml>=6.1.1",
+    "playwright>=1.62.0",
+    "requests>=2.34.2",
+]
+
+[project.scripts]
+lists = "scraping.lists.main:main"
+compare = "scraping.comparison.main:main"
+download = "scraping.download.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.uv.sources]
+common = { workspace = true }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

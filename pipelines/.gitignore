@@ -8,6 +8,6 @@ __pycache__
 
 /data/
 /dataset/
-rendering/dataset/assets/textures
-rendering/dataset/assets/hdris
-rendering/dataset/assets/models
+apps/rendering/assets/textures
+apps/rendering/assets/hdris
+apps/rendering/assets/models
