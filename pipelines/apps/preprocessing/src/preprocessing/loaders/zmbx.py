@@ -10,7 +10,7 @@ from common.streams import silence
 with silence():
     import bpy
 
-from blender import blender_scene_utils
+from blender_utils import scene
 from preprocessing.loader import BlenderLoader, FileExtension
 
 logger = logging.getLogger(__name__)
@@ -26,5 +26,5 @@ class ZMBXLoader(BlenderLoader):
     @override
     @capture_stream_logging(dest_logger=logger, regex=r"(?i)\b(DEBUG|INFO|WARN|ERROR)\b\s*:?\s*(.*)", scope="BLENDER")
     def load_model_to_scene(self, filename: Path) -> None:
-        blender_scene_utils.register_blender_addon(self.ADDON)
+        scene.register_blender_addon(self.ADDON)
         bpy.ops.import_mecabricks.zmbx(filepath=str(filename))  # pyright: ignore

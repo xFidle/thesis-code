@@ -1,5 +1,5 @@
 [project]
-name = "blender"
+name = "blender-utils"
 version = "0.1.0"
 description = "Helpers for driving Blender through the bpy module."
 requires-python = "==3.11.*"

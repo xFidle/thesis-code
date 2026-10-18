@@ -5,7 +5,7 @@ description = "Stage standardize: turns raw models into centered and scaled Blen
 requires-python = "==3.11.*"
 dependencies = [
     "common",
-    "blender",
+    "blender-utils",
     "pydantic>=2.13.5",
     "python-dotenv>=1.2.3",
     "rich>=15.0.0",
@@ -28,7 +28,7 @@ build-backend = "hatchling.build"
 
 [tool.uv.sources]
 common = { workspace = true }
-blender = { workspace = true }
+blender-utils = { workspace = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

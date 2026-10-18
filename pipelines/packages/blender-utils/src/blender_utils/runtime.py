@@ -2,7 +2,7 @@ import sys
 from collections.abc import Generator
 from contextlib import contextmanager
 
-from blender import SYS_PATH_WITHOUT_BLENDER
+from blender_utils import SYS_PATH_WITHOUT_BLENDER
 from common.streams import silence
 
 

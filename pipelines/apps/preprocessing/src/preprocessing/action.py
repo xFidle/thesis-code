@@ -8,9 +8,9 @@ from pathlib import Path
 
 import numpy as np
 
-from blender import blender_scene_utils
-from blender.blender_runtime_utils import running_blender_version
-from blender.exceptions import BlenderError
+from blender_utils import scene
+from blender_utils.exceptions import BlenderError
+from blender_utils.runtime import running_blender_version
 from common.logger import scoped_logger
 from common.runner import UNFLAGGED
 from common.streams import silence
@@ -165,7 +165,7 @@ def _save_build(plan: StandardizationPlan, submodel_index: int, mpd: LEGOModel, 
     build_names = set(submodel.model.blender_parts)
     for part in mpd.blender_parts:
         if part not in build_names:
-            blender_scene_utils.remove_object(part)
+            scene.remove_object(part)
 
     build = LEGOModel([p for p in mpd.parts if p.name in build_names])
     if len(build.parts) != len(build_names):
@@ -175,14 +175,14 @@ def _save_build(plan: StandardizationPlan, submodel_index: int, mpd: LEGOModel, 
 
     bbox, scale, rotation = submodel.posed_bbox, submodel.scaling_factor(plan.cfg), submodel.pose.rotation
     anchor = rotation.T @ np.array([*bbox.center[:2], bbox.min_vertex[2]])
-    parent = blender_scene_utils.create_parentship(anchor, build.blender_parts, name=submodel_id)
-    blender_scene_utils.set_rotation(submodel_id, rotation.tolist())
+    parent = scene.create_parentship(anchor, build.blender_parts, name=submodel_id)
+    scene.set_rotation(submodel_id, rotation.tolist())
     parent.scale = (np.array(parent.scale) * scale).tolist()
     parent.location = plan.target_location.tolist()
 
     file = dir / f"{submodel_id}.blend"
     with silence():
-        blender_scene_utils.save_scene_as_file(file)
+        scene.save_scene_as_file(file)
     logger.info(f"Saved standardized {submodel_id!r} to {file} using Blender {version}")
 
 

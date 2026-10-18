@@ -21,12 +21,12 @@ jobs:
       package: common
       path: packages/common
 
-  check-pipelines-blender:
+  check-pipelines-blender-utils:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: pipelines
-      package: blender
-      path: packages/blender
+      package: blender-utils
+      path: packages/blender-utils
 
   check-pipelines-scraping:
     uses: ./.github/workflows/python-checks.yml

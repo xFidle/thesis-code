@@ -10,7 +10,7 @@ from common.streams import silence
 with silence():
     import bpy
 
-from blender import blender_scene_utils
+from blender_utils import scene
 from preprocessing.loader import BlenderLoader, FileExtension
 
 logger = logging.getLogger(__name__)
@@ -26,7 +26,7 @@ class LDRLoader(BlenderLoader, register=True):
     @override
     @capture_stream_logging(dest_logger=logger, regex=r".*\]\s+(.*)", scope="BLENDER")
     def load_model_to_scene(self, filename: Path) -> None:
-        blender_scene_utils.register_blender_addon(self.ADDON)
+        scene.register_blender_addon(self.ADDON)
         bpy.ops.import_scene.importldraw(  # pyright: ignore
             filepath=str(filename),
             ldrawPath=self.cfg.tools_config.ldraw_library,

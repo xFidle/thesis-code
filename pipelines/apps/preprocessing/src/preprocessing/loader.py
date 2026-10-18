@@ -20,7 +20,7 @@ with silence():
     from bpy.types import Object, World  # pyright: ignore[reportMissingModuleSource]
     from mathutils.bvhtree import BVHTree  # pyright: ignore[reportMissingModuleSource]
 
-from blender import blender_scene_utils
+from blender_utils import scene
 from preprocessing.models import BoundingBox, Intersectable, LEGOModel, LEGOPart, Points
 
 logger = logging.getLogger(__name__)
@@ -99,17 +99,17 @@ class BlenderLoader(ABC):
                 bpy.context.scene.world = cast(World, bpy.data.worlds.new("World"))  # pyright: ignore
 
             self.load_model_to_scene(filename)
-            blender_scene_utils.flatten_to_scene_collection()
+            scene.flatten_to_scene_collection()
 
             parts: list[LEGOPart] = []
             for obj in cast(Sequence[Object], bpy.data.objects):
                 if obj.type != "MESH":
-                    blender_scene_utils.remove_object(obj.name)
+                    scene.remove_object(obj.name)
                     continue
 
-                blender_scene_utils.unlink_parent(obj.name)
+                scene.unlink_parent(obj.name)
                 bbox = BoundingBox.from_corners(np.array(obj.bound_box), np.array(obj.matrix_world))
-                bvh, vertices = blender_scene_utils.create_bvh_tree(obj.name)
+                bvh, vertices = scene.create_bvh_tree(obj.name)
                 up = np.array(obj.matrix_world)[:3, :3] @ np.array(self.UP_AXIS)
 
                 parts.append(
@@ -130,7 +130,7 @@ class BlenderLoader(ABC):
         finally:
             names = [o.name for o in cast(Sequence[Object], bpy.data.objects)]
             for name in names:
-                blender_scene_utils.remove_object(name)
+                scene.remove_object(name)
             logger.debug(f"Removed {filename.stem!r} from scene")
 
 

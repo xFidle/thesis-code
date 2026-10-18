@@ -8,8 +8,8 @@ from typing import Annotated
 
 import typer
 
-from blender.blender_runtime_utils import path_without_bpy
-from blender.exceptions import BlenderError
+from blender_utils.exceptions import BlenderError
+from blender_utils.runtime import path_without_bpy
 from common.logger import LoggerConfig, LogQueue, setup_root_logger, setup_worker_logger
 from common.progress import rich_progress_bar
 from common.runner import DEFAULT_JOBS, Action, run_stage, run_stage_parallel

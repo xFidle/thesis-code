@@ -16,7 +16,7 @@ import bmesh
 import numpy as np
 import numpy.typing as npt
 
-from blender.exceptions import BlenderError
+from blender_utils.exceptions import BlenderError
 from common.exceptions import reraise_as
 
 

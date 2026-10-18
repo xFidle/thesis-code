@@ -27,7 +27,7 @@ flowchart TD
 
 The code is a uv workspace. The stages live in three apps under `apps/`: `scraping` holds `lists`, `compare` and
 `download`, `preprocessing` holds `standardize`, and `rendering` holds `render`. Code they share is in two
-libraries under `packages/`: `common` and `blender` (helpers for driving Blender through `bpy`). Each app's README
+libraries under `packages/`: `common` and `blender-utils` (helpers for driving Blender through `bpy`). Each app's README
 documents its commands and options.
 
 Everything runs on Python 3.11, because Blender 4.2 is only published as a `bpy` wheel for that version, and
