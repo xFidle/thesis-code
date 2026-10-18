@@ -1,6 +1,6 @@
 [config]
 seed = 67 
-images = 15 
+images = 50 
 
 [config.render]
 device = "HIP"
@@ -16,7 +16,7 @@ transmission_bounces = 8
 transparent_max_bounces = 6
 
 [config.output]
-resolution = [256, 256]
+resolution = [512, 512]
 
 [config.assets]
 directory = "assets"
@@ -30,12 +30,12 @@ total_lights = 3
 [config.camera_sampling]
 azimuths = 8
 framing_rounds = 5
-offset_range = [-0.25, 0.25]
-fill_range = [0.7, 0.9]
-elevation_range_deg = [10, 60]
+offset_range = [-0.0, 0.0]
+fill_range = [0.95, 0.99]
+elevation_range_deg = [5, 60]
 roll_range_deg = [-15, 15]
-fov_range_deg = [30, 70]
-fstop_range = [1.0, 22.0]
+fov_range_deg = [45, 75]
+fstop_range = [4.0, 22.0]
 
 [config.hdri_sampling]
 strength_range = [0.5, 1.5]
@@ -45,6 +45,12 @@ rotation_range_deg = [0, 360]
 saturation_range = [0.0, 0.6]
 value_range = [0.3, 0.95]
 roughness_range = [0.3, 0.9]
+
+[config.surface_sampling]
+rotation_range_deg = [0, 360]
+hue_shift_range = [-0.04, 0.04]
+saturation_range = [0.6, 1.3]
+value_range = [0.6, 1.4]
 
 [config.dust_sampling]
 strength_range = [0.1, 0.3]

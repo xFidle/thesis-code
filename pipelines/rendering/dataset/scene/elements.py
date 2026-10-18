@@ -7,7 +7,7 @@ import math
 from abc import ABC, abstractmethod
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import asdict, dataclass
-from typing import Any, cast
+from typing import Any, TypeAlias, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -22,12 +22,15 @@ with silence():
 
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
+import logging
+
 from rendering.dataset.camera import PinholeCamera
 from rendering.dataset.config import (
     DustSamplingConfig,
     HDRISamplingConfig,
     LightSamplingConfig,
     PaintSamplingConfig,
+    SurfaceSamplingConfig,
 )
 from rendering.dataset.output import dict_rounding_factory
 from rendering.dataset.scene.assets import (
@@ -38,6 +41,10 @@ from rendering.dataset.scene.assets import (
     MaterialAsset,
     PointLight,
 )
+
+logger = logging.getLogger(__name__)
+
+_Sockets: TypeAlias = Mapping[str, bpy.types.NodeSocket]
 
 
 class SceneElement(ABC):
@@ -126,8 +133,25 @@ class BackdropPlacement(SceneElement):
 
 @dataclass(frozen=True)
 class Surface(SceneElement):
+    @dataclass(frozen=True)
+    class SurfaceParams:
+        rotation_deg: float
+        hue_shift: float
+        saturation: float
+        value: float
+
+        @classmethod
+        def generate_uniformly(cls, rng: np.random.Generator, cfg: SurfaceSamplingConfig) -> Surface.SurfaceParams:
+            return cls(
+                rotation_deg=cfg.rotation_range_deg.uniform_one(rng),
+                hue_shift=cfg.hue_shift_range.uniform_one(rng),
+                saturation=cfg.saturation_range.uniform_one(rng),
+                value=cfg.value_range.uniform_one(rng),
+            )
+
     material: MaterialAsset
     target: FloorAsset
+    params: SurfaceParams
 
     @override
     def apply(self) -> None:
@@ -135,6 +159,7 @@ class Surface(SceneElement):
             list[bproc.types.Material],
             bproc.loader.load_haven_mat(folder_path=self.material.file.parent, used_assets=[self.material.file.stem]),
         )[0]
+        self._randomize(material)
         self.target.load().replace_materials(cast(bpy.types.Material, material))
 
     @override
@@ -146,7 +171,24 @@ class Surface(SceneElement):
         return {
             "type": "material",
             "directory": str(self.material.file),
+            **asdict(self.params, dict_factory=dict_rounding_factory),
         }
+
+    def _randomize(self, material: bproc.types.Material) -> None:
+        mapping = cast(_Sockets, material.get_the_one_node_with_type("Mapping").inputs)
+        cast(bpy.types.NodeSocketVector, mapping["Rotation"]).default_value = (
+            0.0,
+            0.0,
+            math.radians(self.params.rotation_deg),
+        )
+        base_color = cast(bpy.types.NodeSocket, material.get_principled_shader_value("Base Color"))
+        hsv = material.new_node("ShaderNodeHueSaturation")
+        inputs = cast(_Sockets, hsv.inputs)
+        cast(bpy.types.NodeSocketFloat, inputs["Hue"]).default_value = 0.5 + self.params.hue_shift
+        cast(bpy.types.NodeSocketFloat, inputs["Saturation"]).default_value = self.params.saturation
+        cast(bpy.types.NodeSocketFloat, inputs["Value"]).default_value = self.params.value
+        material.link(base_color, inputs["Color"])
+        material.set_principled_shader_value("Base Color", cast(_Sockets, hsv.outputs)["Color"])
 
 
 @dataclass(frozen=True)
@@ -350,9 +392,6 @@ class Camera(SceneElement):
         return self.pinhole_camera.manifest()
 
 
-_Sockets = Mapping[str, bpy.types.NodeSocket]
-
-
 def install_dust(materials: Iterable[bpy.types.Material]) -> None:
     """
     Rewires nodes hierarchy created by 'bproc.material.add_dust' to avoid using UV coordinates.
@@ -363,7 +402,8 @@ def install_dust(materials: Iterable[bpy.types.Material]) -> None:
         nodes = cast(Sequence[Node], material.node_tree.nodes) if material.use_nodes else []
         outputs = [n for n in nodes if isinstance(n, bpy.types.ShaderNodeOutputMaterial)]
         if len(outputs) == 1:
-            bproc.material.add_dust(bproc.types.Material(material), strength=0.0)
+            with silence(2):
+                bproc.material.add_dust(bproc.types.Material(material), strength=0.0)
             for n in nodes:
                 if not (isinstance(n, bpy.types.ShaderNodeGroup) and "Dust strength" in cast(_Sockets, n.inputs)):
                     continue

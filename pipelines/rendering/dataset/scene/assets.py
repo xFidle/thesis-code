@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tomllib
 from abc import ABC
 from pathlib import Path
 from typing import ClassVar, cast
@@ -117,19 +118,20 @@ class Library:
         self.hdris = [
             HDRIAsset(file)
             for file in sorted([*cfg.hdris.glob("*/*.hdr"), *cfg.hdris.glob("*/*.exr")])
-            if file.parent.name in self._read_names(cfg.hdris_list)
+            if file.parent.name in self._read_toml(cfg.hdris_list)["hdris"]
         ]
-        self.materials = [
-            MaterialAsset(directory)
-            for directory in sorted([*cfg.materials.glob("*")])
-            if directory.name in self._read_names(cfg.materials_list) and MaterialAsset.is_usable(directory)
+        self.material_groups: list[list[MaterialAsset]] = [
+            [MaterialAsset(cfg.materials / n) for n in sorted(names) if MaterialAsset.is_usable(cfg.materials / n)]
+            for names in self._read_toml(cfg.materials_list).values()
         ]
-        if not self.materials or not self.hdris:
+        if not self.material_groups or not self.hdris:
+            materials = sum(len(g) for g in self.material_groups)
             raise ValueError(
-                f"No usable assets: {len(self.materials)} materials, {len(self.hdris)} hdris, use 'blenderproc download' to fill missing data"
+                f"No usable assets: {materials} materials, {len(self.hdris)} hdris, use 'blenderproc download' to fill missing data"
             )
 
     @staticmethod
-    def _read_names(file: Path) -> set[str]:
-        lines = (line.split("#")[0].strip() for line in file.read_text().splitlines())
-        return {line for line in lines if line}
+    def _read_toml(file: Path) -> dict[str, set[str]]:
+        with open(file, "rb") as file_handle:
+            groups = tomllib.load(file_handle)
+        return groups

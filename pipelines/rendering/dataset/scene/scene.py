@@ -17,7 +17,13 @@ with silence():
     import blenderproc as bproc  # pyright: ignore[reportMissingTypeStubs]
 
 from rendering.dataset.camera import PinholeCamera
-from rendering.dataset.config import DustSamplingConfig, HDRISamplingConfig, LightSamplingConfig, PaintSamplingConfig
+from rendering.dataset.config import (
+    DustSamplingConfig,
+    HDRISamplingConfig,
+    LightSamplingConfig,
+    PaintSamplingConfig,
+    SurfaceSamplingConfig,
+)
 from rendering.dataset.model import ModelOutline
 from rendering.dataset.scene.assets import Library
 from rendering.dataset.scene.elements import (
@@ -49,6 +55,7 @@ class Scene:
         *,
         hdri_cfg: HDRISamplingConfig,
         paint_cfg: PaintSamplingConfig,
+        surface_cfg: SurfaceSamplingConfig,
         dust_cfg: DustSamplingConfig,
         light_cfg: LightSamplingConfig,
     ) -> Scene:
@@ -59,8 +66,9 @@ class Scene:
         floor = FloorPlacement.covering(lib.floor, pinhole_camera)
         if floor.fills_view():
             background = floor
-            material = lib.materials[rng.integers(len(lib.materials))]
-            surface = Surface(material, lib.floor)
+            group = lib.material_groups[rng.integers(len(lib.material_groups))]
+            material = group[rng.integers(len(group))]
+            surface = Surface(material, lib.floor, Surface.SurfaceParams.generate_uniformly(rng, surface_cfg))
         else:
             background = BackdropPlacement.facing(lib.backdrop, pinhole_camera)
             surface = Paint(lib.backdrop, Paint.PaintParams.generate_uniformly(rng, paint_cfg))

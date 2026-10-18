@@ -11,6 +11,6 @@ keep_orientation = [
 ]
 
 [tools]
-ldraw-library = "/home/michau/thesis-tools/ldraw/"
+ldraw_library = "/home/michau/thesis-tools/ldraw/"
 lxf2ldr = "/home/michau/thesis-tools/lxf2ldr/"
 
