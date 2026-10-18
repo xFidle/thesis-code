@@ -1,0 +1,11 @@
+__pycache__
+.venv
+.vscode
+.ruff_cache
+.pytest_cache
+.mypy_cache
+.env
+
+/dataset/
+__pycache__/
+*.pt

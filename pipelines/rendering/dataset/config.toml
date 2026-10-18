@@ -19,7 +19,7 @@ transparent_max_bounces = 6
 resolution = [512, 512]
 
 [config.assets]
-directory = "assets"
+directory = "rendering/dataset/assets"
 
 [config.assets.floor_metadata]
 bbox = [[-100, -100, 0], [100, 100, 0]]
