@@ -774,6 +774,8 @@ preprocessing = [
     { name = "blender-stubs" },
     { name = "bpy" },
     { name = "numpy" },
+    { name = "scipy" },
+    { name = "scipy-stubs" },
     { name = "trimesh" },
 ]
 rendering = [
@@ -822,6 +824,8 @@ preprocessing = [
     { name = "blender-stubs", specifier = ">=3.12.27" },
     { name = "bpy", specifier = "==4.2.0" },
     { name = "numpy", specifier = ">=1.26.4,<2" },
+    { name = "scipy", specifier = ">=1.13.1" },
+    { name = "scipy-stubs", specifier = ">=1.17.1.5" },
     { name = "trimesh", specifier = ">=4.4.0" },
 ]
 rendering = [

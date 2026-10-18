@@ -24,6 +24,8 @@ preprocessing = [
     "bpy==4.2.0",
     "numpy>=1.26.4,<2",
     "trimesh>=4.4.0",
+    "scipy>=1.13.1",
+    "scipy-stubs>=1.17.1.5",
 ]
 rendering = [
     "blender-stubs>=3.12.27",
