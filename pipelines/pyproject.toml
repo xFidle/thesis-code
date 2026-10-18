@@ -16,7 +16,7 @@ pythonVersion = "3.11"
 typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"
-extraPaths = ["packages/common/src", "packages/blender/src", "apps/scraping/src", "apps/preprocessing/src", "apps/rendering/src"]
+extraPaths = ["packages/common/src", "packages/blender-utils/src", "apps/scraping/src", "apps/preprocessing/src", "apps/rendering/src"]
 
 # Rules!
 reportPrivateUsage = "none"
