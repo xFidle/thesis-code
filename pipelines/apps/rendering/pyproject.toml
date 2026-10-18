@@ -36,7 +36,7 @@ build-backend = "hatchling.build"
 
 [tool.uv.sources]
 common = { workspace = true }
-blenderproc = { path = "../../packages/blenderproc", editable = true }
+blenderproc = { path = "../../blenderproc", editable = true }
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
