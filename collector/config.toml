@@ -1,0 +1,17 @@
+[app.client]
+http2 = true
+max_connections = 32
+max_keepalive_connections = 32
+timeout = 10
+
+[app.retries]
+max_attempts = 3
+retry_interval = 3.0
+retrybale_codes = [408, 429, 500, 502, 503, 504]
+
+[fetcher.ebay]
+query = "LEGO {set_id}"
+marketplace = "EBAY_US"
+category_ids = ["19006"]
+filters = ["USED"]
+limit = 200

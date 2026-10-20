@@ -1,0 +1,43 @@
+[project]
+name = "collector"
+version = "0.1.0"
+description = "Simple app improving process of collecting real photos from different providers."
+readme = "README.md"
+requires-python = ">=3.14"
+
+dependencies = [
+    "aiosqlite>=0.22.1",
+    "fastapi>=0.150.0",
+    "httpx[http2]>=0.28.1",
+    "imagehash>=4.3.2",
+    "numpy>=2.5.4",
+    "pydantic>=2.14.1",
+    "pydantic-settings>=2.16.0",
+    "pyimagedl>=0.5.4",
+    "uvicorn[standard]>=0.54.0",
+]
+
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "pytest>=9.1.1",
+    "ruff>=0.17.1",
+]
+
+[project.scripts]
+server = "collector.main:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.basedpyright]
+pythonVersion = "3.14"
+typeCheckingMode = "strict"
+venvPath = "."
+venv = ".venv"
+
+[tool.ruff]
+line-length = 120
+indent-width = 4
+target-version = "py314"
