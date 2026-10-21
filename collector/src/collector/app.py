@@ -2,9 +2,9 @@ from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
 
 from collector import api
+from collector.api import SetsConfig
 from collector.contract import Source
 from collector.db import DatabaseConfig, create_database_connection
 from collector.ebay import EbayCredentials, EbayFetcher
@@ -21,19 +21,20 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         create_database_connection(database_cfg) as db,
     ):
         retries_cfg = RetriesConfig.load_from_toml()
+        sets_cfg = SetsConfig.load_from_toml()
         ebay_cfg = EbaySearchConfig.load_from_toml()
         ebay_creds = EbayCredentials.load_from_env()
 
         nc = NetworkClient(retries_cfg, client)
         app.state.fetchers = {Source.EBAY: await EbayFetcher.create(nc, ebay_creds, ebay_cfg)}
         app.state.db = db
+        app.state.sets = sets_cfg.sets
         yield
 
 
 def create_app() -> FastAPI:
     app = FastAPI(title="collector", lifespan=lifespan)
-    app.include_router(api.router, prefix="/api")
-    app.mount("/", StaticFiles(directory="web", html=True), name="web")
+    app.include_router(api.router)
     return app
 
 

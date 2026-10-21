@@ -1,0 +1,37 @@
+<article
+    id="photo-{{ photo.id }}"
+    tabindex="0"
+    data-source="{{ photo.source }}"
+    {% if focused %}autofocus{% endif %}
+    class="relative overflow-hidden rounded-md border-4 bg-white shadow-sm transition hover:shadow-md focus:outline-3 focus:outline-pine focus:outline-offset-2 {% if photo.decision == 'accepted' %}border-green-500{% elif photo.decision == 'rejected' %}border-red-500{% else %}border-sand/40{% endif %}"
+>
+    <img
+        src="{{ photo.thumbnail_url }}"
+        alt=""
+        class="aspect-square w-full object-cover"
+    >
+    <span class="absolute top-1 right-1 rounded-sm bg-white/90 p-0.5 shadow-sm">
+        {% include "icons/" ~ photo.source ~ ".svg" %}
+    </span>
+    <span
+        hidden
+        hx-put="/photos/{{ photo.id }}/decision/accepted"
+        hx-target="closest article"
+        hx-swap="outerHTML"
+        hx-trigger="keyup[key.toLowerCase()=='a'] from:closest article"
+    ></span>
+    <span
+        hidden
+        hx-put="/photos/{{ photo.id }}/decision/rejected"
+        hx-target="closest article"
+        hx-swap="outerHTML"
+        hx-trigger="keyup[key.toLowerCase()=='r'] from:closest article"
+    ></span>
+    <span
+        hidden
+        hx-delete="/photos/{{ photo.id }}/decision"
+        hx-target="closest article"
+        hx-swap="outerHTML"
+        hx-trigger="keyup[key=='Escape'] from:closest article"
+    ></span>
+</article>

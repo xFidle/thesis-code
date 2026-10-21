@@ -10,6 +10,7 @@ dependencies = [
     "fastapi>=0.150.0",
     "httpx[http2]>=0.28.1",
     "imagehash>=4.3.2",
+    "jinja2>=3.1.6",
     "numpy>=2.5.4",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.0",
@@ -20,6 +21,7 @@ dependencies = [
 [dependency-groups]
 dev = [
     "basedpyright>=1.40.2",
+    "djlint>=1.46.6",
     "pytest>=9.1.1",
     "ruff>=0.17.1",
 ]
@@ -41,3 +43,9 @@ venv = ".venv"
 line-length = 120
 indent-width = 4
 target-version = "py314"
+
+[tool.djlint]
+profile = "jinja"
+max_line_length = 120
+format_css = true
+single_attribute_per_line = true

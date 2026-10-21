@@ -1,0 +1,5 @@
+{% for photo in photos %}
+    {% include "templates/photo.html" %}
+{% endfor %}
+{% if status is defined %}<span id="status" hx-swap-oob="true" class="text-blush/60">{{ status }}</span>{% endif %}
+{% if accepted is defined %}<b id="accepted" hx-swap-oob="true">{{ accepted }}</b>{% endif %}
