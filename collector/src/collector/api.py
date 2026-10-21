@@ -93,7 +93,7 @@ class IndexTemplateArguments(TemplateArguments):
 
 
 @dataclass(frozen=True)
-class PhotosTemplateArguments(TemplateArguments):
+class GridTemplateArgument(TemplateArguments):
     template: ClassVar[str] = "templates/grid.html"
 
     photos: list[Photo]
@@ -125,19 +125,16 @@ _locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 async def fetch_more(
     request: Request, set_id: str, vendor: Source, conn: Connection, fetcher: VendorFetcher, n: int = 20
 ) -> HTMLResponse:
-    lock = _locks[set_id]
-    if lock.locked():
-        return PhotosTemplateArguments(photos=[], status="fetch already in progress").render(request)
-    async with lock:
+    async with _locks[set_id]:
         already_fetched = await db.photos_for_set(conn, set_id)
         new = await fetcher.fetch(set_id, already_fetched, n)
         await db.insert_photos(conn, new)
-        return PhotosTemplateArguments(photos=new, status=f"+{len(new)}").render(request)
+        return GridTemplateArgument(photos=new, status=f"+{len(new)}").render(request)
 
 
 async def _decide(request: Request, conn: Connection, photo_id: str, decision: Decision | None) -> HTMLResponse:
     photo = await db.set_decision(conn, photo_id, decision)
-    return PhotosTemplateArguments(
+    return GridTemplateArgument(
         photos=[photo],
         focused=True,
         accepted=await db.count_decisions(conn, photo.set_id, Decision.ACCEPTED),
