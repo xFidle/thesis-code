@@ -1,24 +1,26 @@
 from __future__ import annotations
 
+import os
 import sqlite3
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import aiosqlite
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic import BaseModel
 
 from collector.contract import Decision, Photo
 
 
-class DatabaseConfig(BaseSettings):
+class DatabaseConfig(BaseModel):
     path: Path
     init_script: Path
-    model_config = SettingsConfigDict(env_prefix="COLLECTOR_DB_", env_file=".env", extra="ignore")
 
     @classmethod
     def load_from_env(cls) -> DatabaseConfig:
-        return DatabaseConfig()  # pyright: ignore[reportCallIssue]
+        path = Path(os.environ["COLLECTOR_DB_PATH"])
+        init_script = Path(os.environ["COLLECTOR_DB_INIT_SCRIPT"])
+        return DatabaseConfig(path=path, init_script=init_script)
 
 
 @asynccontextmanager
@@ -38,8 +40,8 @@ async def insert_photos(conn: aiosqlite.Connection, photos: list[Photo]) -> None
     await conn.executemany(
         """
         INSERT OR IGNORE INTO photos
-            (id, set_id, source, thumbnail_url, photo_url, phash, fetched_at, decision)
-        VALUES (:id, :set_id, :source, :thumbnail_url, :photo_url, :phash, :fetched_at, :decision)
+            (id, set_id, source, phash, source_url, photo_url, decision, discarded, fetched_at)
+        VALUES (:id, :set_id, :source, :phash, :source_url, :photo_url, :decision, :discarded, :fetched_at)
         """,
         [p.model_dump(mode="json", context="db") for p in photos],
     )
@@ -55,16 +57,19 @@ async def photos_for_set(conn: aiosqlite.Connection, set_id: str) -> list[Photo]
     return [Photo.model_validate(dict(row)) for row in rows]
 
 
-async def set_decision(conn: aiosqlite.Connection, photo_id: str, decision: Decision | None) -> Photo:
-    async with conn.execute(
-        "UPDATE photos SET decision = ? WHERE id = ? RETURNING *",
-        (decision, photo_id),
-    ) as cursor:
-        row = await cursor.fetchone()
+async def set_decisions(conn: aiosqlite.Connection, decisions: dict[str, Decision | None]) -> list[Photo]:
+    photos: list[Photo] = []
+    for photo_id, decision in decisions.items():
+        async with conn.execute(
+            "UPDATE photos SET decision = ? WHERE id = ? RETURNING *",
+            (decision, photo_id),
+        ) as cursor:
+            row = await cursor.fetchone()
+        if row is not None:
+            photos.append(Photo.model_validate(dict(row)))
 
-    assert row is not None
     await conn.commit()
-    return Photo.model_validate(dict(row))
+    return photos
 
 
 async def count_decisions(conn: aiosqlite.Connection, set_id: str, decision: Decision) -> int:

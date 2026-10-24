@@ -1,37 +1,22 @@
-<article
-    id="photo-{{ photo.id }}"
-    tabindex="0"
-    data-source="{{ photo.source }}"
-    {% if focused %}autofocus{% endif %}
-    class="relative overflow-hidden rounded-md border-4 bg-white shadow-sm transition hover:shadow-md focus:outline-3 focus:outline-pine focus:outline-offset-2 {% if photo.decision == 'accepted' %}border-green-500{% elif photo.decision == 'rejected' %}border-red-500{% else %}border-sand/40{% endif %}"
->
-    <img
-        src="{{ photo.thumbnail_url }}"
-        alt=""
-        class="aspect-square w-full object-cover"
-    >
+<article id="photo-{{ photo.id }}"
+         tabindex="0"
+         data-source="{{ photo.source }}"
+         data-decision="{{ photo.decision or '' }}"
+         {% if focused %}autofocus{% endif %}
+         hx-put="/photos/{{ photo.id }}/decision"
+         hx-trigger="keydown[!ctrlKey && !altKey && !metaKey && (key == 'a' || key == 'r' || key == 'Escape')]"
+         hx-vals='js:{decision: {a: "accepted", r: "rejected"}[event.key] ?? ""}'
+         hx-swap="outerHTML"
+         class="relative overflow-hidden rounded-md border-4 border-sky-300 bg-sky-100 shadow-sm transition hover:shadow-md focus:outline-3 focus:outline-gunmetal focus:outline-offset-2 data-[decision=accepted]:border-green-500 data-[decision=rejected]:border-red-500 [&.htmx-request]:opacity-60">
+    <img src="{{ photo.photo_url }}"
+         alt=""
+         class="aspect-square w-full object-cover" />
+    <a href="{{ photo.source_url }}"
+       target="_blank"
+       rel="noopener noreferrer"
+       title="Open source listing"
+       class="absolute top-1 left-1 grid size-5 place-items-center rounded-sm bg-white/90 text-xs font-bold text-gunmetal shadow-sm transition hover:bg-gunmetal hover:text-bright-snow">?</a>
     <span class="absolute top-1 right-1 rounded-sm bg-white/90 p-0.5 shadow-sm">
-        {% include "icons/" ~ photo.source ~ ".svg" %}
+        {% include "icons/" ~ photo.source.lower() ~ ".svg" %}
     </span>
-    <span
-        hidden
-        hx-put="/photos/{{ photo.id }}/decision/accepted"
-        hx-target="closest article"
-        hx-swap="outerHTML"
-        hx-trigger="keyup[key.toLowerCase()=='a'] from:closest article"
-    ></span>
-    <span
-        hidden
-        hx-put="/photos/{{ photo.id }}/decision/rejected"
-        hx-target="closest article"
-        hx-swap="outerHTML"
-        hx-trigger="keyup[key.toLowerCase()=='r'] from:closest article"
-    ></span>
-    <span
-        hidden
-        hx-delete="/photos/{{ photo.id }}/decision"
-        hx-target="closest article"
-        hx-swap="outerHTML"
-        hx-trigger="keyup[key=='Escape'] from:closest article"
-    ></span>
 </article>

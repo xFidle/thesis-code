@@ -38,11 +38,17 @@ class EbayImage(BaseModel):
 
 
 class EbayItemSummary(BaseModel):
-    image: EbayImage
+    item_id: str = Field(alias="itemId")
+    image: EbayImage = Field(alias="image")
     additional_images: list[EbayImage] = Field(default_factory=list, alias="additionalImages")
     model_config = ConfigDict(extra="allow")
+
+    @property
+    def item_web_url(self) -> HttpUrl:
+        id_parts = self.item_id.split("|")
+        return HttpUrl(f"https://www.ebay.com/itm/{id_parts[1]}")
 
 
 class EbaySearchResponse(BaseModel):
     item_summaries: list[EbayItemSummary] = Field(default_factory=list, alias="itemSummaries")
-    next: HttpUrl | None = None
+    next: HttpUrl | None = Field(default=None, alias="next")

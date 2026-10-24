@@ -8,31 +8,14 @@ from http import HTTPStatus
 from typing import Concatenate
 
 import httpx
-from pydantic import Field, HttpUrl
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict, TomlConfigSettingsSource
+from pydantic import BaseModel, Field, HttpUrl
 
 
-class ClientConfig(BaseSettings):
+class ClientConfig(BaseModel):
     http2: bool
     max_connections: int = Field(gt=0)
     max_keepalive_connections: int = Field(gt=0)
     timeout: float = Field(gt=0.0)
-    model_config = SettingsConfigDict(toml_file="config.toml", toml_table_header=("app", "client"))
-
-    @classmethod
-    def load_from_toml(cls) -> ClientConfig:
-        return ClientConfig()  # pyright: ignore[reportCallIssue]
-
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return (TomlConfigSettingsSource(settings_cls),)
 
 
 def create_httpx_client(cfg: ClientConfig) -> httpx.AsyncClient:
@@ -46,26 +29,10 @@ def create_httpx_client(cfg: ClientConfig) -> httpx.AsyncClient:
     )
 
 
-class RetriesConfig(BaseSettings):
+class RetriesConfig(BaseModel):
     max_attempts: int = Field(gt=0, lt=10)
     retry_interval: float = Field(gt=0.0, lt=30.0)
     retrybale_codes: set[HTTPStatus]
-    model_config = SettingsConfigDict(toml_file="config.toml", toml_table_header=("app", "retries"))
-
-    @classmethod
-    def load_from_toml(cls) -> RetriesConfig:
-        return RetriesConfig()  # pyright: ignore[reportCallIssue]
-
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return (TomlConfigSettingsSource(settings_cls),)
 
 
 @dataclass

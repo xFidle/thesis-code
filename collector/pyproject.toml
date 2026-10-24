@@ -15,6 +15,8 @@ dependencies = [
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.0",
     "pyimagedl>=0.5.4",
+    "python-dotenv>=1.2.4",
+    "python-multipart>=0.0.32",
     "uvicorn[standard]>=0.54.0",
 ]
 
@@ -48,4 +50,7 @@ target-version = "py314"
 profile = "jinja"
 max_line_length = 120
 format_css = true
-single_attribute_per_line = true
+format_js = true
+close_void_tags = true
+blank_line_after_tag = "include,endfor"
+blank_line_before_tag = "for,if"

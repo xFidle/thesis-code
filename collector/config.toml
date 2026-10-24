@@ -9,9 +9,8 @@ max_attempts = 3
 retry_interval = 3.0
 retrybale_codes = [408, 429, 500, 502, 503, 504]
 
-[fetcher.ebay]
+[fetcher.ebay.search]
 query = "LEGO {set_id}"
-marketplace = "EBAY_US"
 category_ids = ["19006"]
 filters = ["USED"]
 limit = 200

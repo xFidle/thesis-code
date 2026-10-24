@@ -9,203 +9,245 @@
         <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
         <style type="text/tailwindcss">
             @theme {
-                --color-pine: #36453B;
-                --color-slate: #596869;
-                --color-moss: #515751;
-                --color-cream: #F5F9E9;
-                --color-sand: #C2C1A5;
+                --color-bright-snow: #f8f9fa;
+                --color-platinum: #e9ecef;
+                --color-alabaster-grey: #dee2e6;
+                --color-pale-slate: #ced4da;
+                --color-pale-slate-2: #adb5bd;
+                --color-slate-grey: #6c757d;
+                --color-iron-grey: #495057;
+                --color-gunmetal: #343a40;
+                --color-carbon-black: #212529;
             }
         </style>
         <style>
             html {
                 font-size: 18px;
+                scroll-padding-top: 8rem;
             }
             {% for vendor in vendors %}
-            html.hide-{{ vendor }} #grid>article[data-source="{{ vendor }}"] {
+            body:has(#show-{{ vendor }}:not(:checked)) :is(#grid, #discarded)>article[data-source="{{ vendor }}"] {
                 display: none;
             }
             {% endfor %}
         </style>
         <script>
-    function toggleSource(source) {
-      document.documentElement.classList.toggle(`hide-${source}`);
-      syncFilters();
-    }
-    function syncFilters() {
-      document.querySelectorAll("[data-filter]").forEach((b) => {
-        const shown = !document.documentElement.classList.contains(`hide-${b.dataset.filter}`);
-        b.setAttribute("aria-pressed", shown);
-      });
-    }
-    document.addEventListener("htmx:load", syncFilters);
-    document.addEventListener("keydown", (e) => {
-      if (e.target.tagName === "INPUT" || document.querySelector("dialog[open]")) return;
-      if (e.key === "?") {
-        document.getElementById("instructions").showModal();
-        return;
-      }
-      if (e.ctrlKey && (e.key === "p" || e.key === "n")) {
-        e.preventDefault();
-        document.getElementById(e.key === "p" ? "prev-set" : "next-set")?.click();
-        return;
-      }
-      const cards = [...document.querySelectorAll("#grid > article")].filter(
-        (c) => c.offsetParent !== null,
-      );
-      const i = cards.indexOf(document.activeElement);
-      const cols = cards.filter(
-        (c) => c.offsetTop === cards[0]?.offsetTop,
-      ).length;
-      const step = {
-        h: -1, l: 1, j: cols, k: -cols,
-        ArrowLeft: -1, ArrowRight: 1, ArrowDown: cols, ArrowUp: -cols,
-      }[e.key];
-      if (step === undefined || e.ctrlKey || e.altKey || e.metaKey) return;
-      e.preventDefault();
-      (i === -1 ? cards[0] : cards[i + step])?.focus();
-    });
+            function openPreview(src) {
+                const preview = document.getElementById("preview");
+                preview.querySelector("img").src = src;
+                preview.showModal();
+            }
+            document.addEventListener("keydown", (e) => {
+                const preview = document.getElementById("preview");
+                if (e.key === " " && preview.open) {
+                    e.preventDefault();
+                    preview.close();
+                    return;
+                }
+                if (e.target.tagName === "INPUT" || document.querySelector("dialog[open]")) return;
+                if (e.key === "?") {
+                    document.getElementById("instructions").showModal();
+                    return;
+                }
+                if (e.key === " " && e.target.matches("#grid > article, #discarded > article")) {
+                    e.preventDefault();
+                    openPreview(e.target.querySelector("img").src);
+                    return;
+                }
+                if (e.ctrlKey && (e.key === "p" || e.key === "n")) {
+                    e.preventDefault();
+                    document.getElementById(e.key === "p" ? "prev-set" : "next-set").click();
+                    return;
+                }
+                if (e.key === "p" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                    e.preventDefault();
+                    document.getElementById("reference").click();
+                    return;
+                }
+                const cards = [...document.querySelectorAll("#grid > article, #discarded > article")].filter(
+                    (c) => c.offsetParent !== null,
+                );
+                const i = cards.indexOf(document.activeElement);
+                const cols = cards.filter(
+                    (c) => c.offsetTop === cards[0]?.offsetTop,
+                ).length;
+                const step = {
+                    h: -1,
+                    l: 1,
+                    j: cols,
+                    k: -cols,
+                    ArrowLeft: -1,
+                    ArrowRight: 1,
+                    ArrowDown: cols,
+                    ArrowUp: -cols,
+                } [e.key];
+                if (step === undefined || e.ctrlKey || e.altKey || e.metaKey) return;
+                e.preventDefault();
+                (i === -1 ? cards[0] : cards[i + step])?.focus();
+            });
         </script>
     </head>
-    <body hx-boost="true" class="min-h-screen bg-cream font-sans text-moss">
-        <nav
-            class="sticky top-0 z-10 flex items-center gap-3 bg-pine px-4 py-2 text-cream shadow-md"
-        >
-            <span class="text-lg font-semibold tracking-wide">COLLECTOR</span>
-            <span
-                class="ml-auto text-sm text-sand"
-            >Set <b
-     class="text-cream"
- >{{ set_id }}</b> · {{ page }}/{{ total }}</span>
-        </nav>
-        <header
-            class="flex flex-wrap items-center gap-2 border-b border-sand bg-cream/90 px-4 py-3 backdrop-blur"
-        >
-            {% if prev %}
-                <a
-                    id="prev-set"
-                    href="/sets/{{ prev }}"
-                    hx-get="/sets/{{ prev }}"
-                    hx-target="body"
-                    hx-push-url="true"
-                    title="Previous set (Ctrl+P)"
-                    class="rounded-md bg-slate px-3 py-1 text-cream transition hover:bg-pine"
-                >◀</a>
-            {% else %}<span class="rounded-md bg-slate px-3 py-1 text-cream opacity-40">◀</span>{% endif %}
-            <form action="/sets">
-                <input
-                    name="set_id"
-                    value="{{ set_id }}"
-                    class="w-24 rounded-md border border-sand bg-white px-2 py-1 text-pine focus:border-pine focus:outline-none"
-                />
-            </form>
-            {% if next %}
-                <a
-                    id="next-set"
-                    href="/sets/{{ next }}"
-                    hx-get="/sets/{{ next }}"
-                    hx-target="body"
-                    hx-push-url="true"
-                    title="Next set (Ctrl+N)"
-                    class="rounded-md bg-slate px-3 py-1 text-cream transition hover:bg-pine"
-                >▶</a>
-            {% else %}<span class="rounded-md bg-slate px-3 py-1 text-cream opacity-40">▶</span>{% endif %}
-            <span class="ml-2 text-sm text-slate">Show:</span>
-            {% for vendor in vendors %}
-                <button
-                    type="button"
-                    data-filter="{{ vendor }}"
-                    aria-pressed="true"
-                    onclick="toggleSource('{{ vendor }}')"
-                    title="Show/hide {{ vendor.label }} photos"
-                    class="flex items-center gap-1.5 rounded-full border border-sand px-2.5 py-0.5 text-sm text-slate line-through opacity-50 transition hover:border-pine aria-pressed:border-pine aria-pressed:bg-white aria-pressed:text-pine aria-pressed:no-underline aria-pressed:opacity-100"
-                >{% include "icons/" ~ vendor ~ ".svg" %}{{ vendor.label }}</button>
-            {% endfor %}
-            <span class="ml-auto text-sm text-slate">Fetch more:</span>
-            {% for vendor in vendors %}
-                <button
-                    hx-post="/sets/{{ set_id }}/{{ vendor }}/more"
-                    hx-target="#grid"
-                    hx-swap="beforeend"
-                    hx-disabled-elt=".fetch-button"
-                    title="Fetch more photos from {{ vendor.label }}"
-                    class="fetch-button flex items-center gap-1.5 rounded-md bg-sand px-3 py-1 font-medium text-pine transition hover:bg-pine hover:text-cream disabled:pointer-events-none disabled:opacity-50 [&.htmx-request]:opacity-100"
-                ><span class="rounded-sm bg-white p-0.5 in-[.htmx-request]:hidden">{% include "icons/" ~ vendor ~ ".svg" %}</span><span
-                        class="hidden size-5 animate-spin rounded-full border-2 border-current border-t-transparent in-[.htmx-request]:inline-block"
-                        aria-hidden="true"
-                    ></span>+ {{ vendor.label }}</button>
-            {% endfor %}
-            <span class="rounded-md bg-pine/10 px-3 py-1 text-pine">Accepted: <b id="accepted">{{ accepted }}</b></span>
-            <span id="status" class="text-slate"></span>
-        </header>
-        <main
-            id="grid"
-            class="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2 p-4 pb-16"
-        >
-            {% for photo in photos %}{% with focused = loop.first %}{% include
-                "templates/photo.html" %}{% endwith %}{% endfor %}
-                </main>
-                <footer
-                    class="fixed inset-x-0 bottom-0 flex items-center bg-pine px-4 py-2 text-sm text-sand"
-                >
-                    <button
+    <body hx-boost="true"
+          class="min-h-screen bg-pale-slate pb-12 font-sans text-iron-grey">
+        <div class="sticky top-0 z-10 shadow-md">
+            <nav class="flex items-center gap-3 bg-gunmetal px-4 py-2 text-bright-snow">
+                <span class="text-lg font-semibold tracking-wide">COLLECTOR</span>
+                <span class="ml-auto text-sm text-pale-slate">Set <b class="text-bright-snow">{{ set_id }}</b> · {{ page }}/{{ total }}</span>
+                <button id="reference"
                         type="button"
-                        onclick="document.getElementById('instructions').showModal()"
-                        class="px-3 py-1 transition hover:bg-sand hover:text-pine"
-                    >
-                        Instructions
-                    </footer>
-                    <dialog
-                        id="instructions"
-                        closedby="any"
-                        class="m-auto w-full max-w-md rounded-xl bg-cream p-0 text-moss shadow-2xl backdrop:bg-pine/50 backdrop:backdrop-blur-sm"
-                    >
-                        <div
-                            class="flex items-center justify-between bg-pine px-5 py-3 text-cream"
-                        >
-                            <h2 class="text-lg font-semibold">Instructions</h2>
-                            <button
-                                type="button"
-                                onclick="this.closest('dialog').close()"
-                                aria-label="Close"
-                                class="rounded px-2 text-sand transition hover:text-cream"
-                            >✕</button>
+                        title="Reference image (p)"
+                        onclick="openPreview('/reference/{{ set_id }}')"
+                        class="grid size-5 cursor-pointer place-items-center rounded-sm bg-bright-snow/90 text-xs font-bold text-gunmetal shadow-sm transition hover:bg-bright-snow">?</button>
+            </nav>
+            <header class="flex flex-wrap items-center gap-2 border-b border-pale-slate-2 bg-alabaster-grey px-4 py-3">
+                <a id="prev-set"
+                   {% if prev %}href="/sets/{{ prev }}"{% else %}aria-disabled="true"{% endif %}
+                   title="Previous set (Ctrl+P)"
+                   class="rounded-md bg-slate-grey px-3 py-1 text-bright-snow transition hover:bg-gunmetal aria-disabled:pointer-events-none aria-disabled:opacity-40">◀</a>
+                <form action="{{ url_for('goto_set') }}">
+                    <input name="set_id"
+                           value="{{ set_id }}"
+                           class="w-24 rounded-md border border-pale-slate bg-white px-2 py-1 text-gunmetal focus:border-gunmetal focus:outline-none" />
+                </form>
+                <a id="next-set"
+                   {% if next %}href="/sets/{{ next }}"{% else %}aria-disabled="true"{% endif %}
+                   title="Next set (Ctrl+N)"
+                   class="rounded-md bg-slate-grey px-3 py-1 text-bright-snow transition hover:bg-gunmetal aria-disabled:pointer-events-none aria-disabled:opacity-40">▶</a>
+                <span class="ml-2 text-sm text-iron-grey">Show:</span>
+
+                {% for vendor in vendors %}
+                    <label id="filter-{{ vendor }}"
+                           hx-preserve="true"
+                           title="Show/hide {{ vendor }} photos"
+                           class="flex cursor-pointer items-center gap-1.5 rounded-full border border-pale-slate px-2.5 py-0.5 text-sm text-slate-grey line-through opacity-50 transition select-none hover:border-gunmetal has-checked:border-gunmetal has-checked:bg-white has-checked:text-gunmetal has-checked:no-underline has-checked:opacity-100">
+                        <input id="show-{{ vendor }}" type="checkbox" checked class="sr-only" />
+                        {% include "icons/" ~ vendor.lower() ~ ".svg" %}
+
+                        {{ vendor }}
+                    </label>
+                {% endfor %}
+
+                <span class="ml-auto text-sm text-iron-grey">Fetch more:</span>
+
+                {% for vendor, names in fetchers.items() %}
+                    <div class="group">
+                        <button type="button"
+                                popovertarget="fetch-{{ vendor }}"
+                                title="Fetch more photos from {{ vendor }}"
+                                class="[anchor-name:--fetch-{{ vendor }}] flex cursor-pointer items-center gap-1.5 rounded-md bg-pale-slate px-3 py-1 font-medium text-gunmetal transition select-none hover:bg-gunmetal hover:text-bright-snow"><span class="rounded-sm bg-white p-0.5 group-[.htmx-request]:hidden">{% include "icons/" ~ vendor.lower() ~ ".svg" %}</span><span class="hidden size-5 animate-spin rounded-full border-2 border-current border-t-transparent group-[.htmx-request]:inline-block"
+      aria-hidden="true"></span>+ {{ vendor }}{% include "icons/menu.svg" %}</button>
+                        <div id="fetch-{{ vendor }}"
+                             popover
+                             hx-target="#grid"
+                             hx-swap="beforeend"
+                             hx-disabled-elt=".fetch-button"
+                             hx-indicator="closest .group"
+                             class="[position-anchor:--fetch-{{ vendor }}] [top:anchor(bottom)] [right:anchor(right)] bottom-auto left-auto m-0 mt-1 flex-col gap-0.5 rounded-md border border-pale-slate bg-white p-1 shadow-md open:flex">
+                            {% for name in names %}
+                                <button type="button"
+                                        hx-post="/sets/{{ set_id }}/{{ name }}/more"
+                                        title="Fetch more photos from {{ name }}"
+                                        class="fetch-button rounded-sm px-3 py-1 text-left whitespace-nowrap text-gunmetal transition hover:bg-gunmetal hover:text-bright-snow disabled:pointer-events-none disabled:opacity-50 [&.htmx-request]:bg-pale-slate [&.htmx-request]:opacity-100">{{ name.removeprefix(vendor ~ "_") }}</button>
+                            {% endfor %}
                         </div>
-                        <dl
-                            class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 px-5 py-4 [&_dd]:text-moss [&_kbd]:rounded [&_kbd]:border [&_kbd]:border-sand [&_kbd]:bg-white [&_kbd]:px-1.5 [&_kbd]:py-0.5 [&_kbd]:font-mono [&_kbd]:text-sm [&_kbd]:text-pine [&_kbd]:shadow-sm"
-                        >
-                            <dt><kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd></dt>
-                            <dd>
-                                Navigate
-                            </dd>
-                            <dt><kbd>←</kbd> <kbd>↓</kbd> <kbd>↑</kbd> <kbd>→</kbd></dt>
-                            <dd>
-                                Navigate
-                            </dd>
-                            <dt><kbd>a</kbd></dt>
-                            <dd>
-                                Accept photo
-                            </dd>
-                            <dt><kbd>r</kbd></dt>
-                            <dd>
-                                Reject photo
-                            </dd>
-                            <dt><kbd>Esc</kbd></dt>
-                            <dd>
-                                Undo decision
-                            </dd>
-                            <dt><kbd>Ctrl</kbd> + <kbd>P</kbd></dt>
-                            <dd>
-                                Previous set
-                            </dd>
-                            <dt><kbd>Ctrl</kbd> + <kbd>N</kbd></dt>
-                            <dd>
-                                Next set
-                            </dd>
-                            <dt><kbd>?</kbd></dt>
-                            <dd>
-                                Show this window
-                            </dd>
-                        </dl>
-                    </dialog>
-                </body>
-                </html>
+                    </div>
+                {% endfor %}
+
+                <span class="rounded-md bg-gunmetal/10 px-3 py-1 text-gunmetal">Accepted: <b id="accepted">{{ accepted }}</b></span>
+                <span id="status" class="text-iron-grey"></span>
+            </header>
+        </div>
+        <main id="grid"
+              class="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2 p-4">
+            {% for photo in photos %}
+                {% with focused = loop.first %}
+                    {% include "templates/photo.html" %}
+                {% endwith %}
+            {% endfor %}
+        </main>
+        <details class="group border-t border-pale-slate-2 [&:not(:has(article))]:hidden">
+            <summary class="flex cursor-pointer list-none items-center gap-1.5 px-4 pt-3 text-sm font-semibold tracking-wide text-iron-grey uppercase select-none hover:text-gunmetal">
+                <span class="transition group-open:rotate-90">▶</span>Discarded
+            </summary>
+            <div id="discarded"
+                 class="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2 p-4">
+                {% for photo in discarded %}
+                    {% include "templates/photo.html" %}
+                {% endfor %}
+            </div>
+        </details>
+        <footer class="fixed inset-x-0 bottom-0 flex items-center justify-center bg-gunmetal px-4 py-2 text-sm text-pale-slate">
+            <button type="button"
+                    commandfor="instructions"
+                    command="show-modal"
+                    class="px-3 py-1 transition hover:bg-pale-slate hover:text-gunmetal">Instructions</button>
+        </footer>
+        <dialog id="instructions"
+                closedby="any"
+                class="m-auto w-full max-w-md rounded-xl bg-bright-snow p-0 text-iron-grey shadow-2xl backdrop:bg-gunmetal/50 backdrop:backdrop-blur-sm">
+            <div class="flex items-center justify-between bg-gunmetal px-5 py-3 text-bright-snow">
+                <h2 class="text-lg font-semibold">Instructions</h2>
+                <button type="button"
+                        commandfor="instructions"
+                        command="close"
+                        aria-label="Close"
+                        class="rounded px-2 text-pale-slate transition hover:text-bright-snow">✕</button>
+            </div>
+            <dl class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 px-5 py-4 [&_dd]:text-iron-grey [&_kbd]:rounded [&_kbd]:border [&_kbd]:border-pale-slate [&_kbd]:bg-white [&_kbd]:px-1.5 [&_kbd]:py-0.5 [&_kbd]:font-mono [&_kbd]:text-sm [&_kbd]:text-gunmetal [&_kbd]:shadow-sm">
+                <dt><kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd></dt>
+                <dd>
+                    Navigate
+                </dd>
+                <dt><kbd>←</kbd> <kbd>↓</kbd> <kbd>↑</kbd> <kbd>→</kbd></dt>
+                <dd>
+                    Navigate
+                </dd>
+                <dt><kbd>a</kbd></dt>
+                <dd>
+                    Accept photo (saved immediately)
+                </dd>
+                <dt><kbd>r</kbd></dt>
+                <dd>
+                    Reject photo (saved immediately)
+                </dd>
+                <dt><kbd>Esc</kbd></dt>
+                <dd>
+                    Undo decision
+                </dd>
+                <dt><kbd>p</kbd></dt>
+                <dd>
+                    Reference image
+                </dd>
+                <dt><kbd>Space</kbd></dt>
+                <dd>
+                    Preview full photo
+                </dd>
+                <dt><kbd>Ctrl</kbd> + <kbd>P</kbd></dt>
+                <dd>
+                    Previous set
+                </dd>
+                <dt><kbd>Ctrl</kbd> + <kbd>N</kbd></dt>
+                <dd>
+                    Next set
+                </dd>
+                <dt><kbd>?</kbd></dt>
+                <dd>
+                    Show this window
+                </dd>
+            </dl>
+        </dialog>
+        <dialog id="preview"
+                closedby="any"
+                class="m-auto max-w-[90vw] overflow-hidden rounded-xl bg-bright-snow p-0 text-iron-grey shadow-2xl backdrop:bg-gunmetal/50 backdrop:backdrop-blur-sm">
+            <div class="flex items-center justify-between bg-gunmetal px-5 py-3 text-bright-snow">
+                <h2 class="text-lg font-semibold">Preview</h2>
+                <button type="button"
+                        commandfor="preview"
+                        command="close"
+                        aria-label="Close"
+                        class="rounded px-2 text-pale-slate transition hover:text-bright-snow">✕</button>
+            </div>
+            <img alt="" class="max-h-[80vh] max-w-full object-contain" />
+        </dialog>
+    </body>
+</html>

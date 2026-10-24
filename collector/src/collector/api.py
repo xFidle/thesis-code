@@ -1,45 +1,44 @@
 from __future__ import annotations
 
 import asyncio
+import tomllib
 from collections import defaultdict
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Annotated, ClassVar
 
 import aiosqlite
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Form, Request
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict, TomlConfigSettingsSource
+from pydantic import BaseModel
 
 from collector import db
-from collector.contract import Decision, Fetcher, Photo, Source
+from collector.contract import Decision, Fetcher, Photo, Source, dedup
+from collector.rebrickable import RebrickableClient
 
 router = APIRouter()
 templates = Jinja2Templates(directory="web")
 
 
-class SetsConfig(BaseSettings):
+class SetsConfig(BaseModel):
     sets: list[str]
-    model_config = SettingsConfigDict(toml_file="sets.toml")
 
     @classmethod
-    def load_from_toml(cls) -> SetsConfig:
-        return SetsConfig()  # pyright: ignore[reportCallIssue]
-
-    @classmethod
-    def settings_customise_sources(
-        cls,
-        settings_cls: type[BaseSettings],
-        init_settings: PydanticBaseSettingsSource,
-        env_settings: PydanticBaseSettingsSource,
-        dotenv_settings: PydanticBaseSettingsSource,
-        file_secret_settings: PydanticBaseSettingsSource,
-    ) -> tuple[PydanticBaseSettingsSource, ...]:
-        return (TomlConfigSettingsSource(settings_cls),)
+    def load_from_toml(cls, cfg_file: Path) -> SetsConfig:
+        with open(cfg_file, "rb") as file_handle:
+            toml = tomllib.load(file_handle)
+            return SetsConfig.model_validate(toml)
 
 
-def get_fetcher(request: Request, vendor: Source) -> Fetcher | None:
-    return request.app.state.fetchers.get(vendor)
+def get_fetchers(request: Request) -> dict[str, Fetcher]:
+    return request.app.state.fetchers
+
+
+def get_fetcher(request: Request, fetcher_name: str) -> Fetcher:
+    fetcher = get_fetchers(request).get(fetcher_name)
+    assert fetcher is not None, "Frontend should never sent request for unknown fetcher."
+    return fetcher
 
 
 def get_connection(request: Request) -> aiosqlite.Connection:
@@ -50,9 +49,15 @@ def get_sets(request: Request) -> list[str]:
     return request.app.state.sets
 
 
+def get_rebrickable(request: Request) -> RebrickableClient:
+    return request.app.state.rebrickable_client
+
+
 type Sets = Annotated[list[str], Depends(get_sets)]
 type Connection = Annotated[aiosqlite.Connection, Depends(get_connection)]
+type Fetchers = Annotated[dict[str, Fetcher], Depends(get_fetchers)]
 type VendorFetcher = Annotated[Fetcher, Depends(get_fetcher)]
+type Rebrickable = Annotated[RebrickableClient, Depends(get_rebrickable)]
 
 
 @router.get("/")
@@ -88,7 +93,9 @@ class IndexTemplateArguments(TemplateArguments):
     next: str | None
     total: int
     photos: list[Photo]
+    discarded: list[Photo]
     vendors: list[Source]
+    fetchers: dict[Source, list[str]]
     accepted: int
 
 
@@ -97,23 +104,35 @@ class GridTemplateArgument(TemplateArguments):
     template: ClassVar[str] = "templates/grid.html"
 
     photos: list[Photo]
-    focused: bool = False
+    discarded: list[Photo]
     status: str | None = None
-    accepted: int | None = None
+
+
+@dataclass(frozen=True)
+class DecidedTemplateArguments(TemplateArguments):
+    template: ClassVar[str] = "templates/decided.html"
+
+    photo: Photo
+    accepted: int
 
 
 @router.get("/sets/{set_id}", response_class=HTMLResponse)
-async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets) -> HTMLResponse:
+async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets, fetchers: Fetchers) -> HTMLResponse:
     page = sets.index(set_id)
     photos = await db.photos_for_set(conn, set_id)
+    grouped: defaultdict[Source, list[str]] = defaultdict(list)
+    for name, fetcher in fetchers.items():
+        grouped[fetcher.SOURCE].append(name)
     return IndexTemplateArguments(
         set_id=set_id,
         prev=sets[page - 1] if page > 0 else None,
         next=sets[page + 1] if page < len(sets) - 1 else None,
         page=page + 1,
         total=len(sets),
-        photos=photos,
+        photos=[p for p in photos if not p.discarded],
+        discarded=[p for p in photos if p.discarded],
         vendors=list(Source),
+        fetchers=dict(grouped),
         accepted=sum(p.decision == Decision.ACCEPTED for p in photos),
     ).render(request)
 
@@ -121,31 +140,34 @@ async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets) 
 _locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
-@router.post("/sets/{set_id}/{vendor}/more", response_class=HTMLResponse)
+@router.post("/sets/{set_id}/{fetcher_name}/more", response_class=HTMLResponse)
 async def fetch_more(
-    request: Request, set_id: str, vendor: Source, conn: Connection, fetcher: VendorFetcher, n: int = 20
+    request: Request, set_id: str, conn: Connection, fetcher: VendorFetcher, n: int = 20
 ) -> HTMLResponse:
     async with _locks[set_id]:
         already_fetched = await db.photos_for_set(conn, set_id)
-        new = await fetcher.fetch(set_id, already_fetched, n)
-        await db.insert_photos(conn, new)
-        return GridTemplateArgument(photos=new, status=f"+{len(new)}").render(request)
+        candidates = await fetcher.fetch(set_id)
+        added, discarded = await dedup(candidates, already_fetched)
+        await db.insert_photos(conn, added + discarded)
+        return GridTemplateArgument(
+            photos=added,
+            discarded=discarded,
+            status=f"+{len(added)}/{len(discarded)}",
+        ).render(request)
 
 
-async def _decide(request: Request, conn: Connection, photo_id: str, decision: Decision | None) -> HTMLResponse:
-    photo = await db.set_decision(conn, photo_id, decision)
-    return GridTemplateArgument(
-        photos=[photo],
-        focused=True,
-        accepted=await db.count_decisions(conn, photo.set_id, Decision.ACCEPTED),
-    ).render(request)
+@router.put("/photos/{photo_id}/decision", response_class=HTMLResponse)
+async def decide(
+    request: Request, photo_id: str, conn: Connection, decision: Annotated[Decision | None, Form()] = None
+) -> HTMLResponse:
+    photos = await db.set_decisions(conn, {photo_id: decision})
+    assert len(photos) == 1, "Exactly one photo should be retrieved after update."
+    photo = photos[0]
+    accepted = await db.count_decisions(conn, photo.set_id, Decision.ACCEPTED)
+    return DecidedTemplateArguments(photo=photo, accepted=accepted).render(request)
 
 
-@router.put("/photos/{photo_id}/decision/{decision}", response_class=HTMLResponse)
-async def decide(request: Request, photo_id: str, decision: Decision, conn: Connection) -> HTMLResponse:
-    return await _decide(request, conn, photo_id, decision)
-
-
-@router.delete("/photos/{photo_id}/decision", response_class=HTMLResponse)
-async def undecide(request: Request, photo_id: str, conn: Connection) -> HTMLResponse:
-    return await _decide(request, conn, photo_id, None)
+@router.get("/reference/{set_id}")
+async def reference(set_id: str, rebrickable: Rebrickable) -> RedirectResponse:
+    url = await rebrickable.find_ref_image(set_id)
+    return RedirectResponse(str(url))
