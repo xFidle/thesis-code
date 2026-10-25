@@ -48,3 +48,8 @@ jobs:
       working-directory: pipelines
       package: rendering
       path: apps/rendering
+
+  check-collector:
+    uses: ./.github/workflows/python-checks.yml
+    with:
+      working-directory: collector

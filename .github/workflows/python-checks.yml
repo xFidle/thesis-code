@@ -9,12 +9,14 @@ on:
         type: string
       package:
         description: uv workspace member to install
-        required: true
+        required: false
         type: string
+        default: ""
       path:
         description: Member directory, relative to working-directory, passed to ruff, basedpyright and pytest
-        required: true
+        required: false
         type: string
+        default: "."
 
 jobs:
   check:
@@ -38,8 +40,12 @@ jobs:
 
       - name: Install dependencies
         run: |
-          uv sync --locked --package ${{ inputs.package }}
-          uv sync --locked --inexact --only-group dev
+          uv sync --locked --group dev
+
+      - name: Install package dependencies
+        if: ${{ inputs.package != '' }}
+        run: |
+          uv sync --locked --inexact --package ${{ inputs.package }}
 
       - name: Run linting check
         run: uv run --no-sync ruff check ${{ inputs.path }}
