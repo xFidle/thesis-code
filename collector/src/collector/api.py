@@ -96,6 +96,7 @@ class IndexTemplateArguments(TemplateArguments):
     discarded: list[Photo]
     vendors: list[Source]
     fetchers: dict[Source, list[str]]
+    exhausted: set[str]
     accepted: int
 
 
@@ -103,6 +104,9 @@ class IndexTemplateArguments(TemplateArguments):
 class GridTemplateArgument(TemplateArguments):
     template: ClassVar[str] = "templates/grid.html"
 
+    set_id: str
+    fetcher: Fetcher
+    exhausted: bool
     photos: list[Photo]
     discarded: list[Photo]
     status: str | None = None
@@ -120,9 +124,12 @@ class DecidedTemplateArguments(TemplateArguments):
 async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets, fetchers: Fetchers) -> HTMLResponse:
     page = sets.index(set_id)
     photos = await db.photos_for_set(conn, set_id)
+    calls = await db.fetch_counts(conn, set_id)
+
     grouped: defaultdict[Source, list[str]] = defaultdict(list)
     for name, fetcher in fetchers.items():
         grouped[fetcher.SOURCE].append(name)
+
     return IndexTemplateArguments(
         set_id=set_id,
         prev=sets[page - 1] if page > 0 else None,
@@ -133,6 +140,7 @@ async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets, 
         discarded=[p for p in photos if p.discarded],
         vendors=list(Source),
         fetchers=dict(grouped),
+        exhausted={name for name, fetcher in fetchers.items() if fetcher.is_exhausted(calls[name])},
         accepted=sum(p.decision == Decision.ACCEPTED for p in photos),
     ).render(request)
 
@@ -145,14 +153,29 @@ async def fetch_more(
     request: Request, set_id: str, conn: Connection, fetcher: VendorFetcher, n: int = 20
 ) -> HTMLResponse:
     async with _locks[set_id]:
-        already_fetched = await db.photos_for_set(conn, set_id)
+        calls = (await db.fetch_counts(conn, set_id))[fetcher.name]
+        if fetcher.is_exhausted(calls):
+            return GridTemplateArgument(
+                set_id=set_id,
+                fetcher=fetcher,
+                exhausted=True,
+                photos=[],
+                discarded=[],
+                status=f"{fetcher.name} exhausted",
+            ).render(request)
+
         candidates = await fetcher.fetch(set_id)
+        already_fetched = await db.photos_for_set(conn, set_id)
         added, discarded = await dedup(candidates, already_fetched)
-        await db.insert_photos(conn, added + discarded)
+        await db.record_fetch(conn, set_id, fetcher.name, added + discarded)
+
         return GridTemplateArgument(
+            set_id=set_id,
+            fetcher=fetcher,
+            exhausted=fetcher.is_exhausted(calls + 1),
             photos=added,
             discarded=discarded,
-            status=f"+{len(added)}/{len(discarded)}",
+            status=f"+{len(added)}/{len(discarded) + len(added)}",
         ).render(request)
 
 
@@ -160,9 +183,7 @@ async def fetch_more(
 async def decide(
     request: Request, photo_id: str, conn: Connection, decision: Annotated[Decision | None, Form()] = None
 ) -> HTMLResponse:
-    photos = await db.set_decisions(conn, {photo_id: decision})
-    assert len(photos) == 1, "Exactly one photo should be retrieved after update."
-    photo = photos[0]
+    photo = await db.set_decision(conn, photo_id, decision)
     accepted = await db.count_decisions(conn, photo.set_id, Decision.ACCEPTED)
     return DecidedTemplateArguments(photo=photo, accepted=accepted).render(request)
 

@@ -42,21 +42,20 @@ class EbayCredentials(BaseModel):
 
 class EbaySearchConfig(BaseModel):
     query: str
-    category_ids: list[str]
-    filters: list[str]
-    limit: int = Field(gt=0, le=200)
+    category_id: str
+    conditions: list[str]
+    page_size: int = Field(gt=0, le=200)
+    calls_per_set: int = Field(default=1, gt=0)
 
-    def search_query(self, set_id: str) -> str:
-        return self.query.format(set_id=set_id)
 
-    @property
-    def categories_query(self) -> str:
-        return ",".join(self.category_ids)
-
-    @property
-    def filters_query(self) -> str:
-        return f"conditions:{{{','.join(self.filters)}}}"
+class EbayMarketplaceConfig(BaseModel):
+    name: EbayMarketplace
+    aspects: dict[str, str] = Field(default_factory=dict)
 
 
 class EbayConfig(BaseModel):
     search: EbaySearchConfig
+    marketplaces: list[EbayMarketplaceConfig]
+
+    def per_marketplace(self) -> list[tuple[EbaySearchConfig, EbayMarketplaceConfig]]:
+        return [(self.search, m) for m in self.marketplaces]

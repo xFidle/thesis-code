@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import uuid
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from datetime import UTC, datetime
 from enum import StrEnum
 from typing import ClassVar
@@ -41,8 +42,11 @@ class CandidatePhoto(BaseModel, frozen=True):
         )
 
 
+@dataclass
 class Fetcher(ABC):
     SOURCE: ClassVar[Source]
+
+    _calls_per_set: int
 
     @abstractmethod
     async def fetch(self, set_id: str) -> list[CandidatePhoto]: ...
@@ -50,6 +54,9 @@ class Fetcher(ABC):
     @property
     @abstractmethod
     def name(self) -> str: ...
+
+    def is_exhausted(self, calls: int) -> bool:
+        return calls >= self._calls_per_set
 
 
 class Photo(BaseModel, frozen=True):

@@ -1,6 +1,7 @@
 {% for photo in photos %}
     {% include "templates/photo.html" %}
 {% endfor %}
+
 {% if discarded %}
     <div hx-swap-oob="beforeend:#discarded">
         {% for photo in discarded %}
@@ -8,4 +9,8 @@
         {% endfor %}
     </div>
 {% endif %}
+
 {% if status %}<span id="status" hx-swap-oob="true" class="text-iron-grey">{{ status }}</span>{% endif %}
+{% with name = fetcher.name, vendor = fetcher.SOURCE, is_exhausted = exhausted, oob = true %}
+    {% include "templates/fetch_button.html" %}
+{% endwith %}

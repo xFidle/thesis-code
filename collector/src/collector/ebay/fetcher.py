@@ -11,7 +11,12 @@ import httpx
 from pydantic import SecretStr
 
 from collector.contract import CandidatePhoto, Fetcher, Source
-from collector.ebay.config import AuthToken, EbayCredentials, EbayMarketplace, EbaySearchConfig
+from collector.ebay.config import (
+    AuthToken,
+    EbayCredentials,
+    EbayMarketplaceConfig,
+    EbaySearchConfig,
+)
 from collector.ebay.schema import EbayAPIAuthResponse, EbaySearchResponse
 from collector.request import NetworkClient, download_image, with_retries
 
@@ -42,31 +47,35 @@ async def obtain_token(nc: NetworkClient, creds: EbayCredentials) -> AuthToken:
     )
 
 
+def _search_params(search: EbaySearchConfig, market: EbayMarketplaceConfig, set_id: str) -> dict[str, str]:
+    params = {
+        "q": search.query.format(set_id=set_id),
+        "category_ids": search.category_id,
+        "filter": f"conditions:{{{','.join(search.conditions)}}}",
+    }
+    if market.aspects:
+        aspects = (f"{name}:{{{value.format(set_id=set_id)}}}" for name, value in market.aspects.items())
+        params["aspect_filter"] = ",".join([f"categoryId:{search.category_id}", *aspects])
+    return params
+
+
 @with_retries
-async def search(
+async def _search(
     nc: NetworkClient,
     token: SecretStr,
-    cfg: EbaySearchConfig,
     marketplace: str,
-    set_id: str,
+    params: dict[str, str],
     *,
-    offset: int | None = None,
-    limit: int | None = None,
+    offset: int,
+    limit: int,
 ) -> EbaySearchResponse:
-    real_offset, real_limit = offset or 0, limit or cfg.limit
     response = await nc.client.get(
         "https://api.ebay.com/buy/browse/v1/item_summary/search",
         headers={
             "Authorization": f"Bearer {token.get_secret_value()}",
             "X-EBAY-C-MARKETPLACE-ID": marketplace,
         },
-        params={
-            "q": cfg.search_query(set_id),
-            "limit": real_limit,
-            "offset": real_offset,
-            "category_ids": cfg.categories_query,
-            "filter": cfg.filters_query,
-        },
+        params={**params, "offset": offset, "limit": limit},
     )
     response.raise_for_status()
     payload = EbaySearchResponse.model_validate_json(response.content)
@@ -79,30 +88,41 @@ class EbayFetcher(Fetcher):
 
     nc: NetworkClient
     creds: EbayCredentials
-    marketplace: EbayMarketplace
-    cfg: EbaySearchConfig
+    search_cfg: EbaySearchConfig
+    marketplace_cfg: EbayMarketplaceConfig
     _token: AuthToken | None
 
     @classmethod
     async def create(
-        cls, nc: NetworkClient, creds: EbayCredentials, marketplace: EbayMarketplace, cfg: EbaySearchConfig
+        cls,
+        nc: NetworkClient,
+        creds: EbayCredentials,
+        search_cfg: EbaySearchConfig,
+        marketplace_cfg: EbayMarketplaceConfig,
     ) -> EbayFetcher:
         token = await obtain_token(nc, creds)
-        return cls(nc=nc, creds=creds, marketplace=marketplace, cfg=cfg, _token=token)
+        return cls(
+            nc=nc,
+            creds=creds,
+            search_cfg=search_cfg,
+            marketplace_cfg=marketplace_cfg,
+            _calls_per_set=search_cfg.calls_per_set,
+            _token=token,
+        )
 
     @override
     async def fetch(self, set_id: str) -> list[CandidatePhoto]:
-        offset, limit = 0, self.cfg.limit
+        offset, limit = 0, self.search_cfg.page_size
+        params = _search_params(self.search_cfg, self.marketplace_cfg, set_id)
         auth_token = await self.token()
 
         candidates: list[CandidatePhoto] = []
         while True:
-            response = await search(
+            response = await _search(
                 self.nc,
                 token=auth_token.token,
-                cfg=self.cfg,
                 marketplace=self.name,
-                set_id=set_id,
+                params=params,
                 offset=offset,
                 limit=limit,
             )
@@ -134,7 +154,7 @@ class EbayFetcher(Fetcher):
     @property
     @override
     def name(self) -> str:
-        return self.marketplace.from_source(self.SOURCE)
+        return self.marketplace_cfg.name.from_source(self.SOURCE)
 
     async def token(self) -> AuthToken:
         if self._token is None or self._token.is_expired:

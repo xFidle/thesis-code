@@ -13,7 +13,7 @@ from collector import api
 from collector.api import SetsConfig
 from collector.db import DatabaseConfig, create_database_connection
 from collector.ebay import EbayCredentials, EbayFetcher
-from collector.ebay.config import EbayConfig, EbayMarketplace
+from collector.ebay.config import EbayConfig
 from collector.rebrickable import RebrickableClient, RebrickableCredentials
 from collector.request import ClientConfig, NetworkClient, RetriesConfig, create_httpx_client
 
@@ -23,13 +23,9 @@ class AppConfig(BaseModel):
     retries: RetriesConfig
 
 
-class FetcherConfig(BaseModel):
-    ebay: EbayConfig
-
-
 class CollectorConfig(BaseModel):
     app: AppConfig
-    fetcher: FetcherConfig
+    ebay: EbayConfig
 
     @classmethod
     def load_from_toml(cls, cfg_file: Path) -> CollectorConfig:
@@ -53,8 +49,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         nc = NetworkClient(cfg.app.retries, client)
         rebrickable_client = RebrickableClient(nc, rebrickable_creds)
         fetchers = [
-            await EbayFetcher.create(nc, ebay_creds, marketplace, cfg.fetcher.ebay.search)
-            for marketplace in EbayMarketplace
+            await EbayFetcher.create(nc, ebay_creds, search_cfg, marketplace_cfg)
+            for search_cfg, marketplace_cfg in cfg.ebay.per_marketplace()
         ]
         app.state.fetchers = {f.name: f for f in fetchers}
         app.state.db = db

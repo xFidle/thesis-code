@@ -140,14 +140,13 @@
                              popover
                              hx-target="#grid"
                              hx-swap="beforeend"
-                             hx-disabled-elt=".fetch-button"
+                             hx-disabled-elt=".fetch-button:not([disabled])"
                              hx-indicator="closest .group"
                              class="[position-anchor:--fetch-{{ vendor }}] [top:anchor(bottom)] [right:anchor(right)] bottom-auto left-auto m-0 mt-1 flex-col gap-0.5 rounded-md border border-pale-slate bg-white p-1 shadow-md open:flex">
                             {% for name in names %}
-                                <button type="button"
-                                        hx-post="/sets/{{ set_id }}/{{ name }}/more"
-                                        title="Fetch more photos from {{ name }}"
-                                        class="fetch-button rounded-sm px-3 py-1 text-left whitespace-nowrap text-gunmetal transition hover:bg-gunmetal hover:text-bright-snow disabled:pointer-events-none disabled:opacity-50 [&.htmx-request]:bg-pale-slate [&.htmx-request]:opacity-100">{{ name.removeprefix(vendor ~ "_") }}</button>
+                                {% with is_exhausted = name in exhausted %}
+                                    {% include "templates/fetch_button.html" %}
+                                {% endwith %}
                             {% endfor %}
                         </div>
                     </div>

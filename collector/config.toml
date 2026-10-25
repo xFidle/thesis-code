@@ -9,8 +9,23 @@ max_attempts = 3
 retry_interval = 3.0
 retrybale_codes = [408, 429, 500, 502, 503, 504]
 
-[fetcher.ebay.search]
+[ebay]
+calls_per_set = 1
+
+[ebay.search]
 query = "LEGO {set_id}"
-category_ids = ["19006"]
-filters = ["USED"]
-limit = 200
+category_id = "19006"
+conditions = ["USED"]
+page_size = 200
+
+[[ebay.marketplaces]]
+name = "US"
+aspects = { "LEGO Set Number" = "{set_id}", "LEGO Theme" = "Star Wars" }
+
+[[ebay.marketplaces]]
+name = "GB"
+aspects = { "LEGO Set Number" = "{set_id}", "LEGO Theme" = "Star Wars" }
+
+[[ebay.marketplaces]]
+name = "DE"
+aspects = { "LEGO Set Nummer" = "{set_id}", "LEGO Themenwelt" = "Star Wars" }
