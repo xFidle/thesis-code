@@ -26,8 +26,10 @@ dev = [
     "djlint>=1.46.6",
     "pytest>=9.1.1",
     "pytest-asyncio>=1.4.1",
+    "pytest-cov>=7.1.0",
     "pytest-httpx>=0.36.2",
     "pytest-mock>=3.17.0",
+    "pytest-randomly>=5.0.0",
     "ruff>=0.17.1",
 ]
 

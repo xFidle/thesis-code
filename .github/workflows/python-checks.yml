@@ -57,4 +57,15 @@ jobs:
         run: uv run --no-sync basedpyright ${{ inputs.path }}
 
       - name: Run tests
-        run: uv run --no-sync pytest ${{ inputs.path }}/tests
+        run: >-
+          uv run --no-sync pytest ${{ inputs.path }}/tests
+          -ra
+          -p randomly
+          --cov=${{ inputs.path }}/src
+          --cov-report=term-missing
+
+      - name: Publish coverage summary
+        if: ${{ !cancelled() && hashFiles(format('{0}/.coverage', inputs.working-directory)) != '' }}
+        run: |
+          echo "### ⚙️ Coverage: ${{ inputs.package || inputs.working-directory }}" >> "$GITHUB_STEP_SUMMARY"
+          uv run --no-sync coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"

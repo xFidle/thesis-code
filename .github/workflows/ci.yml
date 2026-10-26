@@ -5,13 +5,19 @@ on:
     branches: [main]
     paths:
       - "pipelines/**"
+      - "collector/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
   pull_request:
     paths:
       - "pipelines/**"
+      - "collector/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   check-pipelines-common:
