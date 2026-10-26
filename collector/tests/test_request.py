@@ -1,6 +1,5 @@
 from dataclasses import dataclass
 from http import HTTPStatus
-from typing import Protocol
 from unittest.mock import AsyncMock, call
 
 import httpx
@@ -8,6 +7,7 @@ import pytest
 from pytest_mock import MockerFixture
 
 from collector.request import RetriesConfig, with_retries
+from tests._types import HTTPErrorFactory, RetriesConfigFactory
 
 
 # ========
@@ -19,47 +19,6 @@ class StubClient:
 
     def config(self) -> RetriesConfig:
         return self.cfg
-
-
-class RetriesConfigFactory(Protocol):
-    def __call__(
-        self, max_attempts: int = ..., retry_interval: float = ..., retryable_codes: set[HTTPStatus] | None = ...
-    ) -> RetriesConfig: ...
-
-
-class HTTPErrorFactory(Protocol):
-    def __call__(self, code: HTTPStatus = ..., method: str = ..., endpoint: str = ...) -> httpx.HTTPStatusError: ...
-
-
-@pytest.fixture
-def retries_config() -> RetriesConfigFactory:
-    default_retryable_codes: set[HTTPStatus] = {HTTPStatus.INTERNAL_SERVER_ERROR}
-
-    def _make(
-        max_attempts: int = 3, retry_interval: float = 3.0, retryable_codes: set[HTTPStatus] | None = None
-    ) -> RetriesConfig:
-        return RetriesConfig(
-            max_attempts=max_attempts,
-            retry_interval=retry_interval,
-            retryable_codes=retryable_codes or default_retryable_codes,
-        )
-
-    return _make
-
-
-@pytest.fixture
-def http_error() -> HTTPErrorFactory:
-
-    def _make(
-        code: HTTPStatus = HTTPStatus.INTERNAL_SERVER_ERROR,
-        method: str = "GET",
-        endpoint: str = "https://example.com/api/v1",
-    ) -> httpx.HTTPStatusError:
-        request = httpx.Request(method, endpoint)
-        response = httpx.Response(code, request=request)
-        return httpx.HTTPStatusError(str(code), request=request, response=response)
-
-    return _make
 
 
 @pytest.fixture(autouse=True)

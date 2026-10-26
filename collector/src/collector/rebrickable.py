@@ -9,13 +9,22 @@ from pydantic import BaseModel, ConfigDict, HttpUrl, SecretStr
 
 from collector.request import NetworkClient, with_retries
 
+_SUFFIX_COUNT = 3
+
 
 class RebrickableSetResponse(BaseModel):
+    """Schema defining what application needs to be returned from Rebrickable API."""
+
     set_img_url: HttpUrl
     model_config = ConfigDict(extra="allow")
 
 
 class RebrickableCredentials(BaseModel):
+    """
+    Credentials storing Rebrickable API_KEY needed to perform requests.
+    Loaded from environment variables
+    """
+
     api_key: SecretStr
 
     @classmethod
@@ -24,19 +33,24 @@ class RebrickableCredentials(BaseModel):
         return RebrickableCredentials(api_key=api_key)
 
 
+def _candidates_ids(set_id: str, count: int) -> list[str]:
+    return [f"{set_id}-{suffix + 1}" for suffix in range(count)]
+
+
 @with_retries
 async def fetch_reference_image(
-    nc: NetworkClient, creds: RebrickableCredentials, set_id: str
+    nc: NetworkClient, creds: RebrickableCredentials, set_id: str, count: int = _SUFFIX_COUNT
 ) -> RebrickableSetResponse:
-    for suffix in range(4):
-        candidate_id = set_id if suffix == 0 else f"{set_id}-{suffix}"
+    """Queries Rebrickable API to retrieve reference photo of given set."""
+    candidates = _candidates_ids(set_id, count)
+    for i, candidate in enumerate(candidates):
         response = await nc.client.get(
-            f"https://rebrickable.com/api/v3/lego/sets/{candidate_id}/",
+            f"https://rebrickable.com/api/v3/lego/sets/{candidate}/",
             headers={"Authorization": f"key {creds.api_key.get_secret_value()}"},
         )
 
         if response.status_code == http.HTTPStatus.NOT_FOUND:
-            if suffix == 3:
+            if i == len(candidates) - 1:
                 response.raise_for_status()
             continue
 
@@ -49,6 +63,8 @@ async def fetch_reference_image(
 
 @dataclass(frozen=True)
 class RebrickableClient:
+    """Shared Rebrickable client responsible for communication with its API."""
+
     nc: NetworkClient
     creds: RebrickableCredentials
 

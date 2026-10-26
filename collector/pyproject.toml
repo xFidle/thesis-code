@@ -44,6 +44,9 @@ typeCheckingMode = "strict"
 venvPath = "."
 venv = ".venv"
 
+# Rules!
+reportPrivateUsage = "none"
+
 [tool.ruff]
 line-length = 120
 indent-width = 4
