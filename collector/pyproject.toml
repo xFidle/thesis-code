@@ -25,6 +25,9 @@ dev = [
     "basedpyright>=1.40.2",
     "djlint>=1.46.6",
     "pytest>=9.1.1",
+    "pytest-asyncio>=1.4.1",
+    "pytest-httpx>=0.36.2",
+    "pytest-mock>=3.17.0",
     "ruff>=0.17.1",
 ]
 
@@ -54,3 +57,6 @@ format_js = true
 close_void_tags = true
 blank_line_after_tag = "include,endfor"
 blank_line_before_tag = "for,if"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
