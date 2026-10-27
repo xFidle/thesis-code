@@ -8,6 +8,11 @@ from pydantic import RootModel, SerializationInfo, field_validator, model_serial
 
 
 class PHash(RootModel[int], frozen=True):
+    """
+    Represents perceptual hash stored in SQLite database.
+    Needs manual conversions as SQLite does not support unsigned integers.
+    """
+
     @field_validator("root")
     @classmethod
     def _from_int64(cls, value: int) -> int:
@@ -28,4 +33,5 @@ class PHash(RootModel[int], frozen=True):
 
 
 def is_near_duplicate(h: PHash, k: PHash, threshold: int = 8) -> bool:
+    """Performs check that decides whether two perceptual hashes should be considered as same."""
     return (h.root ^ k.root).bit_count() <= threshold

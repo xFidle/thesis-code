@@ -18,6 +18,7 @@ from collector.ebay.config import (
     EbaySearchConfig,
 )
 from collector.ebay.schema import EbayAPIAuthResponse, EbaySearchResponse
+from collector.phash import PHash
 from collector.request import NetworkClient, download_image, with_retries
 
 logger = logging.getLogger(__name__)
@@ -138,7 +139,7 @@ class EbayFetcher(Fetcher):
                             continue
                         candidate = CandidatePhoto(
                             set_id=set_id,
-                            data=image_bytes,
+                            phash=PHash.from_image(image_bytes),
                             source=self.SOURCE,
                             source_url=summary.item_web_url,
                             photo_url=ebay_image.full,
