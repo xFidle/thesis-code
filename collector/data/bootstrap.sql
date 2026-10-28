@@ -1,5 +1,5 @@
 CREATE TABLE IF NOT EXISTS fetches (
-    id         INTEGER PRIMARY KEY,
+    id         TEXT PRIMARY KEY,
     set_id     TEXT NOT NULL,
     fetcher    TEXT NOT NULL,
     added      INTEGER NOT NULL,
@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS fetches (
 
 CREATE TABLE IF NOT EXISTS photos (
     id         TEXT PRIMARY KEY,
-    fetch_id   INTEGER NOT NULL REFERENCES fetches (id),
+    fetch_id   TEXT NOT NULL REFERENCES fetches (id),
     set_id     TEXT NOT NULL,
     phash      INTEGER NOT NULL,
     source     TEXT NOT NULL,
@@ -20,7 +20,7 @@ CREATE TABLE IF NOT EXISTS photos (
     fetched_at TEXT NOT NULL,
 
     CONSTRAINT unique_photo UNIQUE (set_id, photo_url),
-    CONSTRAINT valid_source CHECK (source IN ('EBAY')),
+    CONSTRAINT valid_source CHECK (source IN ('EBAY', 'YOUTUBE')),
     CONSTRAINT valid_decision CHECK (decision IN ('accepted', 'rejected'))
 );
 

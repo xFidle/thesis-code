@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import tomllib
+import uuid
 from collections import defaultdict
 from dataclasses import dataclass
 from pathlib import Path
@@ -14,7 +15,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from collector import db
-from collector.contract import Decision, Fetcher, Photo, Source, dedup
+from collector.contract import Decision, Fetch, Fetcher, FetchTransaction, Photo, Source, dedup
 from collector.rebrickable import RebrickableClient
 
 router = APIRouter()
@@ -164,10 +165,14 @@ async def fetch_more(
                 status=f"{fetcher.name} exhausted",
             ).render(request)
 
-        candidates = await fetcher.fetch(set_id)
+        fetch_id = str(uuid.uuid4())
+        candidates = await fetcher.fetch(set_id, fetch_id)
         already_fetched = await db.photos_for_set(conn, set_id)
         added, discarded = await dedup(candidates, already_fetched)
-        await db.record_fetch(conn, set_id, fetcher.name, added + discarded)
+
+        fetch = Fetch(id=fetch_id, set_id=set_id, fetcher=fetcher.name, added=len(added), discarded=len(discarded))
+        transaction = FetchTransaction(fetch=fetch, photos=added + discarded)
+        await db.record_fetch(conn, transaction)
 
         return GridTemplateArgument(
             set_id=set_id,

@@ -1,11 +1,12 @@
 import sys
+import uuid
+from typing import Protocol
 
 import pytest
 from pydantic import HttpUrl
 
 from collector.contract import CandidatePhoto, Source, dedup
 from collector.phash import PHash
-from tests._types import CandidatePhotoFactory
 
 SET_ID = "1234"
 DIFFERENT_PHASHSES = (PHash(-sys.maxsize), PHash(sys.maxsize))
@@ -14,13 +15,19 @@ DIFFERENT_PHASHSES = (PHash(-sys.maxsize), PHash(sys.maxsize))
 # ========
 # fixtures
 # ========
+class CandidatePhotoFactory(Protocol):
+    def __call__(self, id: int = ..., phash: PHash = ...) -> CandidatePhoto: ...
+
+
 @pytest.fixture
 def candidate() -> CandidatePhotoFactory:
+    default_fetch_id = str(uuid.uuid4())
     default_phash = PHash(0)
 
     def _make(id: int = 1, phash: PHash = default_phash) -> CandidatePhoto:
         return CandidatePhoto(
             set_id=SET_ID,
+            fetch_id=default_fetch_id,
             phash=phash,
             source=Source.EBAY,
             source_url=HttpUrl("https://www.example.com/listing"),

@@ -112,7 +112,7 @@ class EbayFetcher(Fetcher):
         )
 
     @override
-    async def fetch(self, set_id: str) -> list[CandidatePhoto]:
+    async def fetch(self, set_id: str, fetch_id: str) -> list[CandidatePhoto]:
         offset, limit = 0, self.search_cfg.page_size
         params = _search_params(self.search_cfg, self.marketplace_cfg, set_id)
         auth_token = await self.token()
@@ -139,6 +139,7 @@ class EbayFetcher(Fetcher):
                             continue
                         candidate = CandidatePhoto(
                             set_id=set_id,
+                            fetch_id=fetch_id,
                             phash=PHash.from_image(image_bytes),
                             source=self.SOURCE,
                             source_url=summary.item_web_url,

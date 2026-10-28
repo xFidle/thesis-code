@@ -17,6 +17,7 @@ logger = logging.getLogger(__name__)
 
 class Source(StrEnum):
     EBAY = "EBAY"
+    YOUTUBE = "YOUTUBE"
 
 
 class Decision(StrEnum):
@@ -28,6 +29,7 @@ class CandidatePhoto(BaseModel, frozen=True):
     """Fetched photo not yet saved to database. Needs deduplication process to be conducted."""
 
     set_id: str
+    fetch_id: str
     phash: PHash
     source: Source
     source_url: HttpUrl
@@ -36,6 +38,7 @@ class CandidatePhoto(BaseModel, frozen=True):
     def to_photo(self, discarded: bool = False) -> Photo:
         return Photo(
             set_id=self.set_id,
+            fetch_id=self.fetch_id,
             phash=self.phash,
             source=self.source,
             source_url=self.source_url,
@@ -56,7 +59,7 @@ class Fetcher(ABC):
     _calls_per_set: int
 
     @abstractmethod
-    async def fetch(self, set_id: str) -> list[CandidatePhoto]:
+    async def fetch(self, set_id: str, fetch_id: str) -> list[CandidatePhoto]:
         """
         Contract every fetcher implements: download batch of images from given source for given set_id.
         Cleaning up photos and selecting representative ones does not belong to its responsibilities
@@ -73,10 +76,23 @@ class Fetcher(ABC):
         return calls >= self._calls_per_set
 
 
+class Fetch(BaseModel, frozen=True):
+    """Model describing metadata about fetched photos batch."""
+
+    set_id: str
+    fetcher: str
+    added: int
+    discarded: int
+
+    id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    fetched_at: datetime = Field(default_factory=lambda: datetime.now(tz=UTC))
+
+
 class Photo(BaseModel, frozen=True):
     """Fetched photo. Model represents one that will eventually land to database."""
 
     set_id: str
+    fetch_id: str
     phash: PHash
     source: Source
     source_url: HttpUrl
@@ -85,7 +101,14 @@ class Photo(BaseModel, frozen=True):
     decision: Decision | None = Field(default=None)
     discarded: bool = Field(default=False)
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
-    fetched_at: datetime = Field(default_factory=lambda: datetime.now(tz=UTC))
+
+
+@dataclass
+class FetchTransaction:
+    """Transactional model containing both photos and their associated fetch record."""
+
+    fetch: Fetch
+    photos: list[Photo]
 
 
 async def dedup(candidates: list[CandidatePhoto], already_fetched: list[Photo]) -> tuple[list[Photo], list[Photo]]:

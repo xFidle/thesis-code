@@ -5,54 +5,56 @@ import sqlite3
 from collections import Counter
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from datetime import UTC, datetime
 from pathlib import Path
 
 import aiosqlite
 from pydantic import BaseModel
 
-from collector.contract import Decision, Photo
+from collector.contract import Decision, FetchTransaction, Photo
 
 
 class DatabaseConfig(BaseModel):
-    path: Path
-    init_script: Path
+    path: str
+    init_script: str
 
     @classmethod
     def load_from_env(cls) -> DatabaseConfig:
-        path = Path(os.environ["COLLECTOR_DB_PATH"])
-        init_script = Path(os.environ["COLLECTOR_DB_INIT_SCRIPT"])
+        path = os.environ["COLLECTOR_DB_PATH"]
+        init_script = Path(os.environ["COLLECTOR_DB_INIT_SCRIPT"]).read_text()
         return DatabaseConfig(path=path, init_script=init_script)
 
 
 @asynccontextmanager
 async def create_database_connection(cfg: DatabaseConfig) -> AsyncGenerator[aiosqlite.Connection]:
-    cfg.path.parent.mkdir(exist_ok=True, parents=True)
+    Path(cfg.path).parent.mkdir(exist_ok=True, parents=True)
     conn = await aiosqlite.connect(cfg.path)
     conn.row_factory = sqlite3.Row
     await conn.execute("PRAGMA foreign_keys = ON")
-    await conn.executescript(cfg.init_script.read_text())
+    await conn.executescript(cfg.init_script)
     try:
         yield conn
     finally:
         await conn.close()
 
 
-async def record_fetch(conn: aiosqlite.Connection, set_id: str, fetcher: str, photos: list[Photo]) -> None:
-    discarded = sum(p.discarded for p in photos)
+async def record_fetch(conn: aiosqlite.Connection, transaction: FetchTransaction) -> None:
     async with conn.execute(
-        "INSERT INTO fetches (set_id, fetcher, added, discarded, fetched_at) VALUES (?, ?, ?, ?, ?) RETURNING id",
-        (set_id, fetcher, len(photos) - discarded, discarded, datetime.now(tz=UTC).isoformat()),
+        """
+        INSERT INTO fetches 
+            (id, set_id, fetcher, added, discarded, fetched_at) 
+        VALUES (:id, :set_id, :fetcher, :added, :discarded, :fetched_at)
+        """,
+        transaction.fetch.model_dump(mode="json"),
     ) as cursor:
-        row = await cursor.fetchall()
+        _ = await cursor.fetchall()
 
     await conn.executemany(
         """
         INSERT OR IGNORE INTO photos
-            (id, fetch_id, set_id, source, phash, source_url, photo_url, decision, discarded, fetched_at)
-        VALUES (:id, :fetch_id, :set_id, :source, :phash, :source_url, :photo_url, :decision, :discarded, :fetched_at)
+            (id, fetch_id, set_id, source, phash, source_url, photo_url, decision, discarded)
+        VALUES (:id, :fetch_id, :set_id, :source, :phash, :source_url, :photo_url, :decision, :discarded)
         """,
-        [{**p.model_dump(mode="json", context="db"), "fetch_id": next(iter(row))[0]} for p in photos],
+        [p.model_dump(mode="json", context="db") for p in transaction.photos],
     )
     await conn.commit()
 
@@ -68,7 +70,11 @@ async def fetch_counts(conn: aiosqlite.Connection, set_id: str) -> Counter[str]:
 
 async def photos_for_set(conn: aiosqlite.Connection, set_id: str) -> list[Photo]:
     async with conn.execute(
-        "SELECT * FROM photos WHERE set_id = ? ORDER BY fetched_at",
+        """
+        SELECT p.id, p.set_id, p.fetch_id, p.phash, p.source, p.source_url, p.photo_url, p.decision, p.discarded
+        FROM photos p JOIN fetches f ON p.fetch_id = f.id
+        WHERE p.set_id = ? ORDER by f.fetched_at, p.rowid
+        """,
         (set_id,),
     ) as cursor:
         rows = await cursor.fetchall()
@@ -82,10 +88,10 @@ async def set_decision(conn: aiosqlite.Connection, photo_id: str, decision: Deci
     ) as cursor:
         row = await cursor.fetchall()
     await conn.commit()
-    return Photo.model_validate(next(iter(row)))
+    return Photo.model_validate(dict(next(iter(row))))
 
 
-async def count_decisions(conn: aiosqlite.Connection, set_id: str, decision: Decision) -> int:
+async def count_decisions(conn: aiosqlite.Connection, set_id: str, decision: Decision | None) -> int:
     async with conn.execute(
         "SELECT count(*) FROM photos WHERE set_id = ? AND decision = ?",
         (set_id, decision),
