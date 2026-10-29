@@ -7,7 +7,7 @@ import pytest
 from pytest_mock import MockerFixture
 
 from collector.request import RetriesConfig, with_retries
-from tests._types import HTTPErrorFactory, RetriesConfigFactory
+from tests._helpers import http_error, retries_config
 
 
 # ========
@@ -37,12 +37,7 @@ def sleeper(mocker: MockerFixture) -> AsyncMock:
     ],
     ids=["retry", "non_retry"],
 )
-async def test_with_retries_only_retries_retryable_codes(
-    code: HTTPStatus,
-    mocker: MockerFixture,
-    http_error: HTTPErrorFactory,
-    retries_config: RetriesConfigFactory,
-) -> None:
+async def test_with_retries_only_retries_retryable_codes(code: HTTPStatus, mocker: MockerFixture) -> None:
     cfg = retries_config()
     should_retry = code in cfg.retryable_codes
 
@@ -54,12 +49,7 @@ async def test_with_retries_only_retries_retryable_codes(
     assert func.call_count == attempts
 
 
-async def test_with_retries_follows_backoff_schedule(
-    mocker: MockerFixture,
-    sleeper: AsyncMock,
-    http_error: HTTPErrorFactory,
-    retries_config: RetriesConfigFactory,
-) -> None:
+async def test_with_retries_follows_backoff_schedule(mocker: MockerFixture, sleeper: AsyncMock) -> None:
     cfg = retries_config(retry_interval=1.0, max_attempts=5)
 
     func = mocker.AsyncMock(side_effect=http_error())
@@ -75,12 +65,7 @@ async def test_with_retries_follows_backoff_schedule(
     [1, 2, 3],
     ids=["first", "second", "third"],
 )
-async def test_with_retries_success_after_nth_try(
-    success: int,
-    mocker: MockerFixture,
-    http_error: HTTPErrorFactory,
-    retries_config: RetriesConfigFactory,
-) -> None:
+async def test_with_retries_success_after_nth_try(success: int, mocker: MockerFixture) -> None:
     cfg = retries_config()
     side_effect: list[httpx.HTTPStatusError | str] = [http_error()] * (cfg.max_attempts - 1)
     side_effect.insert(success - 1, "ok")

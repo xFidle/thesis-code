@@ -3,7 +3,7 @@ from __future__ import annotations
 import functools
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
-from typing import Any, Generic, TypeAlias, TypeVar, cast
+from typing import Any, ClassVar, Generic, TypeAlias, TypeVar, cast
 
 import numpy as np
 import numpy.typing as npt
@@ -142,6 +142,8 @@ class RestingPose:
 class LEGOModel:
     """One LEGO Model loaded via loader. It can be composed of multiple submodels."""
 
+    MIN_PARTS: ClassVar[int] = 15
+
     def __init__(self, parts: list[LEGOPart]) -> None:
         self.parts = parts
         self.bbox = BoundingBox.from_many_boxes([p.bbox for p in parts])
@@ -259,5 +261,5 @@ class LEGOModel:
         """Divide original model into submodels using `cluster` method. Keep only those that have at least `keep_ratio` parts of biggest submodel."""
         submodels = self.cluster(margin_ratio)
         largest = max(len(m.parts) for m in submodels)
-        to_keep = {m for m in submodels if len(m.parts) >= keep_ratio * largest and len(m.parts) >= 15}
+        to_keep = {m for m in submodels if len(m.parts) >= keep_ratio * largest and len(m.parts) >= self.MIN_PARTS}
         return to_keep, submodels - to_keep

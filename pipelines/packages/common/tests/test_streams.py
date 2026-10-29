@@ -86,10 +86,10 @@ def test_silence_restores_the_descriptor_even_when_the_block_raises(capfd: pytes
         ),
     ],
     ids=[
-        "no-regex-logs-every-line",
-        "no-regex-drops-blank-lines",
-        "one-group-logs-the-group-and-drops-misses",
-        "two-groups-take-the-level-from-the-line",
+        "no_regex_logs_every_line",
+        "no_regex_drops_blank_lines",
+        "one_group_logs_the_group_and_drops_misses",
+        "two_groups_take_the_level_from_the_line",
     ],
 )
 def test_capture_turns_written_lines_into_records(

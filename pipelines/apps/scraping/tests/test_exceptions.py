@@ -8,7 +8,7 @@ from scraping.exceptions import (
     HTMLNodeNotFound,
     HTMLTextFormatError,
 )
-from tests.conftest import TagFactory
+from tests._helpers import tag
 
 
 # ===========
@@ -17,11 +17,11 @@ from tests.conftest import TagFactory
 @pytest.mark.parametrize(
     ("error", "expected"),
     [
-        pytest.param(HTMLNodeNotFound(None, "a.title"), "nodes existance"),
-        pytest.param(HTMLMalformedError("no parent row"), "nodes relations"),
-        pytest.param(HTMLTextFormatError("cannot parse id"), "text format"),
+        (HTMLNodeNotFound(None, "a.title"), "nodes existance"),
+        (HTMLMalformedError("no parent row"), "nodes relations"),
+        (HTMLTextFormatError("cannot parse id"), "text format"),
     ],
-    ids=["node-not-found", "malformed", "text-format"],
+    ids=["node_not_found", "malformed", "text_format"],
 )
 def test_error_names_the_violated_assumption_in_plain_words(error: HTMLError, expected: str) -> None:
     assert str(error).startswith(f"Assumptions about HTML {expected} were not met: ")
@@ -37,11 +37,11 @@ def test_node_not_found_without_a_scope_points_at_the_whole_document() -> None:
 @pytest.mark.parametrize(
     ("scope", "expected"),
     [
-        pytest.param('<div id="main" class="wide">', "div#main"),
-        pytest.param('<div class="row wide">', "div.row.wide"),
-        pytest.param("<div>", "div"),
+        ('<div id="main" class="wide">', "div#main"),
+        ('<div class="row wide">', "div.row.wide"),
+        ("<div>", "div"),
     ],
-    ids=["with-id", "with-classes", "bare"],
+    ids=["with_id", "with_classes", "bare"],
 )
-def test_node_not_found_describes_the_scope_it_searched(scope: str, expected: str, tag: TagFactory) -> None:
+def test_node_not_found_describes_the_scope_it_searched(scope: str, expected: str) -> None:
     assert str(HTMLNodeNotFound(tag(scope), "a.title")).endswith(f"'a.title' not found under {expected}")

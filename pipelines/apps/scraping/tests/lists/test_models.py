@@ -3,7 +3,7 @@ from __future__ import annotations
 import pytest
 
 from scraping.lists.models import ScrapeMetadata, ScrapeResult
-from tests.conftest import CatalogFactory, OverviewFactory
+from tests._helpers import catalog, overview
 
 
 # ===========================
@@ -15,7 +15,7 @@ from tests.conftest import CatalogFactory, OverviewFactory
         (10, 3, 0.3),
         (0, 0, 0.0),
     ],
-    ids=["some-skipped", "nothing-seen"],
+    ids=["some_skipped", "nothing_seen"],
 )
 def test_skip_rate_is_the_skipped_share_of_seen(seen: int, skipped: int, expected: float) -> None:
     metadata = ScrapeMetadata(seen=seen, kept=seen - skipped, skipped=skipped)
@@ -46,9 +46,7 @@ def test_adding_default_results_does_nothing(metadata: ScrapeMetadata) -> None:
 # =======================
 # `ScrapeResult.summary`
 # =======================
-def test_summary_reports_duplicates_and_a_percentage_skip_rate(
-    overview: OverviewFactory, catalog: CatalogFactory
-) -> None:
+def test_summary_reports_duplicates_and_a_percentage_skip_rate() -> None:
     c = catalog(overview("75192"), overview("75192"), overview("10179"))
     result = ScrapeResult(c, ScrapeMetadata(seen=10, kept=7, skipped=3))
     assert result.summary == "seen=10 kept=7 skipped=3 duplicates=1 unique=2 skip_rate=30.0%"

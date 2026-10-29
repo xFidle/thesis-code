@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Callable
-from typing import Protocol
 from unittest.mock import Mock
 
 import pytest
@@ -11,75 +9,44 @@ from scraping.exceptions import HTMLError, HTMLMalformedError, HTMLNodeNotFound,
 from scraping.lists.models import ScrapeMetadata
 from scraping.lists.sources.mecabricks import MecabricksSource
 from scraping.models import SourceName
-from tests.conftest import SoupFactory, TagFactory
-
-_SRC = MecabricksSource
+from tests._helpers import soup, tag
 
 
-# ========
-# fixtures
-# ========
-class GridFactory(Protocol):
-    def __call__(self, *cards: str, list_id: str = ...) -> str: ...
+# =======
+# helpers
+# =======
+def grid(*cards: str, list_id: str = MecabricksSource.Selectors.LIST_ID) -> str:
+    return f"<ul id={list_id}>{''.join(cards)}</ul>"
 
 
-class CardFactory(Protocol):
-    def __call__(self, set_id: str, name: str, href: str, id_class: str = ..., title_class: str = ...) -> str: ...
+def reference(set_id: str) -> str:
+    return f'<div class="{MecabricksSource.Selectors.ID_CLASS}">{set_id}</div>'
 
 
-class SessionFactory(Protocol):
-    def __call__(self, *pages: str, beyond: str) -> Mock: ...
+def title(name: str, href: str | None = None) -> str:
+    text = name if href is None else f'<a href="{href}">{name}</a>'
+    return f'<div class="{MecabricksSource.Selectors.TITLE_CLASS}">{text}</div>'
 
 
-@pytest.fixture
-def grid() -> GridFactory:
-
-    def _make(*cards: str, list_id: str = _SRC.Selectors.LIST_ID) -> str:
-        return f"<ul id={list_id}>{''.join(cards)}</ul>"
-
-    return _make
+def card(set_id: str, name: str, href: str) -> str:
+    return f"<li>{reference(set_id)}{title(name, href)}</li>"
 
 
-@pytest.fixture
-def card() -> CardFactory:
+def session(*pages: str, beyond: str) -> Mock:
+    by_url = {MecabricksSource.URL.format(page=page): html for page, html in enumerate(pages, start=1)}
 
-    def _make(
-        set_id: str,
-        name: str,
-        href: str,
-        id_class: str = _SRC.Selectors.ID_CLASS,
-        title_class: str = _SRC.Selectors.TITLE_CLASS,
-    ) -> str:
-        return (
-            "<li>"
-            f'<div class="{id_class}">{set_id}</div>'
-            f'<div class="{title_class}"><a href="{href}">{name}</a></div>'
-            "</li>"
-        )
+    def get(url: str) -> Mock:
+        return Mock(text=by_url.get(url, beyond))
 
-    return _make
-
-
-@pytest.fixture
-def session() -> SessionFactory:
-
-    def _make(*pages: str, beyond: str) -> Mock:
-        by_url = {_SRC.URL.format(page=page): html for page, html in enumerate(pages, start=1)}
-
-        def get(url: str) -> Mock:
-            return Mock(text=by_url.get(url, beyond))
-
-        session = Mock(spec=requests.Session)
-        session.get.side_effect = get
-        return session
-
-    return _make
+    session = Mock(spec=requests.Session)
+    session.get.side_effect = get
+    return session
 
 
 # ==============================
 # `MecabricksSource._extract`
 # ==============================
-def test_extract_builds_a_catalog_from_the_models_grid(soup: SoupFactory, grid: GridFactory, card: CardFactory) -> None:
+def test_extract_builds_a_catalog_from_the_models_grid() -> None:
     markup = grid(
         card("75192", name="Millennium Falcon", href="/en/models/75192-millennium-falcon"),
         card("10179-1", name="Ultimate Collector's Millennium Falcon", href="/en/models/10179-ucs-falcon"),
@@ -97,7 +64,7 @@ def test_extract_builds_a_catalog_from_the_models_grid(soup: SoupFactory, grid: 
     assert result.metadata == ScrapeMetadata(seen=2, kept=2, skipped=0)
 
 
-def test_model_urls_are_rewritten_to_workshop_urls(soup: SoupFactory, grid: GridFactory, card: CardFactory) -> None:
+def test_model_urls_are_rewritten_to_workshop_urls() -> None:
     markup = grid(
         card("75192", name="Millennium Falcon", href="/en/models/75192-millennium-falcon"),
     )
@@ -105,33 +72,25 @@ def test_model_urls_are_rewritten_to_workshop_urls(soup: SoupFactory, grid: Grid
     assert result.catalog.sets[0].url == "/en/workshop/75192-millennium-falcon"
 
 
-def test_a_missing_grid_raises(soup: SoupFactory, grid: GridFactory, card: CardFactory) -> None:
+def test_a_missing_grid_raises() -> None:
     markup = grid(list_id="grid_67")
     with pytest.raises(HTMLNodeNotFound):
         _ = MecabricksSource()._extract(soup(markup))
 
 
-_MALFORMED_CARDS: list[Callable[[CardFactory], str]] = [
-    lambda card: card("Custom set", name="Custom set", href="/en/models/custom-set"),
-    lambda _: '<li><div class="title"><a href="/en/models/x">Falcon</a></div></li>',
-    lambda _: '<li><div class="reference">75192</div></li>',
-    lambda _: '<li><div class="reference">75192</div><div class="title">Falcon</div></li>',
-    lambda _: (
-        '<li><div class="reference">75192</div><div class="reference">10179</div>'
-        '<div class="title"><a href="/en/models/x">Falcon</a></div></li>'
-    ),
-]
-
-
 @pytest.mark.parametrize(
-    ("make_card"),
-    _MALFORMED_CARDS,
-    ids=["unparsable-reference", "no-reference", "no-title", "title-without-anchor", "two-references"],
+    ("malformed_card"),
+    [
+        card("Custom set", name="Custom set", href="/en/models/custom-set"),
+        f"<li>{title('Falcon', href='/en/models/x')}</li>",
+        f"<li>{reference('75192')}</li>",
+        f"<li>{reference('75192')}{title('Falcon')}</li>",
+        f"<li>{reference('75192')}{reference('10179')}{title('Falcon', href='/en/models/x')}</li>",
+    ],
+    ids=["unparsable_reference", "no_reference", "no_title", "title_without_anchor", "two_references"],
 )
-def test_malformed_card_is_skipped(
-    make_card: Callable[[CardFactory], str], soup: SoupFactory, grid: GridFactory, card: CardFactory
-) -> None:
-    markup = grid(make_card(card))
+def test_malformed_card_is_skipped(malformed_card: str) -> None:
+    markup = grid(malformed_card)
     result = MecabricksSource()._extract(soup(markup))
     assert len(result.catalog.sets) == 0
     assert result.metadata == ScrapeMetadata(seen=1, kept=0, skipped=1)
@@ -140,7 +99,7 @@ def test_malformed_card_is_skipped(
 # ============================
 # `MecabricksSource._soups`
 # ============================
-def test_soups_stops_at_the_first_empty_grid(grid: GridFactory, card: CardFactory, session: SessionFactory) -> None:
+def test_soups_stops_at_the_first_empty_grid() -> None:
     pages = [
         grid(card("75192", name="Millennium Falcon", href="/en/models/75192-millennium-falcon")),
         grid(card("10179-1", name="Ultimate Collector's Millennium Falcon", href="/en/models/10179-ucs-falcon")),
@@ -150,15 +109,15 @@ def test_soups_stops_at_the_first_empty_grid(grid: GridFactory, card: CardFactor
     assert len(soups) == len(pages)
 
 
-def test_soups_pages_past_the_first_batch(grid: GridFactory, card: CardFactory, session: SessionFactory) -> None:
-    n = _SRC.Config.MAX_CONCURRENCY + 2
+def test_soups_pages_past_the_first_batch() -> None:
+    n = MecabricksSource.Config.MAX_CONCURRENCY + 2
     pages = [grid(card("75192", name="Millennium Falcon", href="/en/models/75192-millennium-falcon")) for _ in range(n)]
     mock_session = session(*pages, beyond=grid())
     soups = list(MecabricksSource()._soups(mock_session))
     assert len(soups) == n
 
 
-def test_soups_raises_when_a_page_has_no_grid(session: SessionFactory) -> None:
+def test_soups_raises_when_a_page_has_no_grid() -> None:
     mock_session = session(beyond="<html><body></body></html>")
     with pytest.raises(HTMLNodeNotFound):
         _ = list(MecabricksSource()._soups(mock_session))
@@ -177,7 +136,7 @@ def test_soups_raises_when_a_page_has_no_grid(session: SessionFactory) -> None:
     ],
     ids=["none", "two"],
 )
-def test_select_exactly_one_rejects_any_other_count(markup: str, expected: type[HTMLError], tag: TagFactory) -> None:
+def test_select_exactly_one_rejects_any_other_count(markup: str, expected: type[HTMLError]) -> None:
     with pytest.raises(expected):
         _ = MecabricksSource()._select_exactly_one(tag(markup), "span.reference")
 
@@ -192,7 +151,7 @@ def test_select_exactly_one_rejects_any_other_count(markup: str, expected: type[
         ("10179-1", "10179"),
         ("10179 - 1", "10179"),
     ],
-    ids=["plain", "dashed-variant", "spaced-variant"],
+    ids=["plain", "dashed_variant", "spaced_variant"],
 )
 def test_reference_parses_into_a_set_id(text: str, id: str) -> None:
     assert MecabricksSource()._resolve_set_id(text) == id
@@ -207,7 +166,7 @@ def test_reference_parses_into_a_set_id(text: str, id: str) -> None:
         "75192-1-2",
         "#75192",
     ],
-    ids=["empty", "text", "trailing-dash", "two-variants", "hash-prefixed"],
+    ids=["empty", "text", "trailing_dash", "two_variants", "hash_prefixed"],
 )
 def test_reference_rejects_other_formats(text: str) -> None:
     with pytest.raises(HTMLTextFormatError):

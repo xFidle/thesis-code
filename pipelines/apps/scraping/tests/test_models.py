@@ -10,14 +10,13 @@ from scraping.models import (
     SourceName,
     convert_results_to_catalog,
 )
-
-from .conftest import CatalogFactory, OverviewFactory
+from tests._helpers import catalog, overview
 
 
 # ============================
 # `convert_results_to_catalog`
 # ============================
-def test_convert_results_counts_rows_and_distinct_ids(overview: OverviewFactory) -> None:
+def test_convert_results_counts_rows_and_distinct_ids() -> None:
     results = [
         overview(id="75192", source=SourceName.SEYMOURIA_LDR),
         overview(id="75192", source=SourceName.EUROBRICKS_LDR),
@@ -35,7 +34,7 @@ def test_convert_results_of_nothing_is_the_default() -> None:
 # =====================
 # `SetsCatalog.__add__`
 # =====================
-def test_merge_concatenates_rows_and_recomputes_counts(overview: OverviewFactory, catalog: CatalogFactory) -> None:
+def test_merge_concatenates_rows_and_recomputes_counts() -> None:
     left = catalog(overview("75192"), overview("10179"))
     right = catalog(overview("75192"))
     merged = left + right
@@ -46,11 +45,9 @@ def test_merge_concatenates_rows_and_recomputes_counts(overview: OverviewFactory
 @pytest.mark.parametrize(
     ("ids"),
     [[], ["75192", "10179"]],
-    ids=["empty", "two-sets"],
+    ids=["empty", "two_sets"],
 )
-def test_merging_with_the_default_catalog_does_nothing(
-    ids: list[str], overview: OverviewFactory, catalog: CatalogFactory
-) -> None:
+def test_merging_with_the_default_catalog_does_nothing(ids: list[str]) -> None:
     c = catalog(*[overview(id) for id in ids])
     assert c + SetsCatalog.default() == c
 
@@ -58,7 +55,7 @@ def test_merging_with_the_default_catalog_does_nothing(
 # =====================
 # `SetsCatalog.to_dict`
 # =====================
-def test_to_dict_omits_missing_urls_but_keeps_zero_counts(overview: OverviewFactory, catalog: CatalogFactory) -> None:
+def test_to_dict_omits_missing_urls_but_keeps_zero_counts() -> None:
     c = catalog(overview("75192"), overview("10179", url="http://x/10179"))
     payload = c._to_dict()
     assert payload["total_count"] == 2
@@ -101,7 +98,7 @@ def test_from_dict_rejects_an_unknown_source() -> None:
 # =======================
 # `save / load` roundtrip
 # =======================
-def test_save_then_load_round_trips_through_ascii_json(tmp_path: Path, overview: OverviewFactory) -> None:
+def test_save_then_load_round_trips_through_ascii_json(tmp_path: Path) -> None:
     sets = [
         overview("10182", name="Café Corner", source=SourceName.MECABRICKS),
         overview("75192", url="http://x/75192", source=SourceName.MECABRICKS),

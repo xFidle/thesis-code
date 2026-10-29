@@ -7,7 +7,7 @@ from typing_extensions import override
 
 from scraping.download.downloader import Downloader, Registry, get_downloader_by_name
 from scraping.download.models import DownloadMetadata
-from tests.conftest import DEFAULT_SOURCE, CatalogFactory, OverviewFactory
+from tests._helpers import DEFAULT_SOURCE, catalog, overview
 
 
 class StubDownloader(Downloader, register=False):
@@ -27,7 +27,7 @@ class StubDownloader(Downloader, register=False):
         True,
         False,
     ],
-    ids=["registered", "opted-out"],
+    ids=["registered", "opted_out"],
 )
 def test_a_subclass_registers_itself_unless_it_opts_out(registered: bool, registry: Registry) -> None:
     class ChildDownloader(StubDownloader, register=registered):
@@ -47,9 +47,7 @@ def test_a_subclass_registers_itself_unless_it_opts_out(registered: bool, regist
 # =======================
 
 
-def test_a_downloader_indexes_the_catalog_it_was_given_by_set_id(
-    overview: OverviewFactory, catalog: CatalogFactory
-) -> None:
+def test_a_downloader_indexes_the_catalog_it_was_given_by_set_id() -> None:
     sets = [overview("75192"), overview("10179")]
     downloader = StubDownloader(catalog(*sets), None)
     assert downloader.catalog_as_dict == {"75192": sets[0], "10179": sets[1]}

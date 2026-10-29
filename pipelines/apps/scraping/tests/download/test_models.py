@@ -20,7 +20,7 @@ _LOGGER = logging.LoggerAdapter(logging.getLogger(__name__))
         (Counter({"HTTPError": 4}), 4),
         (Counter({"HTTPError": 4, "TimeoutError": 2, "OSError": 1}), 7),
     ],
-    ids=["nothing-failed", "one-kind", "several-kinds"],
+    ids=["nothing_failed", "one_kind", "several_kinds"],
 )
 def test_failures_sum_every_kind_of_failure(failure_kinds: Counter[str], expected: int) -> None:
     metadata = DownloadMetadata(total=10, successes=3, failure_kinds=failure_kinds)
@@ -38,7 +38,7 @@ def test_failures_sum_every_kind_of_failure(failure_kinds: Counter[str], expecte
         (0, Counter({"HTTPError": 3}), 0, 0.0),
         (0, Counter[str](), 10, 0.0),
     ],
-    ids=["some-failed", "all-succeeded", "all-failed", "nothing-attempted"],
+    ids=["some_failed", "all_succeeded", "all_failed", "nothing_attempted"],
 )
 def test_success_percent_is_the_success_share_of_attempted(
     successes: int, failure_kinds: Counter[str], not_attempted: int, expected: float
@@ -75,7 +75,7 @@ def test_success_percent_is_the_success_share_of_attempted(
             ),
         ),
     ],
-    ids=["with-failures", "nothing-failed", "several-kinds-worst-first"],
+    ids=["with_failures", "nothing_failed", "several_kinds_worst_first"],
 )
 def test_summary_reports_every_counter_and_orders_failure_kinds_by_how_often_they_happened(
     successes: int, failure_kinds: Counter[str], not_attempted: int, expected: str

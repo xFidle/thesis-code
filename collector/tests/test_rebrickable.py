@@ -7,7 +7,7 @@ from pytest_httpx import HTTPXMock
 
 from collector.rebrickable import RebrickableCredentials, _candidates_ids, fetch_reference_image
 from collector.request import NetworkClient
-from tests._types import RetriesConfigFactory
+from tests._helpers import retries_config
 
 SET_ID = "1234"
 
@@ -31,12 +31,9 @@ def test_candidates_are_properly_generated() -> None:
 # `fetch_reference_image`
 # =======================
 async def test_fetch_reference_image_raises_after_all_tries(
-    credentials: RebrickableCredentials,
-    httpx_mock: HTTPXMock,
-    retries_config: RetriesConfigFactory,
-    httpx_client: httpx.AsyncClient,
+    credentials: RebrickableCredentials, httpx_mock: HTTPXMock, httpx_client: httpx.AsyncClient
 ) -> None:
-    for candidate in _candidates_ids(SET_ID, 3):
+    for candidate in ["1234-1", "1234-2", "1234-3"]:
         httpx_mock.add_response(
             status_code=HTTPStatus.NOT_FOUND,
             url=f"https://rebrickable.com/api/v3/lego/sets/{candidate}/",
@@ -54,13 +51,9 @@ async def test_fetch_reference_image_raises_after_all_tries(
     ids=["first", "second", "third"],
 )
 async def test_fetch_reference_image_success_after_nth_try(
-    success: int,
-    credentials: RebrickableCredentials,
-    httpx_mock: HTTPXMock,
-    retries_config: RetriesConfigFactory,
-    httpx_client: httpx.AsyncClient,
+    success: int, credentials: RebrickableCredentials, httpx_mock: HTTPXMock, httpx_client: httpx.AsyncClient
 ) -> None:
-    for i, candidate in enumerate(_candidates_ids(SET_ID, 3)):
+    for i, candidate in enumerate(["1234-1", "1234-2", "1234-3"]):
         if i + 1 == success:
             httpx_mock.add_response(
                 status_code=HTTPStatus.OK,

@@ -10,7 +10,7 @@ from typing_extensions import override
 
 from scraping.lists.models import ScrapeMetadata, ScrapeResult
 from scraping.lists.source import Registry, Source, get_source_by_name
-from tests.conftest import DEFAULT_SOURCE, DUMMY_URL, CatalogFactory, OverviewFactory
+from tests._helpers import DEFAULT_SOURCE, DUMMY_URL, catalog, overview
 
 
 def _session(*pages: str) -> Mock:
@@ -30,7 +30,7 @@ def _session(*pages: str) -> Mock:
         True,
         False,
     ],
-    ids=["registered", "opted-out"],
+    ids=["registered", "opted_out"],
 )
 def test_a_subclass_registers_itself_unless_it_opts_out(registerd: bool, registry: Registry) -> None:
     class ChildSource(Source, register=registerd):
@@ -49,7 +49,7 @@ def test_a_subclass_registers_itself_unless_it_opts_out(registerd: bool, registr
 # ================
 # `Source.scrape`
 # ================
-def test_scrape_folds_one_result_per_page(overview: OverviewFactory, catalog: CatalogFactory) -> None:
+def test_scrape_folds_one_result_per_page() -> None:
     pages = [
         ScrapeResult(catalog(overview("75192"), overview("10179")), ScrapeMetadata(seen=5, kept=2, skipped=3)),
         ScrapeResult(catalog(overview("75192")), ScrapeMetadata(seen=4, kept=1, skipped=3)),

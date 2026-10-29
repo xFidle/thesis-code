@@ -1,13 +1,13 @@
 import datetime
 import uuid
 from collections.abc import AsyncGenerator
-from typing import Protocol
+from pathlib import Path
 
 import aiosqlite
 import pytest
 from pydantic import HttpUrl
 
-from collector.contract import Decision, Fetch, FetchTransaction, Photo, Source
+from collector.contract import Decision, Fetch, FetchTransaction, Photo
 from collector.db import (
     DatabaseConfig,
     count_decisions,
@@ -20,143 +20,77 @@ from collector.db import (
 from collector.phash import PHash
 
 SET_ID = "1234"
-INIT_SCRIPT = """
-    CREATE TABLE IF NOT EXISTS fetches (
-        id         TEXT PRIMARY KEY,
-        set_id     TEXT NOT NULL,
-        fetcher    TEXT NOT NULL,
-        added      INTEGER NOT NULL,
-        discarded  INTEGER NOT NULL,
-        fetched_at TEXT NOT NULL
-    );
+BOOTSTRAP_SQL = Path(__file__).parents[1] / "data" / "bootstrap.sql"
 
-    CREATE TABLE IF NOT EXISTS photos (
-        id         TEXT PRIMARY KEY,
-        fetch_id   TEXT NOT NULL REFERENCES fetches (id),
-        set_id     TEXT NOT NULL,
-        phash      INTEGER NOT NULL,
-        source     TEXT NOT NULL,
-        source_url TEXT NOT NULL,
-        photo_url  TEXT NOT NULL,
-        decision   TEXT,
-        discarded  INTEGER NOT NULL DEFAULT 0,
-        CONSTRAINT unique_photo UNIQUE (set_id, photo_url),
-        CONSTRAINT valid_source CHECK (source IN ('EBAY', 'YOUTUBE')),
-        CONSTRAINT valid_decision CHECK (decision IN ('accepted', 'rejected'))
-    );
-"""
+
+# =======
+# helpers
+# =======
+def database_config(path: str = ":memory:") -> DatabaseConfig:
+    return DatabaseConfig(path=path, init_script=BOOTSTRAP_SQL.read_text())
+
+
+def fetch(
+    added: int,
+    discarded: int,
+    id: str | None = None,
+    set_id: str = SET_ID,
+    fetcher: str = "EBAY_US",
+    fetched_at: datetime.datetime | None = None,
+) -> Fetch:
+    id = id or str(uuid.uuid4())
+    fetched_at = fetched_at or datetime.datetime.now(tz=datetime.UTC)
+    return Fetch(
+        id=id,
+        set_id=set_id,
+        fetcher=fetcher,
+        added=added,
+        discarded=discarded,
+        fetched_at=fetched_at,
+    )
+
+
+def photo(
+    fetch_id: str,
+    id: str | None = None,
+    set_id: str = SET_ID,
+    fetcher: str = "EBAY_US",
+    phash: int = 0,
+    decision: Decision | None = None,
+) -> Photo:
+    id = id or str(uuid.uuid4())
+    return Photo(
+        id=id,
+        fetch_id=fetch_id,
+        set_id=set_id,
+        phash=PHash(phash),
+        fetcher=fetcher,
+        decision=decision,
+        source_url=HttpUrl("https://www.example.com/listing"),
+        photo_url=HttpUrl(f"https://www.example.com/{id}.png"),
+    )
 
 
 # ========
 # fixtures
 # ========
-class DatabaseConfigFactory(Protocol):
-    def __call__(self, path: str = ..., init_script: str = ...) -> DatabaseConfig: ...
-
-
-class FetchFactory(Protocol):
-    def __call__(
-        self,
-        added: int,
-        discarded: int,
-        id: str = ...,
-        set_id: str = ...,
-        source: Source = ...,
-        fetched_at: datetime.datetime = ...,
-    ) -> Fetch: ...
-
-
-class PhotoFactory(Protocol):
-    def __call__(
-        self,
-        fetch_id: str,
-        id: str = ...,
-        set_id: str = ...,
-        source: Source = ...,
-        phash: PHash = ...,
-        decision: Decision | None = ...,
-    ) -> Photo: ...
-
-
 @pytest.fixture
-def database_config() -> DatabaseConfigFactory:
-    def _make(path: str = ":memory:", init_script: str = INIT_SCRIPT) -> DatabaseConfig:
-        return DatabaseConfig(path=path, init_script=init_script)
-
-    return _make
-
-
-@pytest.fixture
-def fetch() -> FetchFactory:
-    default_uuid = str(uuid.uuid4())
-    default_fetched_at = datetime.datetime.now(tz=datetime.UTC)
-
-    def _make(
-        added: int,
-        discarded: int,
-        id: str = default_uuid,
-        set_id: str = SET_ID,
-        source: Source = Source.EBAY,
-        fetched_at: datetime.datetime = default_fetched_at,
-    ) -> Fetch:
-        return Fetch(
-            id=id,
-            set_id=set_id,
-            fetcher=source,
-            added=added,
-            discarded=discarded,
-            fetched_at=fetched_at,
-        )
-
-    return _make
-
-
-@pytest.fixture
-def photo() -> PhotoFactory:
-    default_uuid = str(uuid.uuid4())
-    default_phash = PHash(0)
-
-    def _make(
-        fetch_id: str,
-        id: str = default_uuid,
-        set_id: str = SET_ID,
-        source: Source = Source.EBAY,
-        phash: PHash = default_phash,
-        decision: Decision | None = None,
-    ):
-        return Photo(
-            id=id,
-            fetch_id=fetch_id,
-            set_id=set_id,
-            phash=phash,
-            source=source,
-            decision=decision,
-            source_url=HttpUrl("https://www.example.com/listing"),
-            photo_url=HttpUrl(f"https://www.example.com/{id}.png"),
-        )
-
-    return _make
-
-
-@pytest.fixture
-async def empty_db(database_config: DatabaseConfigFactory) -> AsyncGenerator[aiosqlite.Connection]:
+async def empty_db() -> AsyncGenerator[aiosqlite.Connection]:
     async with create_database_connection(database_config()) as conn:
         yield conn
 
 
 # Used in `record_fetch` test as well to test whether insertions work as intented.
 @pytest.fixture
-async def filled_db(
-    database_config: DatabaseConfigFactory, fetch: FetchFactory, photo: PhotoFactory
-) -> AsyncGenerator[aiosqlite.Connection]:
+async def filled_db() -> AsyncGenerator[aiosqlite.Connection]:
     async with create_database_connection(database_config()) as conn:
         fetch1 = "f1"
         fetched_at1 = datetime.datetime.now(tz=datetime.UTC) - datetime.timedelta(minutes=5)
         transaction1 = FetchTransaction(
-            fetch=fetch(id=fetch1, set_id=SET_ID, source=Source.EBAY, added=4, discarded=0, fetched_at=fetched_at1),
+            fetch=fetch(id=fetch1, set_id=SET_ID, fetcher="EBAY_US", added=4, discarded=0, fetched_at=fetched_at1),
             photos=[
-                photo(fetch_id=fetch1, id="p1", set_id=SET_ID, source=Source.EBAY, decision=Decision.ACCEPTED),
-                photo(fetch_id=fetch1, id="p2", set_id=SET_ID, source=Source.EBAY, decision=Decision.REJECTED),
+                photo(fetch_id=fetch1, id="p1", set_id=SET_ID, fetcher="EBAY_US", decision=Decision.ACCEPTED),
+                photo(fetch_id=fetch1, id="p2", set_id=SET_ID, fetcher="EBAY_US", decision=Decision.REJECTED),
             ],
         )
         await record_fetch(conn, transaction1)
@@ -164,10 +98,10 @@ async def filled_db(
         fetch2 = "f2"
         fetched_at2 = datetime.datetime.now(tz=datetime.UTC) - datetime.timedelta(minutes=10)
         transaction2 = FetchTransaction(
-            fetch=fetch(id=fetch2, set_id=SET_ID, source=Source.YOUTUBE, added=4, discarded=0, fetched_at=fetched_at2),
+            fetch=fetch(id=fetch2, set_id=SET_ID, fetcher="YOUTUBE", added=4, discarded=0, fetched_at=fetched_at2),
             photos=[
-                photo(fetch_id=fetch2, id="p3", set_id=SET_ID, source=Source.YOUTUBE, decision=Decision.ACCEPTED),
-                photo(fetch_id=fetch2, id="p4", set_id=SET_ID, source=Source.YOUTUBE, decision=Decision.REJECTED),
+                photo(fetch_id=fetch2, id="p3", set_id=SET_ID, fetcher="YOUTUBE", decision=Decision.ACCEPTED),
+                photo(fetch_id=fetch2, id="p4", set_id=SET_ID, fetcher="YOUTUBE", decision=Decision.REJECTED),
             ],
         )
         await record_fetch(conn, transaction2)
@@ -181,8 +115,8 @@ async def filled_db(
 async def test_record_fetch(filled_db: aiosqlite.Connection) -> None:
     async with filled_db.execute("SELECT p.id, f.fetcher FROM photos p JOIN fetches f ON p.fetch_id = f.id") as cursor:
         assert {r["id"]: r["fetcher"] for r in await cursor.fetchall()} == {
-            "p1": "EBAY",
-            "p2": "EBAY",
+            "p1": "EBAY_US",
+            "p2": "EBAY_US",
             "p3": "YOUTUBE",
             "p4": "YOUTUBE",
         }
@@ -198,23 +132,23 @@ async def test_fetch_counts_empty(empty_db: aiosqlite.Connection) -> None:
 
 async def test_fetch_counts_filled(filled_db: aiosqlite.Connection) -> None:
     cnt = await fetch_counts(filled_db, SET_ID)
-    assert all(cnt[source] == 1 for source in [Source.EBAY, Source.YOUTUBE])
+    assert all(cnt[source] == 1 for source in ["EBAY_US", "YOUTUBE"])
 
 
-async def test_fetch_counts_ignores_other_sets(filled_db: aiosqlite.Connection, fetch: FetchFactory) -> None:
+async def test_fetch_counts_ignores_other_sets(filled_db: aiosqlite.Connection) -> None:
     await record_fetch(
         filled_db,
-        FetchTransaction(fetch=fetch(id="f3", set_id="9999", source=Source.EBAY, added=0, discarded=0), photos=[]),
+        FetchTransaction(fetch=fetch(id="f3", set_id="9999", fetcher="EBAY_US", added=0, discarded=0), photos=[]),
     )
-    assert await fetch_counts(filled_db, SET_ID) == {Source.EBAY: 1, Source.YOUTUBE: 1}
+    assert await fetch_counts(filled_db, SET_ID) == {"EBAY_US": 1, "YOUTUBE": 1}
 
 
-async def test_fetch_counts_counts_repeated_fetcher(filled_db: aiosqlite.Connection, fetch: FetchFactory) -> None:
+async def test_fetch_counts_counts_repeated_fetcher(filled_db: aiosqlite.Connection) -> None:
     await record_fetch(
         filled_db,
-        FetchTransaction(fetch=fetch(id="f3", set_id=SET_ID, source=Source.EBAY, added=0, discarded=0), photos=[]),
+        FetchTransaction(fetch=fetch(id="f3", set_id=SET_ID, fetcher="EBAY_US", added=0, discarded=0), photos=[]),
     )
-    assert await fetch_counts(filled_db, SET_ID) == {Source.EBAY: 2, Source.YOUTUBE: 1}
+    assert await fetch_counts(filled_db, SET_ID) == {"EBAY_US": 2, "YOUTUBE": 1}
 
 
 # ================
@@ -225,14 +159,12 @@ async def test_photos_for_set_empty(empty_db: aiosqlite.Connection) -> None:
     assert not photos
 
 
-async def test_photos_for_set_roundtrip(
-    empty_db: aiosqlite.Connection, fetch: FetchFactory, photo: PhotoFactory
-) -> None:
-    photo_model = photo(fetch_id="f1", id="p1", set_id=SET_ID, source=Source.EBAY, decision=Decision.ACCEPTED)
+async def test_photos_for_set_roundtrip(empty_db: aiosqlite.Connection) -> None:
+    photo_model = photo(fetch_id="f1", id="p1", set_id=SET_ID, fetcher="EBAY_US", decision=Decision.ACCEPTED)
     await record_fetch(
         empty_db,
         FetchTransaction(
-            fetch=fetch(id="f1", set_id=SET_ID, source=Source.EBAY, added=0, discarded=0),
+            fetch=fetch(id="f1", set_id=SET_ID, fetcher="EBAY_US", added=0, discarded=0),
             photos=[photo_model],
         ),
     )
@@ -244,8 +176,8 @@ async def test_photos_for_set_roundtrip(
 async def test_photos_for_set(filled_db: aiosqlite.Connection) -> None:
     photos = await photos_for_set(filled_db, SET_ID)
     assert {p.id for p in photos} == {"p1", "p2", "p3", "p4"}
-    assert {p.id for p in photos if p.source == Source.EBAY} == {"p1", "p2"}
-    assert {p.id for p in photos if p.source == Source.YOUTUBE} == {"p3", "p4"}
+    assert {p.id for p in photos if p.fetcher == "EBAY_US"} == {"p1", "p2"}
+    assert {p.id for p in photos if p.fetcher == "YOUTUBE"} == {"p3", "p4"}
 
 
 async def test_photos_for_set_ordered_by_fetched_at(filled_db: aiosqlite.Connection) -> None:

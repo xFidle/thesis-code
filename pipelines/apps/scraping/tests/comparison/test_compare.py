@@ -13,7 +13,7 @@ from scraping.comparison.compare import (
     _calc_missing,
     compare_against,
 )
-from tests.conftest import CatalogFactory, OverviewFactory
+from tests._helpers import catalog, overview
 
 CalcFn = Callable[[set[str], set[str]], ComparisonRecord]
 
@@ -59,7 +59,7 @@ def test_calc_percent_is_zero_when_its_denominator_is_empty(
 # ==================
 # `compare_against`
 # ==================
-def test_compare_against_matches_on_id_alone(overview: OverviewFactory, catalog: CatalogFactory) -> None:
+def test_compare_against_matches_on_id_alone() -> None:
     reference = catalog(overview("75192"), overview("10182"))
     candidate = catalog(overview("75192"), overview("10179"))
     result = compare_against(reference, candidate)
@@ -68,7 +68,7 @@ def test_compare_against_matches_on_id_alone(overview: OverviewFactory, catalog:
     assert result.extra.data == {"10179"}
 
 
-def test_counts_recombine_the_buckets(overview: OverviewFactory, catalog: CatalogFactory) -> None:
+def test_counts_recombine_the_buckets() -> None:
     reference = catalog(overview("75192"), overview("10182"))
     candidate = catalog(overview("75192"), overview("10179"))
     result = compare_against(reference, candidate)
