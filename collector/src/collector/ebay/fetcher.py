@@ -116,6 +116,10 @@ class EbayFetcher(Fetcher):
 
     @override
     async def fetch(self, set_id: str, fetch_id: str) -> list[CandidatePhoto]:
+        """
+        Retrieves candidate photos from eBay marketplace. Fetches everything in function,
+        queries API and iterates through result as long as all pages have not been checked.
+        """
         offset, limit = 0, self.search_cfg.page_size
         params = _search_params(self.search_cfg, self.marketplace_cfg, set_id)
         auth_token = await self.token()
@@ -162,6 +166,7 @@ class EbayFetcher(Fetcher):
         return self.marketplace_cfg.name.from_source(self.SOURCE)
 
     async def token(self) -> AuthToken:
+        """Queries eBay API to fetch token when it is not initialy set or expired."""
         if self._token is None or self._token.is_expired:
             self._token = await obtain_token(self.nc, self.creds)
             logger.info("Obtained new token by calling eBay API.")

@@ -32,8 +32,6 @@ def create_httpx_client(cfg: ClientConfig) -> httpx.AsyncClient:
 
 
 class RetriesConfig(BaseModel):
-    """Config defining what http status codes should be considered as retryable and how to handle retries."""
-
     max_attempts: int = Field(gt=0, lt=10)
     retry_interval: float = Field(gt=0.0, lt=30.0)
     retryable_codes: set[HTTPStatus]
@@ -47,11 +45,6 @@ class HasRetriesConfig(Protocol):
 
 @dataclass(frozen=True)
 class NetworkClient:
-    """
-    Shared network client that holds both `RetriesConfig` and `httpx.AsyncClient`.
-    Used across application to perform http requests.
-    """
-
     cfg: RetriesConfig
     client: httpx.AsyncClient
 
@@ -62,7 +55,10 @@ class NetworkClient:
 def with_retries[S: HasRetriesConfig, **P, R](
     func: Callable[Concatenate[S, P], Awaitable[R]],
 ) -> Callable[Concatenate[S, P], Awaitable[R]]:
-    """Applies retries to http requests performed by `NetworkClient`."""
+    """
+    Applies retries according to config provided config.
+    Retries only on explcitly marked statuses, applies expotential backoff.
+    """
 
     @functools.wraps(func)
     async def inner(nc: S, *args: P.args, **kwargs: P.kwargs) -> R:
@@ -86,7 +82,6 @@ def with_retries[S: HasRetriesConfig, **P, R](
 
 
 async def download_image(nc: NetworkClient, url: HttpUrl) -> bytes:
-    """ "Downloads image from provided url and returns raw bytes array as response."""
     response = await nc.client.get(str(url))
     response.raise_for_status()
     return response.content

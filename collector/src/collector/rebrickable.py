@@ -20,11 +20,6 @@ class RebrickableSetResponse(BaseModel):
 
 
 class RebrickableCredentials(BaseModel):
-    """
-    Credentials storing Rebrickable API_KEY needed to perform requests.
-    Loaded from environment variables
-    """
-
     api_key: SecretStr
 
     @classmethod
@@ -63,8 +58,6 @@ async def fetch_reference_image(
 
 @dataclass(frozen=True)
 class RebrickableClient:
-    """Shared Rebrickable client responsible for communication with its API."""
-
     nc: NetworkClient
     creds: RebrickableCredentials
 

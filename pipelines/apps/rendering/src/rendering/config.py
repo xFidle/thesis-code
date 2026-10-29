@@ -13,7 +13,7 @@ BBox: TypeAlias = tuple[tuple[float, float, float], tuple[float, float, float]]
 
 
 class Range(BaseModel, frozen=True):
-    """Simple class represneting range from which data can be uniformly sampled."""
+    """Simple class representing range from which data can be uniformly sampled."""
 
     low: float = Field(description="Lower bound of the range.")
     high: float = Field(description="Upper bound of the range.")

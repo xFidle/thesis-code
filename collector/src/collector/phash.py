@@ -33,5 +33,5 @@ class PHash(RootModel[int], frozen=True):
 
 
 def is_near_duplicate(h: PHash, k: PHash, threshold: int = 8) -> bool:
-    """Performs check that decides whether two perceptual hashes should be considered as same."""
+    """Performs check that decides whether Hamming distance between two perceptual hashes is less or equal than provided threshold."""
     return (h.root ^ k.root).bit_count() <= threshold

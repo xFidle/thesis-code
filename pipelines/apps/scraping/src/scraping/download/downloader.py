@@ -24,7 +24,7 @@ class DryRunable(Protocol):
 class Downloader(ABC, DryRunable):
     """
     Base for a single downloadable LEGO sets.
-    Subclasses self-register in DOWNLOADERS.
+    Subclasses self-register in _REGISTRY.
     """
 
     NAME: ClassVar[SourceName]

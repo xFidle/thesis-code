@@ -61,26 +61,21 @@ class BoundingBox:
 
     @property
     def center(self) -> Vec3:
-        """Center of the box."""
         return (self.min_vertex + self.max_vertex) / 2
 
     @property
     def volume(self) -> float:
-        """Volume of the box."""
         return float(np.prod(self.dimensions))
 
     @property
     def dimensions(self) -> Vec3:
-        """Distance between max and min vertices."""
         return self.max_vertex - self.min_vertex
 
     @property
     def longest_dim(self) -> float:
-        """Longest side of the box."""
         return float(self.dimensions.max())
 
     def expanded(self, margin: float) -> BoundingBox:
-        """Box expanded by the given margin from each side."""
         return BoundingBox(min_vertex=self.min_vertex - margin, max_vertex=self.max_vertex + margin)
 
     def __eq__(self, other: object) -> bool:
@@ -150,28 +145,23 @@ class LEGOModel:
 
     @property
     def anchor_location(self) -> Vec3:
-        """Center of the model's footprint at the bottom of its lowest part."""
         center_x, center_y, _ = self.bbox.center
         return np.array([center_x, center_y, self.bbox.min_vertex[2]])
 
     @property
     def center_translation(self) -> Vec3:
-        """Model's transaltion to center point."""
         return -self.anchor_location
 
     @property
     def blender_parts(self) -> list[str]:
-        """List of parts names that model is composed of."""
         return [p.name for p in self.parts]
 
     @property
     def typical_part_size(self) -> float:
-        """Median of parts' size that create the model."""
         return float(np.median([p.bbox.longest_dim for p in self.parts]))
 
     @functools.cached_property
     def vertices(self) -> Points:
-        """List of vertices of each part that create the model in world coordinates."""
         return np.concatenate([p.vertices for p in self.parts])
 
     @property
@@ -258,7 +248,11 @@ class LEGOModel:
         return {LEGOModel(parts) for parts in components}
 
     def divide(self, margin_ratio: float = 0.0, keep_ratio: float = 1.0) -> tuple[set[LEGOModel], set[LEGOModel]]:
-        """Divide original model into submodels using `cluster` method. Keep only those that have at least `keep_ratio` parts of biggest submodel."""
+        """
+        Divide original model into submodels using `cluster` method.
+        Keep only those that have at least `keep_ratio` parts of biggest submodel
+        and consist of minimum 15 distinct parts.
+        """
         submodels = self.cluster(margin_ratio)
         largest = max(len(m.parts) for m in submodels)
         to_keep = {m for m in submodels if len(m.parts) >= keep_ratio * largest and len(m.parts) >= self.MIN_PARTS}

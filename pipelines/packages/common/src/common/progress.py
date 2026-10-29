@@ -24,7 +24,7 @@ from common.logger import redirect_root_logging
 class StageProgress(Progress):
     """
     One live 'rich' display per stage. Stage bar is at the bottom, while the bars
-    opened during runtime are stacked above the opened bars are stacked above.
+    opened during runtime are stacked above main bar.
     """
 
     def get_renderables(self) -> Iterable[RenderableType]:
@@ -46,7 +46,7 @@ class StageProgress(Progress):
 
 @contextmanager
 def rich_progress_bar() -> Generator[StageProgress | None]:
-    """Build one progress bar that should be passed down to callers that want render child bar."""
+    """Build one progress bar that should be passed down to callers that render child bars as well."""
     console = Console(stderr=True)
     if not console.is_terminal:
         yield None

@@ -105,8 +105,6 @@ class Photo(BaseModel, frozen=True):
 
 @dataclass
 class FetchTransaction:
-    """Transactional model containing both photos and their associated fetch record."""
-
     fetch: Fetch
     photos: list[Photo]
 

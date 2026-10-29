@@ -72,31 +72,25 @@ class StandardizationPlan:
 
     @property
     def target_location(self) -> Vec3:
-        """Location derived from config to which standardized models will be eventually moved."""
         return np.array(self.cfg.target_location)
 
     @property
     def kept_parts(self) -> int:
-        """Count of parts that create kept models."""
         return sum(len(m.model.parts) for m in self.to_keep)
 
     @property
     def total_parts(self) -> int:
-        """Total count defining how many parts are in total, in each submodel, removed and kept."""
         return self.kept_parts + sum(len(m.parts) for m in self.to_remove)
 
     @property
     def drops_majority(self) -> bool:
-        """Checks if division rules drop more than 50% of all parts."""
         return self.kept_parts * 2 < self.total_parts
 
     @property
     def is_suspicious(self) -> bool:
-        """Checks if submodel `is_suspicious` -  drops majority of parts."""
         return self.drops_majority
 
     def report(self, level: int = logging.DEBUG) -> None:
-        """Report describing what was established in plan."""
         logger.log(
             level,
             f"{self.set_id!r} splits into {len(self.to_keep) + len(self.to_remove)} submodels, "
