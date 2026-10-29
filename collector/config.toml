@@ -7,7 +7,7 @@ timeout = 10
 [app.retries]
 max_attempts = 3
 retry_interval = 3.0
-retrybale_codes = [408, 429, 500, 502, 503, 504]
+retryable_codes = [408, 429, 500, 502, 503, 504]
 
 [ebay]
 calls_per_set = 1

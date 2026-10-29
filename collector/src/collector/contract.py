@@ -31,7 +31,7 @@ class CandidatePhoto(BaseModel, frozen=True):
     set_id: str
     fetch_id: str
     phash: PHash
-    source: Source
+    fetcher: str
     source_url: HttpUrl
     photo_url: HttpUrl
 
@@ -40,7 +40,7 @@ class CandidatePhoto(BaseModel, frozen=True):
             set_id=self.set_id,
             fetch_id=self.fetch_id,
             phash=self.phash,
-            source=self.source,
+            fetcher=self.fetcher,
             source_url=self.source_url,
             photo_url=self.photo_url,
             discarded=discarded,
@@ -94,7 +94,7 @@ class Photo(BaseModel, frozen=True):
     set_id: str
     fetch_id: str
     phash: PHash
-    source: Source
+    fetcher: str
     source_url: HttpUrl
     photo_url: HttpUrl
 

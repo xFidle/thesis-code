@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import tomllib
 import uuid
+import zipfile
 from collections import defaultdict
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import Annotated, ClassVar
 
 import aiosqlite
-from fastapi import APIRouter, Depends, Form, Request
+from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
@@ -17,6 +19,7 @@ from pydantic import BaseModel
 from collector import db
 from collector.contract import Decision, Fetch, Fetcher, FetchTransaction, Photo, Source, dedup
 from collector.rebrickable import RebrickableClient
+from collector.request import NetworkClient, download_image
 
 router = APIRouter()
 templates = Jinja2Templates(directory="web")
@@ -30,6 +33,10 @@ class SetsConfig(BaseModel):
         with open(cfg_file, "rb") as file_handle:
             toml = tomllib.load(file_handle)
             return SetsConfig.model_validate(toml)
+
+
+def get_network_client(request: Request) -> dict[str, NetworkClient]:
+    return request.app.state.network_client
 
 
 def get_fetchers(request: Request) -> dict[str, Fetcher]:
@@ -59,6 +66,7 @@ type Connection = Annotated[aiosqlite.Connection, Depends(get_connection)]
 type Fetchers = Annotated[dict[str, Fetcher], Depends(get_fetchers)]
 type VendorFetcher = Annotated[Fetcher, Depends(get_fetcher)]
 type Rebrickable = Annotated[RebrickableClient, Depends(get_rebrickable)]
+type Network = Annotated[NetworkClient, Depends(get_network_client)]
 
 
 @router.get("/")
@@ -150,9 +158,7 @@ _locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 @router.post("/sets/{set_id}/{fetcher_name}/more", response_class=HTMLResponse)
-async def fetch_more(
-    request: Request, set_id: str, conn: Connection, fetcher: VendorFetcher, n: int = 20
-) -> HTMLResponse:
+async def fetch_more(request: Request, set_id: str, conn: Connection, fetcher: VendorFetcher) -> HTMLResponse:
     async with _locks[set_id]:
         calls = (await db.fetch_counts(conn, set_id))[fetcher.name]
         if fetcher.is_exhausted(calls):
@@ -197,3 +203,26 @@ async def decide(
 async def reference(set_id: str, rebrickable: Rebrickable) -> RedirectResponse:
     url = await rebrickable.find_ref_image(set_id)
     return RedirectResponse(str(url))
+
+
+@router.get("/download")
+async def download_accepted_photos_for_set(
+    conn: Connection, nc: Network, sets: Sets, set_id: str | None = None
+) -> Response:
+    buffer = io.BytesIO()
+    selected_sets = [set_id] if set_id is not None else sets
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        for id in selected_sets:
+            photos = [p for p in await db.photos_for_set(conn, id) if p.decision == Decision.ACCEPTED]
+            images = await asyncio.gather(*(download_image(nc, p.photo_url) for p in photos))
+            for i, (photo, image) in enumerate(zip(photos, images, strict=True)):
+                suffix = PurePosixPath(photo.photo_url.path or "").suffix or ".jpg"
+                filename = f"{i:04d}" if set_id is not None else f"{id}/{i:04d}"
+                archive.writestr(f"{filename}.{suffix}", image)
+
+    name = set_id if set_id is not None else "dataset"
+    return Response(
+        buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{name}.zip"'},
+    )

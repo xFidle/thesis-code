@@ -121,7 +121,7 @@
                            title="Show/hide {{ vendor }} photos"
                            class="flex cursor-pointer items-center gap-1.5 rounded-full border border-pale-slate px-2.5 py-0.5 text-sm text-slate-grey line-through opacity-50 transition select-none hover:border-gunmetal has-checked:border-gunmetal has-checked:bg-white has-checked:text-gunmetal has-checked:no-underline has-checked:opacity-100">
                         <input id="show-{{ vendor }}" type="checkbox" checked class="sr-only" />
-                        {% include "icons/" ~ vendor.lower() ~ ".svg" %}
+                        {% include "icons/" ~ vendor.lower().split("_") | first ~ ".svg" %}
 
                         {{ vendor }}
                     </label>
@@ -134,7 +134,7 @@
                         <button type="button"
                                 popovertarget="fetch-{{ vendor }}"
                                 title="Fetch more photos from {{ vendor }}"
-                                class="[anchor-name:--fetch-{{ vendor }}] flex cursor-pointer items-center gap-1.5 rounded-md bg-pale-slate px-3 py-1 font-medium text-gunmetal transition select-none hover:bg-gunmetal hover:text-bright-snow"><span class="rounded-sm bg-white p-0.5 group-[.htmx-request]:hidden">{% include "icons/" ~ vendor.lower() ~ ".svg" %}</span><span class="hidden size-5 animate-spin rounded-full border-2 border-current border-t-transparent group-[.htmx-request]:inline-block"
+                                class="[anchor-name:--fetch-{{ vendor }}] flex cursor-pointer items-center gap-1.5 rounded-md bg-pale-slate px-3 py-1 font-medium text-gunmetal transition select-none hover:bg-gunmetal hover:text-bright-snow"><span class="rounded-sm bg-white p-0.5 group-[.htmx-request]:hidden">{% include "icons/" ~ vendor.lower().split("_") | first ~ ".svg" %}</span><span class="hidden size-5 animate-spin rounded-full border-2 border-current border-t-transparent group-[.htmx-request]:inline-block"
       aria-hidden="true"></span>+ {{ vendor }} <span aria-hidden="true">▾</span></button>
                         <div id="fetch-{{ vendor }}"
                              popover
@@ -154,6 +154,16 @@
 
                 <span class="rounded-md bg-gunmetal/10 px-3 py-1 text-gunmetal">Accepted: <b id="accepted">{{ accepted }}</b></span>
                 <span id="status" class="text-iron-grey"></span>
+                <a href="/download"
+                   hx-boost="false"
+                   download
+                   title="Download all accepted photos"
+                   class="rounded-md bg-gunmetal px-3 py-1 text-bright-snow transition hover:bg-iron-grey">⤓ Download All</a>
+                <a href="/download?set_id={{ set_id }}"
+                   hx-boost="false"
+                   download
+                   title="Download accepted photos of given set"
+                   class="rounded-md bg-gunmetal px-3 py-1 text-bright-snow transition hover:bg-iron-grey">⤓ Download Given Set</a>
             </header>
         </div>
         <main id="grid"

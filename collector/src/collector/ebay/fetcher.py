@@ -141,7 +141,7 @@ class EbayFetcher(Fetcher):
                             set_id=set_id,
                             fetch_id=fetch_id,
                             phash=PHash.from_image(image_bytes),
-                            source=self.SOURCE,
+                            fetcher=self.name,
                             source_url=summary.item_web_url,
                             photo_url=ebay_image.full,
                         )

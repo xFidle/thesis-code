@@ -38,21 +38,19 @@ async def create_database_connection(cfg: DatabaseConfig) -> AsyncGenerator[aios
 
 
 async def record_fetch(conn: aiosqlite.Connection, transaction: FetchTransaction) -> None:
-    async with conn.execute(
+    await conn.execute(
         """
         INSERT INTO fetches 
             (id, set_id, fetcher, added, discarded, fetched_at) 
         VALUES (:id, :set_id, :fetcher, :added, :discarded, :fetched_at)
         """,
         transaction.fetch.model_dump(mode="json"),
-    ) as cursor:
-        _ = await cursor.fetchall()
-
+    )
     await conn.executemany(
         """
-        INSERT OR IGNORE INTO photos
-            (id, fetch_id, set_id, source, phash, source_url, photo_url, decision, discarded)
-        VALUES (:id, :fetch_id, :set_id, :source, :phash, :source_url, :photo_url, :decision, :discarded)
+        INSERT INTO photos
+            (id, fetch_id, set_id, fetcher, phash, source_url, photo_url, decision, discarded)
+        VALUES (:id, :fetch_id, :set_id, :fetcher, :phash, :source_url, :photo_url, :decision, :discarded)
         """,
         [p.model_dump(mode="json", context="db") for p in transaction.photos],
     )
@@ -71,7 +69,7 @@ async def fetch_counts(conn: aiosqlite.Connection, set_id: str) -> Counter[str]:
 async def photos_for_set(conn: aiosqlite.Connection, set_id: str) -> list[Photo]:
     async with conn.execute(
         """
-        SELECT p.id, p.set_id, p.fetch_id, p.phash, p.source, p.source_url, p.photo_url, p.decision, p.discarded
+        SELECT p.id, p.set_id, p.fetch_id, p.phash, p.fetcher, p.source_url, p.photo_url, p.decision, p.discarded
         FROM photos p JOIN fetches f ON p.fetch_id = f.id
         WHERE p.set_id = ? ORDER by f.fetched_at, p.rowid
         """,
