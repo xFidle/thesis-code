@@ -23,11 +23,14 @@ from collector.request import NetworkClient, download_image, with_retries
 
 logger = logging.getLogger(__name__)
 
+TOKEN_URL = "https://api.ebay.com/identity/v1/oauth2/token"
+SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
+
 
 @with_retries
 async def obtain_token(nc: NetworkClient, creds: EbayCredentials) -> AuthToken:
     response = await nc.client.post(
-        "https://api.ebay.com/identity/v1/oauth2/token",
+        TOKEN_URL,
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
         },
@@ -71,7 +74,7 @@ async def _search(
     limit: int,
 ) -> EbaySearchResponse:
     response = await nc.client.get(
-        "https://api.ebay.com/buy/browse/v1/item_summary/search",
+        SEARCH_URL,
         headers={
             "Authorization": f"Bearer {token.get_secret_value()}",
             "X-EBAY-C-MARKETPLACE-ID": marketplace,

@@ -52,7 +52,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             await EbayFetcher.create(nc, ebay_creds, search_cfg, marketplace_cfg)
             for search_cfg, marketplace_cfg in cfg.ebay.per_marketplace()
         ]
-        app.state.network_client = nc
+        app.state.nc = nc
         app.state.fetchers = {f.name: f for f in fetchers}
         app.state.db = db
         app.state.sets = sets_cfg.sets
