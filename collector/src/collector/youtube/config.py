@@ -22,6 +22,10 @@ class YoutubeDownloadConfig(BaseModel):
     resolution: tuple[int, int]
     quiet: bool
     noplaylist: bool
+    cookies: str
+    sleep_interval: float = Field(ge=0)
+    max_sleep_interval: float = Field(ge=0)
+    sleep_requests: float = Field(ge=0)
     output_dir: Path | None = None
 
     @field_validator("output_dir", mode="before")
@@ -37,6 +41,10 @@ class YoutubeDownloadConfig(BaseModel):
             "outtmpl": f"{self.output_dir}/%(id)s.%(ext)s",
             "quiet": True,
             "noplaylist": True,
+            "cookiesfrombrowser": (self.cookies,),
+            "sleep_interval": self.sleep_interval,
+            "max_sleep_interval": self.max_sleep_interval,
+            "sleep_interval_requests": self.sleep_requests,
         }
 
 

@@ -38,6 +38,10 @@ format = "mp4"
 resolution = [720, 720]
 quiet = true
 noplaylist = true
+cookies = "chrome"
+sleep_interval = 5
+max_sleep_interval = 15
+sleep_requests = 1
 
 [youtube.sampling]
 interval_seconds = 3.0
