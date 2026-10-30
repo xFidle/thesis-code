@@ -129,7 +129,7 @@
 
                 <span class="ml-auto text-sm text-iron-grey">Fetch more:</span>
 
-                {% for vendor, names in fetchers.items() %}
+                {% for vendor, vendor_fetchers in fetchers.items() %}
                     <div class="group">
                         <button type="button"
                                 popovertarget="fetch-{{ vendor }}"
@@ -143,8 +143,8 @@
                              hx-disabled-elt=".fetch-button:not([disabled])"
                              hx-indicator="closest .group"
                              class="[position-anchor:--fetch-{{ vendor }}] [top:anchor(bottom)] [right:anchor(right)] bottom-auto left-auto m-0 mt-1 flex-col gap-0.5 rounded-md border border-pale-slate bg-white p-1 shadow-md open:flex">
-                            {% for name in names %}
-                                {% with is_exhausted = name in exhausted %}
+                            {% for fetcher in vendor_fetchers %}
+                                {% with name = fetcher.name, is_exhausted = fetcher.name in exhausted, fetcher_calls = calls[fetcher.name], calls_per_set = fetcher.calls_per_set %}
                                     {% include "templates/fetch_button.html" %}
                                 {% endwith %}
                             {% endfor %}

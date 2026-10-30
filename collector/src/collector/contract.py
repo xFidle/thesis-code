@@ -71,6 +71,10 @@ class Fetcher(ABC):
     @abstractmethod
     def name(self) -> str: ...
 
+    @property
+    def calls_per_set(self) -> int:
+        return self._calls_per_set
+
     def is_exhausted(self, calls: int) -> bool:
         """Checks if fetcher was called more times that its limit allows."""
         return calls >= self._calls_per_set

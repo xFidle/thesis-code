@@ -11,6 +11,6 @@
 {% endif %}
 
 {% if status %}<span id="status" hx-swap-oob="true" class="text-iron-grey">{{ status }}</span>{% endif %}
-{% with name = fetcher.name, vendor = fetcher.SOURCE, is_exhausted = exhausted, oob = true %}
+{% with name = fetcher.name, vendor = fetcher.SOURCE, is_exhausted = exhausted, fetcher_calls = calls, calls_per_set = fetcher.calls_per_set, oob = true %}
     {% include "templates/fetch_button.html" %}
 {% endwith %}

@@ -45,7 +45,7 @@ class EbaySearchConfig(BaseModel):
     category_id: str
     conditions: list[str]
     page_size: int = Field(gt=0, le=200)
-    calls_per_set: int = Field(default=1, gt=0)
+    calls_per_set: int
 
 
 class EbayMarketplaceConfig(BaseModel):

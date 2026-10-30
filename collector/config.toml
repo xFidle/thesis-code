@@ -9,14 +9,12 @@ max_attempts = 3
 retry_interval = 3.0
 retryable_codes = [408, 429, 500, 502, 503, 504]
 
-[ebay]
-calls_per_set = 1
-
 [ebay.search]
 query = "LEGO {set_id}"
 category_id = "19006"
 conditions = ["USED"]
 page_size = 200
+calls_per_set = 1
 
 [[ebay.marketplaces]]
 name = "US"
@@ -29,3 +27,19 @@ aspects = { "LEGO Set Number" = "{set_id}", "LEGO Theme" = "Star Wars" }
 [[ebay.marketplaces]]
 name = "DE"
 aspects = { "LEGO Set Nummer" = "{set_id}", "LEGO Themenwelt" = "Star Wars" }
+
+
+[youtube.search]
+query = "LEGO {set_id} review"
+calls_per_set = 10
+
+[youtube.download]
+format = "mp4"
+resolution = [720, 720]
+quiet = true
+noplaylist = true
+
+[youtube.sampling]
+interval_seconds = 3.0
+trim_ratio = 0.1
+blur_threshold = 100.0

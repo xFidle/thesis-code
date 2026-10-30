@@ -104,7 +104,8 @@ class IndexTemplateArguments(TemplateArguments):
     photos: list[Photo]
     discarded: list[Photo]
     vendors: list[Source]
-    fetchers: dict[Source, list[str]]
+    fetchers: dict[Source, list[Fetcher]]
+    calls: dict[str, int]
     exhausted: set[str]
     accepted: int
 
@@ -115,6 +116,7 @@ class GridTemplateArgument(TemplateArguments):
 
     set_id: str
     fetcher: Fetcher
+    calls: int
     exhausted: bool
     photos: list[Photo]
     discarded: list[Photo]
@@ -135,9 +137,9 @@ async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets, 
     photos = await db.photos_for_set(conn, set_id)
     calls = await db.fetch_counts(conn, set_id)
 
-    grouped: defaultdict[Source, list[str]] = defaultdict(list)
-    for name, fetcher in fetchers.items():
-        grouped[fetcher.SOURCE].append(name)
+    grouped: defaultdict[Source, list[Fetcher]] = defaultdict(list)
+    for fetcher in fetchers.values():
+        grouped[fetcher.SOURCE].append(fetcher)
 
     return IndexTemplateArguments(
         set_id=set_id,
@@ -149,6 +151,7 @@ async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets, 
         discarded=[p for p in photos if p.discarded],
         vendors=list(Source),
         fetchers=dict(grouped),
+        calls={name: calls[name] for name in fetchers},
         exhausted={name for name, fetcher in fetchers.items() if fetcher.is_exhausted(calls[name])},
         accepted=sum(p.decision == Decision.ACCEPTED for p in photos),
     ).render(request)
@@ -165,6 +168,7 @@ async def fetch_more(request: Request, set_id: str, conn: Connection, fetcher: V
             return GridTemplateArgument(
                 set_id=set_id,
                 fetcher=fetcher,
+                calls=calls,
                 exhausted=True,
                 photos=[],
                 discarded=[],
@@ -183,6 +187,7 @@ async def fetch_more(request: Request, set_id: str, conn: Connection, fetcher: V
         return GridTemplateArgument(
             set_id=set_id,
             fetcher=fetcher,
+            calls=calls + 1,
             exhausted=fetcher.is_exhausted(calls + 1),
             photos=added,
             discarded=discarded,

@@ -2,4 +2,4 @@
         type="button"
         {% if is_exhausted %}disabled title="All photos from {{ name }} already fetched"{% else %}hx-post="/sets/{{ set_id }}/{{ name }}/more" title="Fetch more photos from {{ name }}"{% endif %}
         {% if oob %}hx-swap-oob="true"{% endif %}
-        class="fetch-button rounded-sm px-3 py-1 text-left whitespace-nowrap text-gunmetal transition hover:bg-gunmetal hover:text-bright-snow disabled:pointer-events-none disabled:opacity-50 [&.htmx-request]:bg-pale-slate [&.htmx-request]:opacity-100">{{ name.removeprefix(vendor ~ "_") }}</button>
+        class="fetch-button rounded-sm px-3 py-1 text-left whitespace-nowrap text-gunmetal transition hover:bg-gunmetal hover:text-bright-snow disabled:pointer-events-none disabled:opacity-50 [&.htmx-request]:bg-pale-slate [&.htmx-request]:opacity-100">{{ name.removeprefix(vendor ~ "_") }} <span class="text-xs tabular-nums opacity-70">{{ fetcher_calls }}/{{ calls_per_set }}</span></button>
