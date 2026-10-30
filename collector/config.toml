@@ -46,4 +46,5 @@ sleep_requests = 1
 [youtube.sampling]
 interval_seconds = 3.0
 trim_ratio = 0.1
-blur_threshold = 100.0
+blur_relative = 0.5
+blur_floor = 30.0

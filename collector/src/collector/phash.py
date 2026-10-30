@@ -32,6 +32,6 @@ class PHash(RootModel[int], frozen=True):
             return cls(img)
 
 
-def is_near_duplicate(h: PHash, k: PHash, threshold: int = 8) -> bool:
+def is_near_duplicate(h: PHash, k: PHash, threshold: int = 12) -> bool:
     """Performs check that decides whether Hamming distance between two perceptual hashes is less or equal than provided threshold."""
     return (h.root ^ k.root).bit_count() <= threshold

@@ -17,7 +17,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from collector import db
-from collector.contract import Decision, Fetch, Fetcher, FetchTransaction, Photo, Source, dedup
+from collector.contract import Decision, ExhaustedError, Fetch, Fetcher, FetchTransaction, Photo, Source, dedup
 from collector.rebrickable import RebrickableClient
 from collector.request import NetworkClient, download_image
 
@@ -164,7 +164,10 @@ _locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 async def fetch_more(request: Request, set_id: str, conn: Connection, fetcher: VendorFetcher) -> HTMLResponse:
     async with _locks[set_id]:
         calls = (await db.fetch_counts(conn, set_id))[fetcher.name]
-        if fetcher.is_exhausted(calls):
+        fetch_id = str(uuid.uuid4())
+        try:
+            candidates = await fetcher.fetch(set_id, fetch_id, calls)
+        except ExhaustedError:
             return GridTemplateArgument(
                 set_id=set_id,
                 fetcher=fetcher,
@@ -175,8 +178,6 @@ async def fetch_more(request: Request, set_id: str, conn: Connection, fetcher: V
                 status=f"{fetcher.name} exhausted",
             ).render(request)
 
-        fetch_id = str(uuid.uuid4())
-        candidates = await fetcher.fetch(set_id, fetch_id)
         already_fetched = await db.photos_for_set(conn, set_id)
         added, discarded = await dedup(candidates, already_fetched)
 

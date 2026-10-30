@@ -9,7 +9,7 @@ import cv2
 import yt_dlp
 from pydantic import HttpUrl
 
-from collector.contract import CandidatePhoto, Fetcher, Source
+from collector.contract import CandidatePhoto, ExhaustedError, Fetcher, Source
 from collector.phash import PHash
 from collector.youtube.config import YoutubeDownloadConfig, YoutubeSamplingConfig, YoutubeSearchConfig
 from collector.youtube.sampling import sample_frames
@@ -26,7 +26,6 @@ class YoutubeFetcher(Fetcher):
     frames_dir: Path
 
     _search_results: dict[str, list[YoutubeSearchResult]]
-    _already_downloaded: dict[str, set[str]]
 
     @classmethod
     def create(
@@ -42,16 +41,22 @@ class YoutubeFetcher(Fetcher):
             sampling_cfg=sampling_cfg,
             frames_dir=frames_dir,
             _search_results=defaultdict(),
-            _already_downloaded=defaultdict(),
             _calls_per_set=search_cfg.calls_per_set,
         )
 
     @override
-    async def fetch(self, set_id: str, fetch_id: str) -> list[CandidatePhoto]:
+    async def fetch(self, set_id: str, fetch_id: str, call: int) -> list[CandidatePhoto]:
+        """
+        Retrieves photos from youtube review videos. Fetches in three consecutive steps.
+        1. Finds appropriate videos on youtube that matches provided search query.
+        2. Downloads them in format, resolution and other metadata defined in config.
+        3. Samples frames from video, rejects frames that are blurry.
+        """
         self._get_search_results(set_id)
-        downloaded = self._already_downloaded.get(set_id, set())
-        video = next(v for v in self._search_results[set_id] if v.url not in downloaded)
+        if self.is_exhausted(call) or call > len(self._search_results[set_id]) - 1:
+            raise ExhaustedError
 
+        video = self._search_results[set_id][call]
         frames = await asyncio.to_thread(self._download_and_sample, set_id, video)
         candidates = [
             CandidatePhoto(
@@ -65,7 +70,6 @@ class YoutubeFetcher(Fetcher):
             for f in frames
         ]
 
-        self._already_downloaded.setdefault(set_id, set()).add(video.url)
         return candidates
 
     def _download_and_sample(self, set_id: str, video: YoutubeSearchResult) -> list[Path]:

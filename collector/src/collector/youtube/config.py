@@ -51,7 +51,8 @@ class YoutubeDownloadConfig(BaseModel):
 class YoutubeSamplingConfig(BaseModel):
     interval_seconds: float = Field(gt=0)
     trim_ratio: float = Field(ge=0, lt=0.5)
-    blur_threshold: float = Field(ge=0)
+    blur_relative: float = Field(ge=0, le=1)
+    blur_floor: float = Field(ge=0)
 
 
 class YoutubeConfig(BaseModel):

@@ -1,3 +1,4 @@
+import statistics
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -7,9 +8,9 @@ from cv2.typing import MatLike
 from collector.youtube.config import YoutubeSamplingConfig
 
 
-def is_blurry(frame: MatLike, threshold: float) -> bool:
+def sharpness(frame: MatLike) -> float:
     gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
-    return float(cv2.Laplacian(gray, cv2.CV_64F).var()) < threshold
+    return float(cv2.Laplacian(gray, cv2.CV_64F).var())
 
 
 def sample_frames(video: Path, cfg: YoutubeSamplingConfig) -> Iterator[tuple[int, MatLike]]:
@@ -22,13 +23,24 @@ def sample_frames(video: Path, cfg: YoutubeSamplingConfig) -> Iterator[tuple[int
 
         start, end = int(total * cfg.trim_ratio), int(total * (1 - cfg.trim_ratio))
         step = max(1, round(fps * cfg.interval_seconds))
+
+        scores: dict[int, float] = {}
         for index in range(start, end, step):
             capture.set(cv2.CAP_PROP_POS_FRAMES, index)
             ok, frame = capture.read()
             if not ok:
                 break
-            if is_blurry(frame, cfg.blur_threshold):
+            scores[index] = sharpness(frame)
+        if not scores:
+            return
+
+        threshold = max(cfg.blur_relative * statistics.median(scores.values()), cfg.blur_floor)
+        for index, score in scores.items():
+            if score < threshold:
                 continue
-            yield index, frame
+            capture.set(cv2.CAP_PROP_POS_FRAMES, index)
+            ok, frame = capture.read()
+            if ok:
+                yield index, frame
     finally:
         capture.release()

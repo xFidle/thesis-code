@@ -10,7 +10,7 @@ from typing import ClassVar, override
 import httpx
 from pydantic import SecretStr
 
-from collector.contract import CandidatePhoto, Fetcher, Source
+from collector.contract import CandidatePhoto, ExhaustedError, Fetcher, Source
 from collector.ebay.config import (
     AuthToken,
     EbayCredentials,
@@ -115,11 +115,14 @@ class EbayFetcher(Fetcher):
         )
 
     @override
-    async def fetch(self, set_id: str, fetch_id: str) -> list[CandidatePhoto]:
+    async def fetch(self, set_id: str, fetch_id: str, call: int) -> list[CandidatePhoto]:
         """
         Retrieves candidate photos from eBay marketplace. Fetches everything in function,
         queries API and iterates through result as long as all pages have not been checked.
         """
+        if self.is_exhausted(call):
+            raise ExhaustedError
+
         offset, limit = 0, self.search_cfg.page_size
         params = _search_params(self.search_cfg, self.marketplace_cfg, set_id)
         auth_token = await self.token()

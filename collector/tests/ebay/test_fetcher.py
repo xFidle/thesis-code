@@ -41,10 +41,20 @@ def item(id: str, *images: str) -> dict[str, Any]:
 
 
 def search_cfg(
-    query: str = "LEGO {set_id}", category_id: str = "19006", conditions: list[str] | None = None, page_size: int = 2
+    query: str = "LEGO {set_id}",
+    category_id: str = "19006",
+    conditions: list[str] | None = None,
+    page_size: int = 2,
+    calls_per_set: int = 1,
 ) -> EbaySearchConfig:
     conditions = conditions or ["USED", "NEW"]
-    return EbaySearchConfig(query=query, category_id=category_id, conditions=conditions, page_size=page_size)
+    return EbaySearchConfig(
+        query=query,
+        category_id=category_id,
+        conditions=conditions,
+        page_size=page_size,
+        calls_per_set=calls_per_set,
+    )
 
 
 # ========
@@ -101,7 +111,7 @@ async def test_fetch_follows_pagination(fetcher: EbayFetcher, httpx_mock: HTTPXM
     for name in ("a", "b"):
         httpx_mock.add_response(url=image_url(name, 1600), content=image())
 
-    candidates = await fetcher.fetch(SET_ID, FETCH_ID)
+    candidates = await fetcher.fetch(SET_ID, FETCH_ID, 0)
     assert [r.url.params["offset"] for r in httpx_mock.get_requests(url=SEARCH_PATTERN)] == ["0", "2"]
     assert [c.source_url for c in candidates] == [
         HttpUrl("https://www.ebay.com/itm/1"),
@@ -114,7 +124,7 @@ async def test_fetch_collects_full_size_main_and_additional_images(fetcher: Ebay
     for name in ("a", "b", "c"):
         httpx_mock.add_response(url=image_url(name, 1600), content=image())
 
-    candidates = await fetcher.fetch(SET_ID, FETCH_ID)
+    candidates = await fetcher.fetch(SET_ID, FETCH_ID, 0)
     assert [c.photo_url for c in candidates] == [HttpUrl(image_url(name, 1600)) for name in ("a", "b", "c")]
     assert {(c.set_id, c.fetch_id, c.fetcher) for c in candidates} == {(SET_ID, FETCH_ID, "EBAY_US")}
 
@@ -124,7 +134,7 @@ async def test_fetch_skips_failed_downloads(fetcher: EbayFetcher, httpx_mock: HT
     httpx_mock.add_response(url=image_url("a", 1600), status_code=HTTPStatus.NOT_FOUND)
     httpx_mock.add_response(url=image_url("b", 1600), content=image())
 
-    candidates = await fetcher.fetch(SET_ID, FETCH_ID)
+    candidates = await fetcher.fetch(SET_ID, FETCH_ID, 0)
     assert [c.photo_url for c in candidates] == [HttpUrl(image_url("b", 1600))]
 
 

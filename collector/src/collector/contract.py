@@ -15,6 +15,9 @@ from collector.phash import PHash, is_near_duplicate
 logger = logging.getLogger(__name__)
 
 
+class ExhaustedError(RuntimeError): ...
+
+
 class Source(StrEnum):
     EBAY = "EBAY"
     YOUTUBE = "YOUTUBE"
@@ -59,7 +62,7 @@ class Fetcher(ABC):
     _calls_per_set: int
 
     @abstractmethod
-    async def fetch(self, set_id: str, fetch_id: str) -> list[CandidatePhoto]:
+    async def fetch(self, set_id: str, fetch_id: str, call: int) -> list[CandidatePhoto]:
         """
         Contract every fetcher implements: download batch of images from given source for given set_id.
         Cleaning up photos and selecting representative ones does not belong to its responsibilities
