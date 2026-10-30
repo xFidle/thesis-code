@@ -18,6 +18,11 @@ from collector.youtube.schema import YoutubeSearchResult
 
 @dataclass
 class YoutubeFetcher(Fetcher):
+    """
+    Fetches youtube videos and extract frames that present assembled sets.
+    Requires user cookies configured and some intervals between consecutive calls to prevent IP blacklisting.
+    """
+
     SOURCE: ClassVar[Source] = Source.YOUTUBE
 
     search_cfg: YoutubeSearchConfig

@@ -88,6 +88,11 @@ async def _search(
 
 @dataclass
 class EbayFetcher(Fetcher):
+    """
+    Fetches listing photos from the eBay Browse API. Requires eBay credentials.
+    eBay limits each account to 5000 API calls per day.
+    """
+
     SOURCE: ClassVar[Source] = Source.EBAY
 
     nc: NetworkClient
