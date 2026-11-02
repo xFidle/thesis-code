@@ -172,6 +172,7 @@ def _save_build(plan: StandardizationPlan, submodel_index: int, mpd: LEGOModel, 
     parent = scene.create_parentship(anchor, build.blender_parts, name=submodel_id)
     scene.set_rotation(submodel_id, rotation.tolist())
     parent.scale = (np.array(parent.scale) * scale).tolist()
+    scene.rescale_shader_values(scale)
     parent.location = plan.target_location.tolist()
 
     file = dir / f"{submodel_id}.blend"

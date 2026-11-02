@@ -122,3 +122,13 @@ def save_scene_as_file(file: Path) -> None:
 @reraise_as(BlenderError)
 def register_blender_addon(addon: str) -> None:
     bpy.ops.preferences.addon_enable(module=addon)
+
+
+@reraise_as(BlenderError)
+def rescale_shader_values(factor: float, label: str = "Scale") -> None:
+    for material in bpy.data.materials:
+        if not (material.use_nodes and material.node_tree):
+            continue
+        for node in material.node_tree.nodes:
+            if isinstance(node, bpy.types.ShaderNodeValue) and node.label == label:
+                node.outputs[0].default_value *= factor
