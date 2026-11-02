@@ -6,5 +6,5 @@ __pycache__
 .mypy_cache
 .env
 
-data/collector.db
-data/frames/**
+database/frames/**
+cookiefile

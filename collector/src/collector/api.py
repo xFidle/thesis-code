@@ -10,7 +10,6 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import Annotated, ClassVar
 
-import aiosqlite
 from fastapi import APIRouter, Depends, Form, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
@@ -49,7 +48,7 @@ def get_fetcher(request: Request, fetcher_name: str) -> Fetcher:
     return fetcher
 
 
-def get_connection(request: Request) -> aiosqlite.Connection:
+def get_connection(request: Request) -> db.Connection:
     return request.app.state.db
 
 
@@ -62,7 +61,7 @@ def get_rebrickable(request: Request) -> RebrickableClient:
 
 
 type Sets = Annotated[list[str], Depends(get_sets)]
-type Connection = Annotated[aiosqlite.Connection, Depends(get_connection)]
+type Connection = Annotated[db.Connection, Depends(get_connection)]
 type Fetchers = Annotated[dict[str, Fetcher], Depends(get_fetchers)]
 type VendorFetcher = Annotated[Fetcher, Depends(get_fetcher)]
 type Rebrickable = Annotated[RebrickableClient, Depends(get_rebrickable)]

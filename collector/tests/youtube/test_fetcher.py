@@ -72,7 +72,7 @@ def fetcher(tmp_path: Path) -> YoutubeFetcher:
             resolution=(720, 720),
             quiet=True,
             noplaylist=True,
-            cookies="firefox",
+            cookiefile="firefox",
             sleep_interval=0,
             max_sleep_interval=0,
             sleep_requests=0,

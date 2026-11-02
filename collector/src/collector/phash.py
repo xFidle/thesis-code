@@ -9,8 +9,8 @@ from pydantic import RootModel, SerializationInfo, field_validator, model_serial
 
 class PHash(RootModel[int], frozen=True):
     """
-    Represents perceptual hash stored in SQLite database.
-    Needs manual conversions as SQLite does not support unsigned integers.
+    Represents perceptual hash stored in database.
+    Needs manual conversions as Postgres does not support unsigned integers.
     """
 
     @field_validator("root")

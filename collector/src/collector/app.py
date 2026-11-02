@@ -66,6 +66,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             frames_dir,
         )
 
+        app.state.network_client = nc
         app.state.nc = nc
         app.state.fetchers = {f.name: f for f in [*ebay_fetchers, youtube_fetcher]}
         app.state.db = db

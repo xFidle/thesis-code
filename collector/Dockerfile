@@ -1,20 +1,29 @@
-FROM ghcr.io/astral-sh/uv:python3.14-bookworm-slim
+FROM python:3.14-slim 
+# Setup uv
+COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
+RUN uv --version
 
+# Setup `deno` for yt-dlp
+RUN apt-get update && apt-get install -y --no-install-recommends curl unzip ca-certificates 
+ENV DENO_INSTALL=/usr/local
+RUN curl -fsSL https://deno.land/install.sh | sh
+RUN deno --version
+
+# Build application
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy 
 
 WORKDIR /app
-
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --no-install-project
 
-COPY README.md config.toml ./
-COPY data ./data
+COPY README.md config.toml sets.toml cookiefile ./
 COPY src ./src
 COPY web ./web
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev
 
+# Expose application to the world
 EXPOSE 8000
-CMD ["uv", "run", "--no-sync", "server"]
+CMD ["uv", "run", "--no-sync", "collector"]
