@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: "."
+      groups:
+        description: Space-separated uv dependency groups to install
+        required: false
+        default: ""
+        type: string
 
 jobs:
   check:
@@ -39,8 +44,12 @@ jobs:
         run: uv python install
 
       - name: Install dependencies
+        env:
+          GROUPS: ${{ inputs.groups }}
         run: |
-          uv sync --locked --group dev
+          args=""
+          for group in "$GROUPS"; do args="$args --group $group"; done
+          uv sync --locked "$args"
 
       - name: Install package dependencies
         if: ${{ inputs.package != '' }}

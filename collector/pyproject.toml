@@ -11,7 +11,7 @@ dependencies = [
     "httpx[http2]>=0.28.1",
     "imagehash>=4.3.2",
     "jinja2>=3.1.6",
-    "numpy>=2.5.4",
+    "numpy>=2.4.6",
     "opencv-python==4.14.0.94",
     "pydantic>=2.14.1",
     "pydantic-settings>=2.16.0",
@@ -21,6 +21,8 @@ dependencies = [
     "secretstorage>=3.5.0",
     "uvicorn[standard]>=0.54.0",
     "yt-dlp[default]>=2026.10.26",
+    "torch[device-gfx1101]==2.14.0+rocm10.1.0",
+    "open-clip-torch>=3.3.0",
 ]
 
 [dependency-groups]
@@ -35,6 +37,29 @@ dev = [
     "pytest-randomly>=5.0.0",
     "ruff>=0.17.1",
 ]
+
+# My personal workstation uses AMD Radeon RX 7800XT - custom setup is needed.
+# Guideline: https://rocm.docs.amd.com/projects/ai-ecosystem/en/latest/frameworks/pytorch/install.html
+amd = [
+    "torch[device-gfx1101]==2.14.0+rocm10.1.0",
+]
+
+# Setup for NVIDIA GPUs is straightforward - normal torch libraries should be insatlled.
+nvidia = [
+    "torch==2.14.0",
+]
+
+[tool.uv]
+conflicts = [
+    [
+        { group = "amd" },
+        { group = "nvidia" },
+    ],
+]
+
+[[tool.uv.index]]
+name = "rocm"
+url = "https://stable.repo.amd.com/rocm/whl-next/"
 
 [project.scripts]
 server = "collector.main:main"
