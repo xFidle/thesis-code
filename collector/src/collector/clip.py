@@ -1,3 +1,4 @@
+from dataclasses import dataclass
 from enum import StrEnum
 from typing import cast
 
@@ -22,6 +23,14 @@ class ClipConfig(BaseModel):
     model_name: str = "ViT-B-32"
     pretrained: str = "laion2b_s34b_b79k"
     confidence_threshold: float = 0.5
+
+
+@dataclass(frozen=True)
+class ClipPrediction:
+    label: Label
+    probas: dict[Label, float]
+    embedding: list[float]
+    is_assembled_set: bool
 
 
 class ClipModel:
@@ -52,15 +61,15 @@ class ClipModel:
         return torch.stack(list(results.values()))
 
     @torch.inference_mode()
-    def forward(self, image: Image.Image) -> tuple[Label, dict[Label, float], list[float]]:
-        """Returns the most likely label, the probability of every label and the image embedding."""
+    def forward(self, image: Image.Image) -> ClipPrediction:
         img = self.preprocess(image).unsqueeze(0).to(self.device)  # pyright: ignore
         features = self.model.encode_image(img)  # pyright: ignore
         features = F.normalize(features, dim=-1)
         text_probas = cast(list[float], (100.0 * features @ self._text_features.T).softmax(dim=-1)[0].tolist())  # pyright: ignore
         probas: dict[Label, float] = dict(zip(self._labels, text_probas, strict=True))
-        label = max(probas, key=probas.__getitem__)
-        return (label, probas, features[0].tolist())  # pyright: ignore
-
-    def is_assembled_set(self, probas: dict[Label, float]) -> bool:
-        return probas.get(Label.ASSEMBLED_SET, 0.0) >= self.confidence_threshold
+        return ClipPrediction(
+            label=max(probas, key=probas.__getitem__),
+            probas=probas,
+            embedding=cast(list[float], features[0].tolist()),  # pyright: ignore
+            is_assembled_set=probas.get(Label.ASSEMBLED_SET, 0.0) >= self.confidence_threshold,
+        )

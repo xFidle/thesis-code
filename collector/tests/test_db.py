@@ -8,6 +8,7 @@ import pytest
 from pydantic import HttpUrl
 from testcontainers.community.postgres import PostgresContainer
 
+from collector.clip import Label
 from collector.contract import Decision, Fetch, FetchTransaction, Photo
 from collector.db import (
     Connection,
@@ -56,6 +57,8 @@ def photo(
     set_id: str = SET_ID,
     fetcher: str = "EBAY_US",
     phash: int = 0,
+    clip_label: Label = Label.ASSEMBLED_SET,
+    clip_embedding: list[float] = [0] * 512,
     decision: Decision | None = None,
 ) -> Photo:
     id = id or str(uuid.uuid4())
@@ -64,6 +67,8 @@ def photo(
         fetch_id=fetch_id,
         set_id=set_id,
         phash=PHash(phash),
+        clip_label=clip_label,
+        clip_embedding=clip_embedding,
         fetcher=fetcher,
         decision=decision,
         source_url=HttpUrl("https://www.example.com/listing"),

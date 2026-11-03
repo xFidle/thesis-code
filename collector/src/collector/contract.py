@@ -155,32 +155,32 @@ async def dedup(
         urls.add(candidate.photo_url)
 
         phash = PHash.from_image(candidate.image)
-        label, probas, embed = clip.forward(candidate.image)
+        pred = clip.forward(candidate.image)
 
         if is_duplicate := any(is_near_duplicate(phash, k) for k in hashes):
             photo = candidate.to_photo(
                 discarded=is_duplicate,
                 discarded_reason=DiscardedReason.PHASH,
                 phash=phash,
-                clip_label=label,
-                clip_embedding=embed,
+                clip_label=pred.label,
+                clip_embedding=pred.embedding,
             )
             logger.info(f"Discarded {candidate.photo_url} because its PHash is already present in fetched examples.")
             discarded.append(photo)
             continue
         hashes.add(phash)
 
-        if not (is_assembled_set := clip.is_assembled_set(probas)):
+        if not pred.is_assembled_set:
             photo = candidate.to_photo(
-                discarded=not is_assembled_set,
+                discarded=True,
                 discarded_reason=DiscardedReason.CLIP,
                 phash=phash,
-                clip_label=label,
-                clip_embedding=embed,
+                clip_label=pred.label,
+                clip_embedding=pred.embedding,
             )
             logger.info(
-                f"Discarded {candidate.photo_url}: P({Label.ASSEMBLED_SET})={probas[Label.ASSEMBLED_SET]:.2f} "
-                f"< {clip.confidence_threshold}, most likely {label} ({probas[label]:.2f})"
+                f"Discarded {candidate.photo_url}: P({Label.ASSEMBLED_SET})="
+                f"{pred.probas.get(Label.ASSEMBLED_SET, 0.0):.2f}, most likely {pred.label} ({pred.probas[pred.label]:.2f})"
             )
             discarded.append(photo)
             continue
@@ -189,8 +189,8 @@ async def dedup(
             discarded=False,
             discarded_reason=None,
             phash=phash,
-            clip_label=label,
-            clip_embedding=embed,
+            clip_label=pred.label,
+            clip_embedding=pred.embedding,
         )
         results.append(photo)
 

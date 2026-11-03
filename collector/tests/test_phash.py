@@ -65,5 +65,5 @@ def test_is_near_duplicate(h1: PHash, h2: PHash, threshold: int, expected: bool)
     ids=["same_images", "resized_images", "different_images", "different_formats"],
 )
 def test_is_near_duplicate_on_images(i1: bytes, i2: bytes, expected: bool) -> None:
-    p1, p2 = PHash.from_image(i1), PHash.from_image(i2)
+    p1, p2 = PHash.from_bytes(i1), PHash.from_bytes(i2)
     assert is_near_duplicate(p1, p2) == expected
