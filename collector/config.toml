@@ -50,7 +50,7 @@ blur_relative = 0.5
 blur_floor = 30.0
 
 [clip]
-confidence_threshold = 0.5
+confidence_threshold = 0.4
 
 [clip.prompts]
 ASSEMBLED_SET = [
@@ -93,4 +93,3 @@ SCREENSHOT = [
     "a screenshot of a LEGO model in 3D building software",
     "a video frame with large text overlay",
 ]
-

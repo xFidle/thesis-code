@@ -126,7 +126,7 @@
                 scroll-padding-top: 8rem;
             }
             {% for vendor in vendors %}
-            body:has(#show-{{ vendor }}:not(:checked)) :is(#grid, #discarded)>article[data-source="{{ vendor }}"] {
+            body:has(#show-{{ vendor }}:not(:checked)) :is(#grid, #discarded, #accepted-photos)>article[data-source="{{ vendor }}"] {
                 display: none;
             }
             {% endfor %}
@@ -149,7 +149,7 @@
                     document.getElementById("instructions").showModal();
                     return;
                 }
-                if (e.key === " " && e.target.matches("#grid > article, #discarded > article")) {
+                if (e.key === " " && e.target.matches("#accepted-photos > article, #grid > article, #discarded > article")) {
                     e.preventDefault();
                     openPreview(e.target.querySelector("img").src);
                     return;
@@ -164,7 +164,7 @@
                     document.getElementById("reference").click();
                     return;
                 }
-                const cards = [...document.querySelectorAll("#grid > article, #discarded > article")].filter(
+                const cards = [...document.querySelectorAll("#accepted-photos > article, #grid > article, #discarded > article")].filter(
                     (c) => c.offsetParent !== null,
                 );
                 const i = cards.indexOf(document.activeElement);
@@ -266,6 +266,17 @@
                    class="rounded-md bg-primary px-3 py-1 text-primary-foreground transition hover:bg-primary/90">⤓ Download Given Set</a>
             </header>
         </div>
+        <details class="group border-b border-border [&:not(:has(article))]:hidden">
+            <summary class="flex cursor-pointer list-none items-center gap-1.5 px-4 pt-3 text-sm font-semibold tracking-wide text-muted-foreground uppercase select-none hover:text-foreground">
+                <span class="transition group-open:rotate-90">▶</span>Accepted
+            </summary>
+            <div id="accepted-photos"
+                 class="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2 p-4">
+                {% for photo in accepted_photos %}
+                    {% include "templates/photo.html" %}
+                {% endfor %}
+            </div>
+        </details>
         <main id="grid"
               class="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2 p-4">
             {% for photo in photos %}

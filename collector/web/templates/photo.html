@@ -6,9 +6,9 @@
          {% if focused %}autofocus{% endif %}
          hx-put="/photos/{{ photo.id }}/decision"
          hx-trigger="keydown[!ctrlKey && !altKey && !metaKey && (key == 'a' || key == 'r' || key == 'Escape')]"
-         hx-vals='js:{decision: {a: "accepted", r: "rejected"}[event.key] ?? ""}'
+         hx-vals='js:{decision: {a: "ACCEPTED", r: "REJECTED"}[event.key] ?? ""}'
          hx-swap="outerHTML"
-         class="relative overflow-hidden rounded-md border-4 border-border bg-card shadow-sm transition hover:shadow-md focus:outline-3 focus:outline-ring focus:outline-offset-2 data-[decision=accepted]:border-green-500 data-[decision=rejected]:border-destructive [&.htmx-request]:opacity-60">
+         class="relative overflow-hidden rounded-md border-4 border-border bg-card shadow-sm transition hover:shadow-md focus:outline-3 focus:outline-ring focus:outline-offset-2 data-[decision=ACCEPTED]:border-green-500 data-[decision=REJECTED]:border-destructive [&.htmx-request]:opacity-60">
     <img src="{{ photo.photo_url }}"
          alt=""
          class="aspect-square w-full object-cover" />
@@ -24,11 +24,11 @@
               class="h-5 rounded-sm bg-black/70 px-1.5 text-[10px] leading-5 font-semibold tracking-wide text-white shadow-sm">
             {{ photo.clip_label.replace("_", " ") }}
         </span>
-        {% if photo.discarded_reason %}
-            <span title="Discarded reason"
-                  class="h-5 rounded-sm bg-destructive px-1.5 text-[10px] leading-5 font-semibold tracking-wide text-white shadow-sm">
-                {{ photo.discarded_reason }}
-            </span>
-        {% endif %}
     </div>
+    {% if photo.discarded_reason %}
+        <span title="Discarded reason"
+              class="absolute bottom-1 left-1 h-5 rounded-sm bg-destructive px-1.5 text-[10px] leading-5 font-semibold tracking-wide text-white shadow-sm">
+            {{ photo.discarded_reason }}
+        </span>
+    {% endif %}
 </article>
