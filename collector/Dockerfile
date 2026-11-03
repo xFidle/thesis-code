@@ -2,12 +2,16 @@ FROM python:3.14-slim
 # Setup uv
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /bin/
 RUN uv --version
+RUN apt-get update
 
 # Setup `deno` for yt-dlp
-RUN apt-get update && apt-get install -y --no-install-recommends curl unzip ca-certificates 
+RUN apt-get install -y --no-install-recommends curl unzip ca-certificates
 ENV DENO_INSTALL=/usr/local
 RUN curl -fsSL https://deno.land/install.sh | sh
 RUN deno --version
+
+# Install torch dependencies
+RUN apt-get install -y --no-install-recommends libgomp1
 
 # Build application
 ENV UV_COMPILE_BYTECODE=1 \

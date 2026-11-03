@@ -12,6 +12,7 @@ from starlette.staticfiles import StaticFiles
 
 from collector import api
 from collector.api import SetsConfig
+from collector.clip import ClipConfig, ClipModel
 from collector.db import DatabaseConfig, create_database_connection
 from collector.ebay import EbayCredentials, EbayFetcher
 from collector.ebay.config import EbayConfig
@@ -30,6 +31,7 @@ class CollectorConfig(BaseModel):
     app: AppConfig
     ebay: EbayConfig
     youtube: YoutubeConfig
+    clip: ClipConfig
 
     @classmethod
     def load_from_toml(cls, cfg_file: Path) -> CollectorConfig:
@@ -66,12 +68,15 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             frames_dir,
         )
 
+        clip = ClipModel(collector_cfg.clip)
+
         app.state.network_client = nc
         app.state.nc = nc
         app.state.fetchers = {f.name: f for f in [*ebay_fetchers, youtube_fetcher]}
         app.state.db = db
         app.state.sets = sets_cfg.sets
         app.state.rebrickable_client = rebrickable_client
+        app.state.clip = clip
         yield
 
 

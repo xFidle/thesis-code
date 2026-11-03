@@ -39,8 +39,8 @@ class YoutubeDownloadConfig(BaseModel):
         return {
             "format": f"bv[height<={h}][ext={self.format}]/b[height<={h}]",
             "outtmpl": f"{self.output_dir}/%(id)s.%(ext)s",
-            "quiet": True,
-            "noplaylist": True,
+            "quiet": self.quiet,
+            "noplaylist": self.noplaylist,
             "cookiefile": self.cookiefile,
             "sleep_interval": self.sleep_interval,
             "max_sleep_interval": self.max_sleep_interval,

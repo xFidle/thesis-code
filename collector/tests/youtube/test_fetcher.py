@@ -103,7 +103,6 @@ async def test_fetch_saves_sampled_frames(fetcher: YoutubeFetcher, ydl: MagicMoc
     candidates = await fetcher.fetch(SET_ID, FETCH_ID, 0)
     assert len(candidates) == 2
     assert all(f.is_file() for f in (fetcher.frames_dir / SET_ID).iterdir())
-    assert len({c.phash for c in candidates}) == 2
 
 
 async def test_fetch_searches_once_per_set(fetcher: YoutubeFetcher, ydl: MagicMock) -> None:

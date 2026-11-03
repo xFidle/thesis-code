@@ -7,10 +7,10 @@ from typing import ClassVar, override
 
 import cv2
 import yt_dlp
+from PIL import Image
 from pydantic import HttpUrl
 
 from collector.contract import CandidatePhoto, ExhaustedError, Fetcher, Source
-from collector.phash import PHash
 from collector.youtube.config import YoutubeDownloadConfig, YoutubeSamplingConfig, YoutubeSearchConfig
 from collector.youtube.sampling import sample_frames
 from collector.youtube.schema import YoutubeSearchResult
@@ -57,7 +57,7 @@ class YoutubeFetcher(Fetcher):
         2. Downloads them in format, resolution and other metadata defined in config.
         3. Samples frames from video, rejects frames that are blurry.
         """
-        self._get_search_results(set_id)
+        await asyncio.to_thread(self._get_search_results, set_id)
         if self.is_exhausted(call) or call > len(self._search_results[set_id]) - 1:
             raise ExhaustedError
 
@@ -67,7 +67,7 @@ class YoutubeFetcher(Fetcher):
             CandidatePhoto(
                 set_id=set_id,
                 fetch_id=fetch_id,
-                phash=PHash.from_image(f.read_bytes()),
+                image=Image.open(f),
                 fetcher=self.name,
                 source_url=HttpUrl(video.url),
                 photo_url=HttpUrl(f"http://localhost:8000/{f.as_posix()}"),

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import io
 import itertools
 import logging
 from dataclasses import dataclass
@@ -8,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from typing import ClassVar, override
 
 import httpx
+from PIL import Image
 from pydantic import SecretStr
 
 from collector.contract import CandidatePhoto, ExhaustedError, Fetcher, Source
@@ -18,7 +20,6 @@ from collector.ebay.config import (
     EbaySearchConfig,
 )
 from collector.ebay.schema import EbayAPIAuthResponse, EbaySearchResponse
-from collector.phash import PHash
 from collector.request import NetworkClient, download_image, with_retries
 
 logger = logging.getLogger(__name__)
@@ -155,7 +156,7 @@ class EbayFetcher(Fetcher):
                         candidate = CandidatePhoto(
                             set_id=set_id,
                             fetch_id=fetch_id,
-                            phash=PHash.from_image(image_bytes),
+                            image=Image.open(io.BytesIO(image_bytes)),
                             fetcher=self.name,
                             source_url=summary.item_web_url,
                             photo_url=ebay_image.full,

@@ -12,11 +12,23 @@
     <img src="{{ photo.photo_url }}"
          alt=""
          class="aspect-square w-full object-cover" />
-    <a href="{{ photo.source_url }}"
-       target="_blank"
-       rel="noopener noreferrer"
-       title="Open source listing"
-       class="absolute top-1 left-1 grid size-5 place-items-center rounded-sm bg-white/90 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-white">
-        {% include "icons/" ~ source.lower() ~ ".svg" %}
-    </a>
+    <div class="absolute top-1 left-1 flex items-center gap-1">
+        <a href="{{ photo.source_url }}"
+           target="_blank"
+           rel="noopener noreferrer"
+           title="Open source listing"
+           class="grid size-5 place-items-center rounded-sm bg-white/90 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-white">
+            {% include "icons/" ~ source.lower() ~ ".svg" %}
+        </a>
+        <span title="CLIP label"
+              class="h-5 rounded-sm bg-black/70 px-1.5 text-[10px] leading-5 font-semibold tracking-wide text-white shadow-sm">
+            {{ photo.clip_label.replace("_", " ") }}
+        </span>
+        {% if photo.discarded_reason %}
+            <span title="Discarded reason"
+                  class="h-5 rounded-sm bg-destructive px-1.5 text-[10px] leading-5 font-semibold tracking-wide text-white shadow-sm">
+                {{ photo.discarded_reason }}
+            </span>
+        {% endif %}
+    </div>
 </article>

@@ -8,8 +8,10 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import ClassVar
 
+from PIL.Image import Image
 from pydantic import BaseModel, Field, HttpUrl
 
+from collector.clip import ClipModel, Label
 from collector.phash import PHash, is_near_duplicate
 
 logger = logging.getLogger(__name__)
@@ -24,29 +26,44 @@ class Source(StrEnum):
 
 
 class Decision(StrEnum):
-    ACCEPTED = "accepted"
-    REJECTED = "rejected"
+    ACCEPTED = "ACCEPTED"
+    REJECTED = "REJECTED"
 
 
-class CandidatePhoto(BaseModel, frozen=True):
+class DiscardedReason(StrEnum):
+    PHASH = "PHASH"
+    CLIP = "CLIP"
+
+
+class CandidatePhoto(BaseModel, frozen=True, arbitrary_types_allowed=True):
     """Fetched photo not yet saved to database. Needs deduplication process to be conducted."""
 
     set_id: str
     fetch_id: str
-    phash: PHash
+    image: Image
     fetcher: str
     source_url: HttpUrl
     photo_url: HttpUrl
 
-    def to_photo(self, discarded: bool = False) -> Photo:
+    def to_photo(
+        self,
+        phash: PHash,
+        clip_label: Label,
+        clip_embedding: list[float],
+        discarded: bool = False,
+        discarded_reason: DiscardedReason | None = None,
+    ) -> Photo:
         return Photo(
             set_id=self.set_id,
             fetch_id=self.fetch_id,
-            phash=self.phash,
+            phash=phash,
+            clip_label=clip_label,
+            clip_embedding=clip_embedding,
             fetcher=self.fetcher,
             source_url=self.source_url,
             photo_url=self.photo_url,
             discarded=discarded,
+            discarded_reason=discarded_reason,
         )
 
 
@@ -101,13 +118,16 @@ class Photo(BaseModel, frozen=True):
     set_id: str
     fetch_id: str
     phash: PHash
+    clip_label: Label
+    clip_embedding: list[float]
     fetcher: str
     source_url: HttpUrl
     photo_url: HttpUrl
 
-    decision: Decision | None = Field(default=None)
-    discarded: bool = Field(default=False)
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
+    decision: Decision | None = None
+    discarded: bool = False
+    discarded_reason: DiscardedReason | None = None
 
 
 @dataclass
@@ -116,7 +136,9 @@ class FetchTransaction:
     photos: list[Photo]
 
 
-async def dedup(candidates: list[CandidatePhoto], already_fetched: list[Photo]) -> tuple[list[Photo], list[Photo]]:
+async def dedup(
+    candidates: list[CandidatePhoto], already_fetched: list[Photo], clip: ClipModel
+) -> tuple[list[Photo], list[Photo]]:
     """
     Drop images that are already in the dataset. An image is a duplicate if its photo URL is already stored,
     or if its perceptual hash is within the near-duplicate threshold of a stored photo's hash.
@@ -130,17 +152,46 @@ async def dedup(candidates: list[CandidatePhoto], already_fetched: list[Photo]) 
         if candidate.photo_url in urls:
             logger.info(f"Skipped {candidate.photo_url} because its URL is already present in fetched examples.")
             continue
+        urls.add(candidate.photo_url)
 
-        duplicate = any(is_near_duplicate(candidate.phash, k) for k in hashes)
-        photo = candidate.to_photo(discarded=duplicate)
+        phash = PHash.from_image(candidate.image)
+        label, probas, embed = clip.forward(candidate.image)
 
-        if not duplicate:
-            results.append(photo)
-        else:
+        if is_duplicate := any(is_near_duplicate(phash, k) for k in hashes):
+            photo = candidate.to_photo(
+                discarded=is_duplicate,
+                discarded_reason=DiscardedReason.PHASH,
+                phash=phash,
+                clip_label=label,
+                clip_embedding=embed,
+            )
             logger.info(f"Discarded {candidate.photo_url} because its PHash is already present in fetched examples.")
             discarded.append(photo)
+            continue
+        hashes.add(phash)
 
-        urls.add(candidate.photo_url)
-        hashes.add(candidate.phash)
+        if not (is_assembled_set := clip.is_assembled_set(probas)):
+            photo = candidate.to_photo(
+                discarded=not is_assembled_set,
+                discarded_reason=DiscardedReason.CLIP,
+                phash=phash,
+                clip_label=label,
+                clip_embedding=embed,
+            )
+            logger.info(
+                f"Discarded {candidate.photo_url}: P({Label.ASSEMBLED_SET})={probas[Label.ASSEMBLED_SET]:.2f} "
+                f"< {clip.confidence_threshold}, most likely {label} ({probas[label]:.2f})"
+            )
+            discarded.append(photo)
+            continue
+
+        photo = candidate.to_photo(
+            discarded=False,
+            discarded_reason=None,
+            phash=phash,
+            clip_label=label,
+            clip_embedding=embed,
+        )
+        results.append(photo)
 
     return results, discarded

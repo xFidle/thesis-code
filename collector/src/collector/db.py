@@ -45,9 +45,11 @@ async def record_fetch(conn: Connection, transaction: FetchTransaction) -> None:
             await conn.execute(
                 t"""
                 INSERT INTO photos
-                    (id, fetch_id, set_id, fetcher, phash, source_url, photo_url, decision, discarded)
+                    (id, fetch_id, set_id, fetcher, phash, clip_label, clip_embedding,
+                     source_url, photo_url, decision, discarded, discarded_reason)
                 VALUES ({p["id"]}, {p["fetch_id"]}, {p["set_id"]}, {p["fetcher"]}, {p["phash"]},
-                        {p["source_url"]}, {p["photo_url"]}, {p["decision"]}, {p["discarded"]})
+                        {p["clip_label"]}, {p["clip_embedding"]}::vector,
+                        {p["source_url"]}, {p["photo_url"]}, {p["decision"]}, {p["discarded"]}, {p["discarded_reason"]})
                 """
             )
 
@@ -63,7 +65,8 @@ async def fetch_counts(conn: Connection, set_id: str) -> Counter[str]:
 async def photos_for_set(conn: Connection, set_id: str) -> list[Photo]:
     cur = await conn.execute(
         t"""
-        SELECT p.id, p.set_id, p.fetch_id, p.phash, p.fetcher, p.source_url, p.photo_url, p.decision, p.discarded
+        SELECT p.id, p.set_id, p.fetch_id, p.phash, p.clip_label, p.clip_embedding::real[] AS clip_embedding,
+               p.fetcher, p.source_url, p.photo_url, p.decision, p.discarded, p.discarded_reason
         FROM photos p JOIN fetches f ON p.fetch_id = f.id
         WHERE p.set_id = {set_id} ORDER BY f.fetched_at, p.seq
         """
@@ -74,7 +77,11 @@ async def photos_for_set(conn: Connection, set_id: str) -> list[Photo]:
 
 async def set_decision(conn: Connection, photo_id: str, decision: Decision | None) -> Photo:
     cur = await conn.execute(
-        t"UPDATE photos SET decision = {decision} WHERE id = {photo_id} RETURNING *",
+        t"""
+        UPDATE photos SET decision = {decision} WHERE id = {photo_id}
+        RETURNING id, set_id, fetch_id, phash, clip_label, clip_embedding::real[] AS clip_embedding,
+                  fetcher, source_url, photo_url, decision, discarded, discarded_reason
+        """,
     )
     row = await cur.fetchall()
     return Photo.model_validate(next(iter(row)))

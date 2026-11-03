@@ -48,3 +48,49 @@ interval_seconds = 3.0
 trim_ratio = 0.1
 blur_relative = 0.5
 blur_floor = 30.0
+
+[clip]
+confidence_threshold = 0.5
+
+[clip.prompts]
+ASSEMBLED_SET = [
+    "a photo of a fully built LEGO Star Wars set",
+    "a photo of an assembled LEGO Star Wars spaceship",
+    "a photo of an assembled LEGO Star Wars vehicle or walker",
+    "a photo of a built LEGO Star Wars building or playset",
+    "a photo of a finished LEGO model standing on a table",
+    "a close-up photo of a completed LEGO Star Wars model",
+]
+BOX = [
+    "a photo of a LEGO set box",
+    "a photo of a sealed LEGO Star Wars box with printed artwork",
+    "a photo of the front of a LEGO box with the LEGO logo and set number",
+    "a photo of the back of a LEGO box",
+    "a photo of cardboard LEGO packaging",
+]
+INSTRUCTIONS = [
+    "a photo of a LEGO instruction booklet",
+    "a photo of the cover of a LEGO instruction manual",
+    "a photo of an open LEGO manual page with step-by-step building diagrams",
+    "a photo of printed paper LEGO building instructions",
+]
+MINIFIGURE = [
+    "a photo of a single LEGO minifigure",
+    "a close-up photo of LEGO Star Wars minifigures",
+    "a photo of several small LEGO minifigures standing in a row",
+    "a photo of a tiny LEGO figure of a Star Wars character",
+]
+PARTS = [
+    "a photo of a pile of loose LEGO bricks",
+    "a photo of unsorted LEGO pieces scattered on a table",
+    "a photo of sealed numbered plastic bags of LEGO pieces",
+    "a photo of a partially built LEGO model with loose pieces around it",
+]
+SCREENSHOT = [
+    "a screenshot of a LEGO video game",
+    "a computer-generated 3D render of a LEGO model",
+    "a digital render of a LEGO set on a plain white background",
+    "a screenshot of a LEGO model in 3D building software",
+    "a video frame with large text overlay",
+]
+

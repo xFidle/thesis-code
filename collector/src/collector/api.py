@@ -16,6 +16,7 @@ from fastapi.templating import Jinja2Templates
 from pydantic import BaseModel
 
 from collector import db
+from collector.clip import ClipModel
 from collector.contract import Decision, ExhaustedError, Fetch, Fetcher, FetchTransaction, Photo, Source, dedup
 from collector.rebrickable import RebrickableClient
 from collector.request import NetworkClient, download_image
@@ -60,12 +61,17 @@ def get_rebrickable(request: Request) -> RebrickableClient:
     return request.app.state.rebrickable_client
 
 
+def get_clip(request: Request) -> ClipModel:
+    return request.app.state.clip
+
+
 type Sets = Annotated[list[str], Depends(get_sets)]
 type Connection = Annotated[db.Connection, Depends(get_connection)]
 type Fetchers = Annotated[dict[str, Fetcher], Depends(get_fetchers)]
 type VendorFetcher = Annotated[Fetcher, Depends(get_fetcher)]
 type Rebrickable = Annotated[RebrickableClient, Depends(get_rebrickable)]
 type Network = Annotated[NetworkClient, Depends(get_network_client)]
+type Clip = Annotated[ClipModel, Depends(get_clip)]
 
 
 @router.get("/")
@@ -160,7 +166,9 @@ _locks: defaultdict[str, asyncio.Lock] = defaultdict(asyncio.Lock)
 
 
 @router.post("/sets/{set_id}/{fetcher_name}/more", response_class=HTMLResponse)
-async def fetch_more(request: Request, set_id: str, conn: Connection, fetcher: VendorFetcher) -> HTMLResponse:
+async def fetch_more(
+    request: Request, set_id: str, conn: Connection, fetcher: VendorFetcher, clip: Clip
+) -> HTMLResponse:
     async with _locks[set_id]:
         calls = (await db.fetch_counts(conn, set_id))[fetcher.name]
         fetch_id = str(uuid.uuid4())
@@ -178,7 +186,7 @@ async def fetch_more(request: Request, set_id: str, conn: Connection, fetcher: V
             ).render(request)
 
         already_fetched = await db.photos_for_set(conn, set_id)
-        added, discarded = await dedup(candidates, already_fetched)
+        added, discarded = await dedup(candidates, already_fetched, clip)
 
         fetch = Fetch(id=fetch_id, set_id=set_id, fetcher=fetcher.name, added=len(added), discarded=len(discarded))
         transaction = FetchTransaction(fetch=fetch, photos=added + discarded)

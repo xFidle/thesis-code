@@ -26,10 +26,15 @@ class PHash(RootModel[int], frozen=True):
         return self._to_int64() if info.context == "db" else self.root
 
     @classmethod
-    def from_image(cls, data: bytes) -> PHash:
+    def from_bytes(cls, data: bytes) -> PHash:
         with Image.open(io.BytesIO(data)) as img:
-            img = int(str(imagehash.phash(img)), 16)
-            return cls(img)
+            result = int(str(imagehash.phash(img)), 16)
+            return cls(result)
+
+    @classmethod
+    def from_image(cls, img: Image.Image) -> PHash:
+        result = int(str(imagehash.phash(img)), 16)
+        return cls(result)
 
 
 def is_near_duplicate(h: PHash, k: PHash, threshold: int = 12) -> bool:
