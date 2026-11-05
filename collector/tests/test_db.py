@@ -9,12 +9,13 @@ from pydantic import HttpUrl
 from testcontainers.community.postgres import PostgresContainer
 
 from collector.clip import Label
-from collector.contract import Decision, Fetch, FetchTransaction, Photo
+from collector.contract import Decision, DiscardedReason, Fetch, FetchTransaction, Photo
 from collector.db import (
     Connection,
     DatabaseConfig,
     count_decisions,
     create_database_connection,
+    decide_undecided,
     fetch_counts,
     photos_for_set,
     record_fetch,
@@ -218,6 +219,35 @@ async def test_set_decision(filled_db: Connection) -> None:
     for decision in [Decision.ACCEPTED, Decision.REJECTED, None]:
         photo = await set_decision(filled_db, photo_id, decision)
         assert photo.decision == decision
+
+
+# ==================
+# `decide_undecided`
+# ==================
+async def test_decide_undecided_empty(empty_db: Connection) -> None:
+    assert await decide_undecided(empty_db, SET_ID, Decision.ACCEPTED) == []
+
+
+async def test_decide_undecided(filled_db: Connection) -> None:
+    await record_fetch(
+        filled_db,
+        FetchTransaction(
+            fetch=fetch(id="f3", set_id=SET_ID, fetcher="EBAY_US", added=2, discarded=1),
+            photos=[
+                photo(fetch_id="f3", id="p5"),
+                photo(fetch_id="f3", id="p6"),
+                photo(fetch_id="f3", id="p7").model_copy(
+                    update={"discarded": True, "discarded_reason": DiscardedReason.PHASH}
+                ),
+            ],
+        ),
+    )
+    photos = await decide_undecided(filled_db, SET_ID, Decision.REJECTED)
+    assert {p.id for p in photos} == {"p5", "p6"}
+    assert all(p.decision == Decision.REJECTED for p in photos)
+    assert await count_decisions(filled_db, SET_ID, Decision.ACCEPTED) == 2
+    assert await count_decisions(filled_db, SET_ID, Decision.REJECTED) == 4
+    assert await decide_undecided(filled_db, SET_ID, Decision.ACCEPTED) == []
 
 
 # =================

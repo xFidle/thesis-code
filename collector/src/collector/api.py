@@ -214,6 +214,23 @@ async def decide(
     return DecidedTemplateArguments(photo=photo, accepted=accepted).render(request)
 
 
+@dataclass(frozen=True)
+class BulkDecidedTemplateArguments(TemplateArguments):
+    template: ClassVar[str] = "templates/bulk_decided.html"
+
+    photos: list[Photo]
+    accepted: int
+
+
+@router.put("/sets/{set_id}/decision", response_class=HTMLResponse)
+async def decide_rest(
+    request: Request, set_id: str, conn: Connection, decision: Annotated[Decision, Form()]
+) -> HTMLResponse:
+    photos = await db.decide_undecided(conn, set_id, decision)
+    accepted = await db.count_decisions(conn, set_id, Decision.ACCEPTED)
+    return BulkDecidedTemplateArguments(photos=photos, accepted=accepted).render(request)
+
+
 @router.get("/reference/{set_id}")
 async def reference(set_id: str, rebrickable: Rebrickable) -> RedirectResponse:
     url = await rebrickable.find_ref_image(set_id)

@@ -1,0 +1,6 @@
+{% with oob = true %}
+    {% for photo in photos %}
+        {% include "templates/photo.html" %}
+    {% endfor %}
+{% endwith %}
+<b id="accepted" hx-swap-oob="true">{{ accepted }}</b>

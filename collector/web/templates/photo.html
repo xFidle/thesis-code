@@ -4,6 +4,7 @@
          data-source="{{ source }}"
          data-decision="{{ photo.decision or '' }}"
          {% if focused %}autofocus{% endif %}
+         {% if oob %}hx-swap-oob="true"{% endif %}
          hx-put="/photos/{{ photo.id }}/decision"
          hx-trigger="keydown[!ctrlKey && !altKey && !metaKey && (key == 'a' || key == 'r' || key == 'Escape')]"
          hx-vals='js:{decision: {a: "ACCEPTED", r: "REJECTED"}[event.key] ?? ""}'

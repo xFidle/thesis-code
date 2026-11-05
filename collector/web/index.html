@@ -159,6 +159,15 @@
                     document.getElementById(e.key === "p" ? "prev-set" : "next-set").click();
                     return;
                 }
+                if ((e.key === "A" || e.key === "R") && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                    e.preventDefault();
+                    const focusedId = document.activeElement?.id;
+                    htmx.ajax("PUT", "/sets/{{ set_id }}/decision", {
+                        values: { decision: e.key === "A" ? "ACCEPTED" : "REJECTED" },
+                        swap: "none",
+                    }).then(() => focusedId && document.getElementById(focusedId)?.focus());
+                    return;
+                }
                 if (e.key === "p" && !e.ctrlKey && !e.altKey && !e.metaKey) {
                     e.preventDefault();
                     document.getElementById("reference").click();
@@ -329,6 +338,14 @@
                 <dt><kbd>r</kbd></dt>
                 <dd>
                     Reject photo (saved immediately)
+                </dd>
+                <dt><kbd>Shift</kbd> + <kbd>A</kbd></dt>
+                <dd>
+                    Accept all undecided photos
+                </dd>
+                <dt><kbd>Shift</kbd> + <kbd>R</kbd></dt>
+                <dd>
+                    Reject all undecided photos
                 </dd>
                 <dt><kbd>Esc</kbd></dt>
                 <dd>

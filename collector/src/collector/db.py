@@ -93,3 +93,16 @@ async def count_decisions(conn: Connection, set_id: str, decision: Decision | No
     )
     row = await cur.fetchall()
     return next(iter(row))["n"]
+
+
+async def decide_undecided(conn: Connection, set_id: str, decision: Decision) -> list[Photo]:
+    cur = await conn.execute(
+        t"""
+        UPDATE photos SET decision = {decision}
+        WHERE set_id = {set_id} AND decision IS NULL AND NOT discarded
+        RETURNING id, set_id, fetch_id, phash, clip_label, clip_embedding::real[] AS clip_embedding,
+                  fetcher, source_url, photo_url, decision, discarded, discarded_reason
+        """,
+    )
+    rows = await cur.fetchall()
+    return [Photo.model_validate(row) for row in rows]
