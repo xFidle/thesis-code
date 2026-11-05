@@ -126,10 +126,13 @@
                 scroll-padding-top: 8rem;
             }
             {% for vendor in vendors %}
-            body:has(#show-{{ vendor }}:not(:checked)) :is(#grid, #discarded, #accepted-photos)>article[data-source="{{ vendor }}"] {
+            body:has(#show-{{ vendor }}:not(:checked)) :is(#grid, #discarded)>article[data-source="{{ vendor }}"] {
                 display: none;
             }
             {% endfor %}
+            body:has(#accepted-only:checked) :is(#grid, #discarded)>article:not([data-decision="ACCEPTED"]) {
+                display: none;
+            }
         </style>
         <script>
             function openPreview(src) {
@@ -149,7 +152,7 @@
                     document.getElementById("instructions").showModal();
                     return;
                 }
-                if (e.key === " " && e.target.matches("#accepted-photos > article, #grid > article, #discarded > article")) {
+                if (e.key === " " && e.target.matches("#grid > article, #discarded > article")) {
                     e.preventDefault();
                     openPreview(e.target.querySelector("img").src);
                     return;
@@ -162,7 +165,8 @@
                 if ((e.key === "A" || e.key === "R") && !e.ctrlKey && !e.altKey && !e.metaKey) {
                     e.preventDefault();
                     const focusedId = document.activeElement?.id;
-                    htmx.ajax("PUT", "/sets/{{ set_id }}/decision", {
+                    const setId = document.getElementById("current-set").dataset.setId;
+                    htmx.ajax("PUT", `/sets/${encodeURIComponent(setId)}/decision`, {
                         values: { decision: e.key === "A" ? "ACCEPTED" : "REJECTED" },
                         swap: "none",
                     }).then(() => focusedId && document.getElementById(focusedId)?.focus());
@@ -173,7 +177,7 @@
                     document.getElementById("reference").click();
                     return;
                 }
-                const cards = [...document.querySelectorAll("#accepted-photos > article, #grid > article, #discarded > article")].filter(
+                const cards = [...document.querySelectorAll("#grid > article, #discarded > article")].filter(
                     (c) => c.offsetParent !== null,
                 );
                 const i = cards.indexOf(document.activeElement);
@@ -201,7 +205,7 @@
         <div class="sticky top-0 z-10 shadow-md">
             <nav class="flex items-center gap-3 border-b border-border bg-card px-4 py-2 text-card-foreground">
                 <span class="text-lg font-semibold tracking-wide">COLLECTOR</span>
-                <span class="ml-auto text-sm text-muted-foreground">Set <b class="text-foreground">{{ set_id }}</b> · {{ page }}/{{ total }}</span>
+                <span class="ml-auto text-sm text-muted-foreground">Set <b id="current-set" data-set-id="{{ set_id }}" class="text-foreground">{{ set_id }}</b> · {{ page }}/{{ total }}</span>
                 <button id="reference"
                         type="button"
                         title="Reference image (p)"
@@ -235,6 +239,14 @@
                         {{ vendor }}
                     </label>
                 {% endfor %}
+
+                <label id="filter-accepted"
+                       hx-preserve="true"
+                       title="Show accepted photos only"
+                       class="flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-sm text-muted-foreground opacity-50 transition select-none hover:border-ring has-checked:border-green-500 has-checked:bg-secondary has-checked:text-secondary-foreground has-checked:opacity-100">
+                    <input id="accepted-only" type="checkbox" class="sr-only" />
+                    Accepted only
+                </label>
 
                 <span class="ml-auto text-sm text-muted-foreground">Fetch more:</span>
 
@@ -275,17 +287,6 @@
                    class="rounded-md bg-primary px-3 py-1 text-primary-foreground transition hover:bg-primary/90">⤓ Download Given Set</a>
             </header>
         </div>
-        <details class="group border-b border-border [&:not(:has(article))]:hidden">
-            <summary class="flex cursor-pointer list-none items-center gap-1.5 px-4 pt-3 text-sm font-semibold tracking-wide text-muted-foreground uppercase select-none hover:text-foreground">
-                <span class="transition group-open:rotate-90">▶</span>Accepted
-            </summary>
-            <div id="accepted-photos"
-                 class="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2 p-4">
-                {% for photo in accepted_photos %}
-                    {% include "templates/photo.html" %}
-                {% endfor %}
-            </div>
-        </details>
         <main id="grid"
               class="grid grid-cols-[repeat(auto-fill,minmax(160px,1fr))] gap-2 p-4">
             {% for photo in photos %}

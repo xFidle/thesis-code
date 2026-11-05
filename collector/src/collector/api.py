@@ -108,7 +108,6 @@ class IndexTemplateArguments(TemplateArguments):
     total: int
     photos: list[Photo]
     discarded: list[Photo]
-    accepted_photos: list[Photo]
     vendors: list[Source]
     fetchers: dict[Source, list[Fetcher]]
     calls: dict[str, int]
@@ -153,9 +152,8 @@ async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets, 
         next=sets[page + 1] if page < len(sets) - 1 else None,
         page=page + 1,
         total=len(sets),
-        photos=[p for p in photos if not p.discarded and p.decision != Decision.ACCEPTED],
-        discarded=[p for p in photos if p.discarded and p.decision != Decision.ACCEPTED],
-        accepted_photos=[p for p in photos if p.decision == Decision.ACCEPTED],
+        photos=[p for p in photos if not p.discarded],
+        discarded=[p for p in photos if p.discarded],
         vendors=list(Source),
         fetchers=dict(grouped),
         calls={name: calls[name] for name in fetchers},
@@ -188,7 +186,7 @@ async def fetch_more(
             ).render(request)
 
         already_fetched = await db.photos_for_set(conn, set_id)
-        added, discarded = await dedup(candidates, already_fetched, clip)
+        added, discarded = await asyncio.to_thread(dedup, candidates, already_fetched, clip)
 
         fetch = Fetch(id=fetch_id, set_id=set_id, fetcher=fetcher.name, added=len(added), discarded=len(discarded))
         transaction = FetchTransaction(fetch=fetch, photos=added + discarded)

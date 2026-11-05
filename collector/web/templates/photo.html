@@ -9,7 +9,7 @@
          hx-trigger="keydown[!ctrlKey && !altKey && !metaKey && (key == 'a' || key == 'r' || key == 'Escape')]"
          hx-vals='js:{decision: {a: "ACCEPTED", r: "REJECTED"}[event.key] ?? ""}'
          hx-swap="outerHTML"
-         class="relative overflow-hidden rounded-md border-4 border-border bg-card shadow-sm transition hover:shadow-md focus:outline-3 focus:outline-ring focus:outline-offset-2 data-[decision=ACCEPTED]:border-green-500 data-[decision=REJECTED]:border-destructive [&.htmx-request]:opacity-60">
+         class="relative overflow-hidden rounded-md border-4 border-border bg-card shadow-sm transition hover:shadow-md focus:outline-4 focus:outline-blue-500 focus:outline-offset-2 data-[decision=ACCEPTED]:border-green-500 data-[decision=REJECTED]:border-red-600 data-[decision=REJECTED]:[&>img]:opacity-40 [&.htmx-request]:opacity-60">
     <img src="{{ photo.photo_url }}"
          alt=""
          class="aspect-square w-full object-cover" />

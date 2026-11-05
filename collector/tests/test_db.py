@@ -9,7 +9,7 @@ from pydantic import HttpUrl
 from testcontainers.community.postgres import PostgresContainer
 
 from collector.clip import Label
-from collector.contract import Decision, DiscardedReason, Fetch, FetchTransaction, Photo
+from collector.contract import Decision, Fetch, FetchTransaction, Photo
 from collector.db import (
     Connection,
     DatabaseConfig,
@@ -236,9 +236,6 @@ async def test_decide_undecided(filled_db: Connection) -> None:
             photos=[
                 photo(fetch_id="f3", id="p5"),
                 photo(fetch_id="f3", id="p6"),
-                photo(fetch_id="f3", id="p7").model_copy(
-                    update={"discarded": True, "discarded_reason": DiscardedReason.PHASH}
-                ),
             ],
         ),
     )

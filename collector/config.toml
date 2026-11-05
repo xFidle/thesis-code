@@ -36,11 +36,11 @@ calls_per_set = 10
 [youtube.download]
 format = "mp4"
 resolution = [720, 720]
-quiet = true
+quiet = false
 noplaylist = true
 cookiefile = "cookies"
-sleep_interval = 5
-max_sleep_interval = 15
+sleep_interval = 1
+max_sleep_interval = 3
 sleep_requests = 1
 
 [youtube.sampling]

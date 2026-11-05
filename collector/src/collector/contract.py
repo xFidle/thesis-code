@@ -136,7 +136,7 @@ class FetchTransaction:
     photos: list[Photo]
 
 
-async def dedup(
+def dedup(
     candidates: list[CandidatePhoto], already_fetched: list[Photo], clip: ClipModel
 ) -> tuple[list[Photo], list[Photo]]:
     """
