@@ -84,6 +84,7 @@ def create_app() -> FastAPI:
     app = FastAPI(title="collector", lifespan=lifespan)
     app.include_router(api.router)
     app.mount("/data/frames", StaticFiles(directory=Path("data") / "frames"))
+    app.mount("/static", StaticFiles(directory=Path("web") / "static"))
     return app
 
 

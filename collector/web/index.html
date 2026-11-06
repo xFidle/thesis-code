@@ -133,178 +133,19 @@
             body:has(#accepted-only:checked) :is(#grid, #discarded)>article:not([data-decision="ACCEPTED"]) {
                 display: none;
             }
+            /* One green tone per submodel, shared by the card border and its corner badge. */
+            article[data-submodel="0"] { --submodel: var(--color-green-500); }
+            article[data-submodel="1"] { --submodel: var(--color-emerald-300); }
+            article[data-submodel="2"] { --submodel: var(--color-lime-400); }
+            article[data-submodel="3"] { --submodel: var(--color-teal-400); }
+            article[data-decision="ACCEPTED"][data-submodel]:not([data-submodel=""]) {
+                border-color: var(--submodel);
+            }
+            .submodel-badge {
+                background: var(--submodel);
+            }
         </style>
-        <script>
-            // Fetch queue: lives in <head>, so it survives hx-boost navigation (only <body> is swapped).
-            // Jobs run one at a time in click order; results for another set are saved server-side only.
-            const fetchQueue = { waiting: [], running: null };
-            const FETCH_NEXT_FETCHERS = ["EBAY_US", "EBAY_GB", "EBAY_DE"];
-
-            const currentSetId = () => document.getElementById("current-set")?.dataset.setId;
-            const sameJob = (a, b) => a && b && a.setId === b.setId && a.fetcher === b.fetcher;
-
-            function enqueueFetch(setId, fetcher) {
-                fetchQueue.waiting.push({ setId, fetcher });
-                renderFetchQueue();
-                runFetchQueue();
-            }
-
-            async function runFetchQueue() {
-                if (fetchQueue.running || fetchQueue.waiting.length === 0) return;
-                const job = (fetchQueue.running = fetchQueue.waiting.shift());
-                renderFetchQueue();
-                try {
-                    const url = `/sets/${encodeURIComponent(job.setId)}/${encodeURIComponent(job.fetcher)}/more`;
-                    const response = await fetch(url, { method: "POST" });
-                    const html = await response.text();
-                    if (!response.ok) {
-                        setStatus(`${job.setId} ${job.fetcher}: failed (${response.status})`);
-                    } else if (job.setId === currentSetId()) {
-                        htmx.swap("#grid", html, { swapStyle: "beforeend" });
-                    } else {
-                        const status = new DOMParser().parseFromString(html, "text/html").getElementById("status");
-                        setStatus(`${job.setId} ${job.fetcher}: ${status?.textContent ?? "done"}`);
-                    }
-                } catch (error) {
-                    setStatus(`${job.setId} ${job.fetcher}: failed (${error.message})`);
-                } finally {
-                    fetchQueue.running = null;
-                    renderFetchQueue();
-                    runFetchQueue();
-                }
-            }
-
-            function setStatus(text) {
-                const status = document.getElementById("status");
-                if (status) status.textContent = text;
-            }
-
-            function setBadge(badge, count) {
-                if (!badge) return;
-                badge.textContent = count ? `${count} queued` : "";
-                badge.classList.toggle("hidden", !count);
-            }
-
-            function renderFetchQueue() {
-                const setId = currentSetId();
-                const { waiting, running } = fetchQueue;
-                document.querySelectorAll(".fetch-group").forEach((group) => {
-                    const names = [...group.querySelectorAll(".fetch-button[data-fetcher]")].map((b) => b.dataset.fetcher);
-                    const here = (job) => job.setId === setId && names.includes(job.fetcher);
-                    group.classList.toggle("is-running", !!running && here(running));
-                    setBadge(group.querySelector(":scope > button .queued-badge"), waiting.filter(here).length);
-                });
-                document.querySelectorAll(".fetch-button[data-fetcher]").forEach((button) => {
-                    const job = { setId, fetcher: button.dataset.fetcher };
-                    button.classList.toggle("is-fetching", sameJob(running, job));
-                    setBadge(button.querySelector(".queued-badge"), waiting.filter((w) => sameJob(w, job)).length);
-                });
-                const elsewhere = [running, ...waiting].filter((job) => job && job.setId !== setId);
-                const chip = document.getElementById("fetch-queue");
-                if (chip) {
-                    chip.textContent = elsewhere.length ? `${elsewhere.length} fetch${elsewhere.length > 1 ? "es" : ""} for other sets` : "";
-                    chip.title = elsewhere.map((job) => `${job.setId} ${job.fetcher}${job === running ? " (running)" : ""}`).join("\n");
-                    chip.classList.toggle("hidden", !elsewhere.length);
-                }
-            }
-
-            document.addEventListener("click", (e) => {
-                const button = e.target.closest(".fetch-button[data-fetcher]:not([disabled])");
-                if (button) enqueueFetch(currentSetId(), button.dataset.fetcher);
-            });
-            document.addEventListener("DOMContentLoaded", renderFetchQueue);
-            document.addEventListener("htmx:afterSettle", renderFetchQueue);
-            document.addEventListener("htmx:historyRestore", renderFetchQueue);
-
-            // Per-set timer: restarts whenever the displayed set changes, turns red past the limit.
-            const SET_TIMER_LIMIT_SECONDS = 120;
-            const setTimer = { setId: null, start: 0 };
-
-            function renderSetTimer() {
-                const el = document.getElementById("set-timer");
-                if (!el) return;
-                const setId = currentSetId();
-                if (setId !== setTimer.setId) Object.assign(setTimer, { setId, start: Date.now() });
-                const seconds = Math.floor((Date.now() - setTimer.start) / 1000);
-                el.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-                el.classList.toggle("overtime", seconds > SET_TIMER_LIMIT_SECONDS);
-            }
-
-            setInterval(renderSetTimer, 1000);
-            document.addEventListener("DOMContentLoaded", renderSetTimer);
-            document.addEventListener("htmx:afterSettle", renderSetTimer);
-            document.addEventListener("htmx:historyRestore", renderSetTimer);
-
-            function openPreview(src) {
-                const preview = document.getElementById("preview");
-                preview.querySelector("img").src = src;
-                preview.showModal();
-            }
-            document.addEventListener("keydown", (e) => {
-                const preview = document.getElementById("preview");
-                if (e.key === " " && preview.open) {
-                    e.preventDefault();
-                    preview.close();
-                    return;
-                }
-                if (e.target.tagName === "INPUT" || document.querySelector("dialog[open]")) return;
-                if (e.key === "?") {
-                    document.getElementById("instructions").showModal();
-                    return;
-                }
-                if (e.key === " " && e.target.matches("#grid > article, #discarded > article")) {
-                    e.preventDefault();
-                    openPreview(e.target.querySelector("img").src);
-                    return;
-                }
-                if (e.ctrlKey && (e.key === "p" || e.key === "n")) {
-                    e.preventDefault();
-                    document.getElementById(e.key === "p" ? "prev-set" : "next-set").click();
-                    return;
-                }
-                if ((e.key === "A" || e.key === "R") && !e.ctrlKey && !e.altKey && !e.metaKey) {
-                    e.preventDefault();
-                    const focusedId = document.activeElement?.id;
-                    const setId = document.getElementById("current-set").dataset.setId;
-                    htmx.ajax("PUT", `/sets/${encodeURIComponent(setId)}/decision`, {
-                        values: { decision: e.key === "A" ? "ACCEPTED" : "REJECTED" },
-                        swap: "none",
-                    }).then(() => focusedId && document.getElementById(focusedId)?.focus());
-                    return;
-                }
-                if (e.key === "f" && !e.ctrlKey && !e.altKey && !e.metaKey) {
-                    e.preventDefault();
-                    const nextSetId = document.getElementById("next-set").dataset.setId;
-                    if (nextSetId) FETCH_NEXT_FETCHERS.forEach((fetcher) => enqueueFetch(nextSetId, fetcher));
-                    return;
-                }
-                if (e.key === "p" && !e.ctrlKey && !e.altKey && !e.metaKey) {
-                    e.preventDefault();
-                    document.getElementById("reference").click();
-                    return;
-                }
-                const cards = [...document.querySelectorAll("#grid > article, #discarded > article")].filter(
-                    (c) => c.offsetParent !== null,
-                );
-                const i = cards.indexOf(document.activeElement);
-                const cols = cards.filter(
-                    (c) => c.offsetTop === cards[0]?.offsetTop,
-                ).length;
-                const step = {
-                    h: -1,
-                    l: 1,
-                    j: cols,
-                    k: -cols,
-                    ArrowLeft: -1,
-                    ArrowRight: 1,
-                    ArrowDown: cols,
-                    ArrowUp: -cols,
-                } [e.key];
-                if (step === undefined || e.ctrlKey || e.altKey || e.metaKey) return;
-                e.preventDefault();
-                (i === -1 ? cards[0] : cards[i + step])?.focus();
-            });
-        </script>
+        <script src="/static/app.js"></script>
     </head>
     <body hx-boost="true"
           class="min-h-screen bg-background pb-12 font-sans text-foreground">
@@ -314,7 +155,7 @@
                 <span id="set-timer"
                       title="Time spent on this set (red after 2 min)"
                       class="ml-auto font-mono text-sm text-muted-foreground tabular-nums [&.overtime]:font-semibold [&.overtime]:text-red-500">0:00</span>
-                <span class="text-sm text-muted-foreground">Set <b id="current-set" data-set-id="{{ set_id }}" class="text-foreground">{{ set_id }}</b> · {{ page }}/{{ total }}</span>
+                <span class="text-sm text-muted-foreground">Set <b id="current-set" data-set-id="{{ set_id }}" data-submodels="{{ submodels }}" class="text-foreground">{{ set_id }}</b> · {{ page }}/{{ total }} · <b class="text-foreground">{{ submodels }}</b> submodel{{ "s" if submodels > 1 }}</span>
                 <button id="reference"
                         type="button"
                         title="Reference image (p)"
@@ -387,11 +228,11 @@
                    download
                    title="Download all accepted photos"
                    class="rounded-md bg-primary px-3 py-1 text-primary-foreground transition hover:bg-primary/90">⤓ Download All</a>
-                <a href="/download?set_id={{ set_id }}"
+                <a href="/yolo"
                    hx-boost="false"
                    download
-                   title="Download accepted photos of given set"
-                   class="rounded-md bg-primary px-3 py-1 text-primary-foreground transition hover:bg-primary/90">⤓ Download Given Set</a>
+                   title="Download YOLO dataset"
+                   class="rounded-md bg-orange-500 px-3 py-1 text-white transition hover:bg-orange-500/90">⤓ Download YOLO</a>
             </header>
         </div>
         <main id="grid"
@@ -439,21 +280,17 @@
                 <dd>
                     Navigate
                 </dd>
-                <dt><kbd>a</kbd></dt>
+                <dt><kbd>1</kbd> … <kbd>9</kbd></dt>
                 <dd>
-                    Accept photo
+                    Accept photo as submodel 0 … 8
                 </dd>
                 <dt><kbd>r</kbd></dt>
                 <dd>
                     Reject photo
                 </dd>
-                <dt><kbd>Shift</kbd> + <kbd>A</kbd></dt>
+                <dt><kbd>y</kbd></dt>
                 <dd>
-                    Accept all undecided photos
-                </dd>
-                <dt><kbd>Shift</kbd> + <kbd>R</kbd></dt>
-                <dd>
-                    Reject all undecided photos
+                    Mark photo for YOLO
                 </dd>
                 <dt><kbd>Esc</kbd></dt>
                 <dd>

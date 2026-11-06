@@ -15,7 +15,6 @@ from collector.db import (
     DatabaseConfig,
     count_decisions,
     create_database_connection,
-    decide_undecided,
     fetch_counts,
     photos_for_set,
     record_fetch,
@@ -221,30 +220,19 @@ async def test_set_decision(filled_db: Connection) -> None:
         assert photo.decision == decision
 
 
-# ==================
-# `decide_undecided`
-# ==================
-async def test_decide_undecided_empty(empty_db: Connection) -> None:
-    assert await decide_undecided(empty_db, SET_ID, Decision.ACCEPTED) == []
+async def test_set_decision_submodel_roundtrip(filled_db: Connection) -> None:
+    photo = await set_decision(filled_db, "p1", Decision.ACCEPTED, submodel=1)
+    assert photo.submodel == 1
+    assert next(p for p in await photos_for_set(filled_db, SET_ID) if p.id == "p1").submodel == 1
+
+    photo = await set_decision(filled_db, "p1", None)
+    assert photo.decision is None
+    assert photo.submodel is None
 
 
-async def test_decide_undecided(filled_db: Connection) -> None:
-    await record_fetch(
-        filled_db,
-        FetchTransaction(
-            fetch=fetch(id="f3", set_id=SET_ID, fetcher="EBAY_US", added=2, discarded=1),
-            photos=[
-                photo(fetch_id="f3", id="p5"),
-                photo(fetch_id="f3", id="p6"),
-            ],
-        ),
-    )
-    photos = await decide_undecided(filled_db, SET_ID, Decision.REJECTED)
-    assert {p.id for p in photos} == {"p5", "p6"}
-    assert all(p.decision == Decision.REJECTED for p in photos)
-    assert await count_decisions(filled_db, SET_ID, Decision.ACCEPTED) == 2
-    assert await count_decisions(filled_db, SET_ID, Decision.REJECTED) == 4
-    assert await decide_undecided(filled_db, SET_ID, Decision.ACCEPTED) == []
+async def test_set_decision_submodel_only_when_accepted(filled_db: Connection) -> None:
+    with pytest.raises(psycopg.errors.CheckViolation):
+        _ = await set_decision(filled_db, "p1", Decision.REJECTED, submodel=0)
 
 
 # =================

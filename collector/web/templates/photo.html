@@ -3,13 +3,14 @@
          tabindex="0"
          data-source="{{ source }}"
          data-decision="{{ photo.decision or '' }}"
+         data-submodel="{{ photo.submodel if photo.submodel is not none else '' }}"
          {% if focused %}autofocus{% endif %}
          {% if oob %}hx-swap-oob="true"{% endif %}
          hx-put="/photos/{{ photo.id }}/decision"
-         hx-trigger="keydown[!ctrlKey && !altKey && !metaKey && (key == 'a' || key == 'r' || key == 'Escape')]"
-         hx-vals='js:{decision: {a: "ACCEPTED", r: "REJECTED"}[event.key] ?? ""}'
+         hx-trigger="keydown[!ctrlKey && !altKey && !metaKey && !!decisionFor(key)]"
+         hx-vals="js:{...decisionFor(event.key)}"
          hx-swap="outerHTML"
-         class="relative overflow-hidden rounded-md border-4 border-border bg-card shadow-sm transition hover:shadow-md focus:outline-4 focus:outline-blue-500 focus:outline-offset-2 data-[decision=ACCEPTED]:border-green-500 data-[decision=REJECTED]:border-red-600 data-[decision=REJECTED]:[&>img]:opacity-40 [&.htmx-request]:opacity-60">
+         class="relative overflow-hidden rounded-md border-4 border-border bg-card shadow-sm transition hover:shadow-md focus:outline-4 focus:outline-blue-500 focus:outline-offset-2 data-[decision=ACCEPTED]:border-green-500 data-[decision=REJECTED]:border-red-600 data-[decision=YOLO]:border-orange-500 data-[decision=REJECTED]:[&>img]:opacity-40 [&.htmx-request]:opacity-60">
     <img src="{{ photo.photo_url }}"
          alt=""
          class="aspect-square w-full object-cover" />
@@ -26,6 +27,13 @@
             {{ photo.clip_label.replace("_", " ") }}
         </span>
     </div>
+    {% if photo.submodel is not none %}
+        <span title="Submodel"
+              class="submodel-badge absolute top-1 right-1 grid size-6 place-items-center rounded-sm text-sm font-bold text-black shadow-sm">{{ photo.submodel }}</span>
+    {% elif photo.decision == "ACCEPTED" %}
+        <span title="Accepted without submodel, press its key to assign"
+              class="absolute top-1 right-1 grid size-6 place-items-center rounded-sm bg-amber-500 text-sm font-bold text-black shadow-sm">?</span>
+    {% endif %}
     {% if photo.discarded_reason %}
         <span title="Discarded reason"
               class="absolute bottom-1 left-1 h-5 rounded-sm bg-destructive px-1.5 text-[10px] leading-5 font-semibold tracking-wide text-white shadow-sm">

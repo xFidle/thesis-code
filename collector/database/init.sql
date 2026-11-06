@@ -21,18 +21,28 @@ CREATE TABLE IF NOT EXISTS photos (
     source_url       TEXT NOT NULL,
     photo_url        TEXT NOT NULL,
     decision         TEXT,
+    submodel         SMALLINT,
     discarded        BOOLEAN NOT NULL DEFAULT FALSE,
     discarded_reason TEXT,
 
     CONSTRAINT unique_photo UNIQUE (set_id, photo_url),
-    CONSTRAINT valid_clip_label CHECK (clip_label IN ('ASSEMBLED_SET', 'BOX', 'INSTRUCTIONS', 'MINIFIGURE', 'PARTS', 'SCREENSHOT')),
-    CONSTRAINT valid_fetcher CHECK (fetcher IN ('EBAY_US', 'EBAY_GB', 'EBAY_DE', 'YOUTUBE')),
-    CONSTRAINT valid_decision CHECK (decision IN ('ACCEPTED', 'REJECTED')),
-    CONSTRAINT valid_discarded_reason CHECK (discarded_reason IN ('PHASH', 'URL', 'CLIP')),
+    CONSTRAINT valid_submodel CHECK (
+        submodel IS NULL OR (submodel >= 0 AND decision = 'ACCEPTED')
+    ),
+    CONSTRAINT valid_clip_label CHECK (
+        clip_label IN ('ASSEMBLED_SET', 'BOX', 'INSTRUCTIONS', 'MINIFIGURE', 'PARTS', 'SCREENSHOT')
+    ),
+    CONSTRAINT valid_fetcher CHECK (
+        fetcher IN ('EBAY_US', 'EBAY_GB', 'EBAY_DE', 'YOUTUBE')
+    ),
+    CONSTRAINT valid_decision CHECK (
+        decision IN ('ACCEPTED', 'REJECTED', 'YOLO')
+    ),
+    CONSTRAINT valid_discarded_reason CHECK (
+        discarded_reason IN ('PHASH', 'URL', 'CLIP')
+    ),
     CONSTRAINT valid_discarded_combination CHECK (
-        (discarded IS FALSE AND discarded_reason IS NULL)
-        OR
-        (discarded IS TRUE AND discarded_reason IS NOT NULL)
+        (discarded IS FALSE AND discarded_reason IS NULL) OR (discarded IS TRUE AND discarded_reason IS NOT NULL)
     )
 );
 

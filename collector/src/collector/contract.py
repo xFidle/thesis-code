@@ -28,6 +28,7 @@ class Source(StrEnum):
 class Decision(StrEnum):
     ACCEPTED = "ACCEPTED"
     REJECTED = "REJECTED"
+    YOLO = "YOLO"
 
 
 class DiscardedReason(StrEnum):
@@ -55,6 +56,7 @@ class CandidatePhoto(BaseModel, frozen=True, arbitrary_types_allowed=True):
     ) -> Photo:
         return Photo(
             set_id=self.set_id,
+            submodel=None,
             fetch_id=self.fetch_id,
             phash=phash,
             clip_label=clip_label,
@@ -126,6 +128,7 @@ class Photo(BaseModel, frozen=True):
 
     id: str = Field(default_factory=lambda: str(uuid.uuid4()))
     decision: Decision | None = None
+    submodel: int | None = None
     discarded: bool = False
     discarded_reason: DiscardedReason | None = None
 

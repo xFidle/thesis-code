@@ -7,13 +7,14 @@ import uuid
 import zipfile
 from collections import defaultdict
 from dataclasses import dataclass
+from http import HTTPStatus
 from pathlib import Path, PurePosixPath
 from typing import Annotated, ClassVar
 
-from fastapi import APIRouter, Depends, Form, Request, Response
+from fastapi import APIRouter, Depends, Form, HTTPException, Request, Response
 from fastapi.responses import FileResponse, HTMLResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
-from pydantic import BaseModel
+from pydantic import BaseModel, NonNegativeInt, PositiveInt
 
 from collector import db
 from collector.clip import ClipModel
@@ -26,7 +27,7 @@ templates = Jinja2Templates(directory="web")
 
 
 class SetsConfig(BaseModel):
-    sets: list[str]
+    sets: dict[str, PositiveInt]
 
     @classmethod
     def load_from_toml(cls, cfg_file: Path) -> SetsConfig:
@@ -53,7 +54,7 @@ def get_connection(request: Request) -> db.Connection:
     return request.app.state.db
 
 
-def get_sets(request: Request) -> list[str]:
+def get_sets(request: Request) -> dict[str, int]:
     return request.app.state.sets
 
 
@@ -65,7 +66,7 @@ def get_clip(request: Request) -> ClipModel:
     return request.app.state.clip
 
 
-type Sets = Annotated[list[str], Depends(get_sets)]
+type Sets = Annotated[dict[str, int], Depends(get_sets)]
 type Connection = Annotated[db.Connection, Depends(get_connection)]
 type Fetchers = Annotated[dict[str, Fetcher], Depends(get_fetchers)]
 type VendorFetcher = Annotated[Fetcher, Depends(get_fetcher)]
@@ -76,7 +77,8 @@ type Clip = Annotated[ClipModel, Depends(get_clip)]
 
 @router.get("/")
 async def root(sets: Sets) -> RedirectResponse:
-    return RedirectResponse(f"/sets/{sets[0]}")
+    sets_list = sorted(sets.keys(), key=lambda x: (len(x), x))
+    return RedirectResponse(f"/sets/{sets_list[0]}")
 
 
 @router.get("/favicon.ico", include_in_schema=False)
@@ -102,6 +104,7 @@ class IndexTemplateArguments(TemplateArguments):
     template: ClassVar[str] = "index.html"
 
     set_id: str
+    submodels: int
     page: int
     prev: str | None
     next: str | None
@@ -138,7 +141,8 @@ class DecidedTemplateArguments(TemplateArguments):
 
 @router.get("/sets/{set_id}", response_class=HTMLResponse)
 async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets, fetchers: Fetchers) -> HTMLResponse:
-    page = sets.index(set_id)
+    sets_list = sorted(sets.keys(), key=lambda x: (len(x), x))
+    page = sets_list.index(set_id)
     photos = await db.photos_for_set(conn, set_id)
     calls = await db.fetch_counts(conn, set_id)
 
@@ -148,8 +152,9 @@ async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets, 
 
     return IndexTemplateArguments(
         set_id=set_id,
-        prev=sets[page - 1] if page > 0 else None,
-        next=sets[page + 1] if page < len(sets) - 1 else None,
+        submodels=sets[set_id],
+        prev=sets_list[page - 1] if page > 0 else None,
+        next=sets_list[page + 1] if page < len(sets) - 1 else None,
         page=page + 1,
         total=len(sets),
         photos=[p for p in photos if not p.discarded],
@@ -205,28 +210,17 @@ async def fetch_more(
 
 @router.put("/photos/{photo_id}/decision", response_class=HTMLResponse)
 async def decide(
-    request: Request, photo_id: str, conn: Connection, decision: Annotated[Decision | None, Form()] = None
+    request: Request,
+    photo_id: str,
+    conn: Connection,
+    decision: Annotated[Decision | None, Form()] = None,
+    submodel: Annotated[NonNegativeInt | None, Form()] = None,
 ) -> HTMLResponse:
-    photo = await db.set_decision(conn, photo_id, decision)
+    if (decision == Decision.ACCEPTED) != (submodel is not None):
+        raise HTTPException(HTTPStatus.BAD_REQUEST, "Accepted photo must have a submodel, others must not")
+    photo = await db.set_decision(conn, photo_id, decision, submodel)
     accepted = await db.count_decisions(conn, photo.set_id, Decision.ACCEPTED)
     return DecidedTemplateArguments(photo=photo, accepted=accepted).render(request)
-
-
-@dataclass(frozen=True)
-class BulkDecidedTemplateArguments(TemplateArguments):
-    template: ClassVar[str] = "templates/bulk_decided.html"
-
-    photos: list[Photo]
-    accepted: int
-
-
-@router.put("/sets/{set_id}/decision", response_class=HTMLResponse)
-async def decide_rest(
-    request: Request, set_id: str, conn: Connection, decision: Annotated[Decision, Form()]
-) -> HTMLResponse:
-    photos = await db.decide_undecided(conn, set_id, decision)
-    accepted = await db.count_decisions(conn, set_id, Decision.ACCEPTED)
-    return BulkDecidedTemplateArguments(photos=photos, accepted=accepted).render(request)
 
 
 @router.get("/reference/{set_id}")
@@ -236,23 +230,48 @@ async def reference(set_id: str, rebrickable: Rebrickable) -> RedirectResponse:
 
 
 @router.get("/download")
-async def download_accepted_photos_for_set(
-    conn: Connection, nc: Network, sets: Sets, set_id: str | None = None
-) -> Response:
+async def download_accepted_photos_for_set(conn: Connection, nc: Network, sets: Sets) -> Response:
     buffer = io.BytesIO()
-    selected_sets = [set_id] if set_id is not None else sets
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
-        for id in selected_sets:
-            photos = [p for p in await db.photos_for_set(conn, id) if p.decision == Decision.ACCEPTED]
-            images = await asyncio.gather(*(download_image(nc, p.photo_url) for p in photos))
-            for i, (photo, image) in enumerate(zip(photos, images, strict=True)):
-                suffix = PurePosixPath(photo.photo_url.path or "").suffix or ".jpg"
-                filename = f"{i:04d}" if set_id is not None else f"{id}/{i:04d}"
-                archive.writestr(f"{filename}.{suffix}", image)
+        for id in sets:
+            photos = [
+                p
+                for p in await db.photos_for_set(conn, id)
+                if p.decision == Decision.ACCEPTED and p.submodel is not None
+            ]
+            grouped: defaultdict[int, list[Photo]] = defaultdict(list)
+            for p in photos:
+                assert p.submodel is not None
+                grouped[p.submodel].append(p)
 
-    name = set_id if set_id is not None else "dataset"
+            for submodel, set_photos in grouped.items():
+                images = await asyncio.gather(*(download_image(nc, p.photo_url) for p in set_photos))
+                for i, (photo, image) in enumerate(zip(set_photos, images, strict=True)):
+                    suffix = PurePosixPath(photo.photo_url.path or "").suffix or ".jpg"
+                    dirname = f"{id}" if sets[id] == 1 else f"{id}_{submodel}"
+                    filename = f"{i:04d}"
+                    archive.writestr(f"{dirname}/{filename}{suffix}", image)
+
     return Response(
         buffer.getvalue(),
         media_type="application/zip",
-        headers={"Content-Disposition": f'attachment; filename="{name}.zip"'},
+        headers={"Content-Disposition": 'attachment; filename="dataset.zip"'},
+    )
+
+
+@router.get("/yolo")
+async def yolo(conn: Connection, nc: Network, sets: Sets) -> Response:
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
+        photos = [p for id in sets for p in await db.photos_for_set(conn, id) if p.decision == Decision.YOLO]
+        images = await asyncio.gather(*(download_image(nc, p.photo_url) for p in photos))
+        for i, (photo, image) in enumerate(zip(photos, images, strict=True)):
+            suffix = PurePosixPath(photo.photo_url.path or "").suffix or ".jpg"
+            filename = f"{i:04d}"
+            archive.writestr(f"{filename}{suffix}", image)
+
+    return Response(
+        buffer.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="yolo.zip"'},
     )

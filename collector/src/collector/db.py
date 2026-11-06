@@ -36,20 +36,57 @@ async def record_fetch(conn: Connection, transaction: FetchTransaction) -> None:
     async with conn.transaction():
         await conn.execute(
             t"""
-            INSERT INTO fetches
-                (id, set_id, fetcher, added, discarded, fetched_at)
-            VALUES ({f["id"]}, {f["set_id"]}, {f["fetcher"]}, {f["added"]}, {f["discarded"]}, {f["fetched_at"]})
+            INSERT INTO fetches (
+                id,
+                set_id,
+                fetcher,
+                added,
+                discarded,
+                fetched_at
+            )
+            VALUES (
+                {f["id"]},
+                {f["set_id"]},
+                {f["fetcher"]},
+                {f["added"]},
+                {f["discarded"]},
+                {f["fetched_at"]}
+            )
             """
         )
         for p in (photo.model_dump(mode="json", context="db") for photo in transaction.photos):
             await conn.execute(
                 t"""
-                INSERT INTO photos
-                    (id, fetch_id, set_id, fetcher, phash, clip_label, clip_embedding,
-                     source_url, photo_url, decision, discarded, discarded_reason)
-                VALUES ({p["id"]}, {p["fetch_id"]}, {p["set_id"]}, {p["fetcher"]}, {p["phash"]},
-                        {p["clip_label"]}, {p["clip_embedding"]}::vector,
-                        {p["source_url"]}, {p["photo_url"]}, {p["decision"]}, {p["discarded"]}, {p["discarded_reason"]})
+                INSERT INTO photos (
+                    id,
+                    fetch_id,
+                    set_id,
+                    fetcher,
+                    phash,
+                    clip_label,
+                    clip_embedding,
+                    source_url,
+                    photo_url,
+                    decision,
+                    submodel,
+                    discarded,
+                    discarded_reason
+                )
+                VALUES (
+                    {p["id"]},
+                    {p["fetch_id"]},
+                    {p["set_id"]},
+                    {p["fetcher"]},
+                    {p["phash"]},
+                    {p["clip_label"]},
+                    {p["clip_embedding"]}::vector,
+                    {p["source_url"]},
+                    {p["photo_url"]},
+                    {p["decision"]},
+                    {p["submodel"]},
+                    {p["discarded"]},
+                    {p["discarded_reason"]}
+                )
                 """
             )
 
@@ -65,8 +102,20 @@ async def fetch_counts(conn: Connection, set_id: str) -> Counter[str]:
 async def photos_for_set(conn: Connection, set_id: str) -> list[Photo]:
     cur = await conn.execute(
         t"""
-        SELECT p.id, p.set_id, p.fetch_id, p.phash, p.clip_label, p.clip_embedding::real[] AS clip_embedding,
-               p.fetcher, p.source_url, p.photo_url, p.decision, p.discarded, p.discarded_reason
+        SELECT
+            p.id,
+            p.set_id,
+            p.fetch_id,
+            p.phash,
+            p.clip_label,
+            p.clip_embedding::real[] AS clip_embedding,
+            p.fetcher,
+            p.source_url,
+            p.photo_url,
+            p.decision,
+            p.submodel,
+            p.discarded,
+            p.discarded_reason
         FROM photos p JOIN fetches f ON p.fetch_id = f.id
         WHERE p.set_id = {set_id} ORDER BY f.fetched_at, p.seq
         """
@@ -75,12 +124,26 @@ async def photos_for_set(conn: Connection, set_id: str) -> list[Photo]:
     return [Photo.model_validate(row) for row in rows]
 
 
-async def set_decision(conn: Connection, photo_id: str, decision: Decision | None) -> Photo:
+async def set_decision(
+    conn: Connection, photo_id: str, decision: Decision | None, submodel: int | None = None
+) -> Photo:
     cur = await conn.execute(
         t"""
-        UPDATE photos SET decision = {decision} WHERE id = {photo_id}
-        RETURNING id, set_id, fetch_id, phash, clip_label, clip_embedding::real[] AS clip_embedding,
-                  fetcher, source_url, photo_url, decision, discarded, discarded_reason
+        UPDATE photos SET decision = {decision}, submodel = {submodel} WHERE id = {photo_id}
+        RETURNING
+            id,
+            set_id,
+            fetch_id,
+            phash,
+            clip_label,
+            clip_embedding::real[] AS clip_embedding,
+            fetcher,
+            source_url,
+            photo_url,
+            decision,
+            submodel,
+            discarded,
+            discarded_reason
         """,
     )
     row = await cur.fetchall()
@@ -93,16 +156,3 @@ async def count_decisions(conn: Connection, set_id: str, decision: Decision | No
     )
     row = await cur.fetchall()
     return next(iter(row))["n"]
-
-
-async def decide_undecided(conn: Connection, set_id: str, decision: Decision) -> list[Photo]:
-    cur = await conn.execute(
-        t"""
-        UPDATE photos SET decision = {decision}
-        WHERE set_id = {set_id} AND decision IS NULL
-        RETURNING id, set_id, fetch_id, phash, clip_label, clip_embedding::real[] AS clip_embedding,
-                  fetcher, source_url, photo_url, decision, discarded, discarded_reason
-        """,
-    )
-    rows = await cur.fetchall()
-    return [Photo.model_validate(row) for row in rows]
