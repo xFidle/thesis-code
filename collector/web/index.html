@@ -135,6 +135,106 @@
             }
         </style>
         <script>
+            // Fetch queue: lives in <head>, so it survives hx-boost navigation (only <body> is swapped).
+            // Jobs run one at a time in click order; results for another set are saved server-side only.
+            const fetchQueue = { waiting: [], running: null };
+            const FETCH_NEXT_FETCHERS = ["EBAY_US", "EBAY_GB", "EBAY_DE"];
+
+            const currentSetId = () => document.getElementById("current-set")?.dataset.setId;
+            const sameJob = (a, b) => a && b && a.setId === b.setId && a.fetcher === b.fetcher;
+
+            function enqueueFetch(setId, fetcher) {
+                fetchQueue.waiting.push({ setId, fetcher });
+                renderFetchQueue();
+                runFetchQueue();
+            }
+
+            async function runFetchQueue() {
+                if (fetchQueue.running || fetchQueue.waiting.length === 0) return;
+                const job = (fetchQueue.running = fetchQueue.waiting.shift());
+                renderFetchQueue();
+                try {
+                    const url = `/sets/${encodeURIComponent(job.setId)}/${encodeURIComponent(job.fetcher)}/more`;
+                    const response = await fetch(url, { method: "POST" });
+                    const html = await response.text();
+                    if (!response.ok) {
+                        setStatus(`${job.setId} ${job.fetcher}: failed (${response.status})`);
+                    } else if (job.setId === currentSetId()) {
+                        htmx.swap("#grid", html, { swapStyle: "beforeend" });
+                    } else {
+                        const status = new DOMParser().parseFromString(html, "text/html").getElementById("status");
+                        setStatus(`${job.setId} ${job.fetcher}: ${status?.textContent ?? "done"}`);
+                    }
+                } catch (error) {
+                    setStatus(`${job.setId} ${job.fetcher}: failed (${error.message})`);
+                } finally {
+                    fetchQueue.running = null;
+                    renderFetchQueue();
+                    runFetchQueue();
+                }
+            }
+
+            function setStatus(text) {
+                const status = document.getElementById("status");
+                if (status) status.textContent = text;
+            }
+
+            function setBadge(badge, count) {
+                if (!badge) return;
+                badge.textContent = count ? `${count} queued` : "";
+                badge.classList.toggle("hidden", !count);
+            }
+
+            function renderFetchQueue() {
+                const setId = currentSetId();
+                const { waiting, running } = fetchQueue;
+                document.querySelectorAll(".fetch-group").forEach((group) => {
+                    const names = [...group.querySelectorAll(".fetch-button[data-fetcher]")].map((b) => b.dataset.fetcher);
+                    const here = (job) => job.setId === setId && names.includes(job.fetcher);
+                    group.classList.toggle("is-running", !!running && here(running));
+                    setBadge(group.querySelector(":scope > button .queued-badge"), waiting.filter(here).length);
+                });
+                document.querySelectorAll(".fetch-button[data-fetcher]").forEach((button) => {
+                    const job = { setId, fetcher: button.dataset.fetcher };
+                    button.classList.toggle("is-fetching", sameJob(running, job));
+                    setBadge(button.querySelector(".queued-badge"), waiting.filter((w) => sameJob(w, job)).length);
+                });
+                const elsewhere = [running, ...waiting].filter((job) => job && job.setId !== setId);
+                const chip = document.getElementById("fetch-queue");
+                if (chip) {
+                    chip.textContent = elsewhere.length ? `${elsewhere.length} fetch${elsewhere.length > 1 ? "es" : ""} for other sets` : "";
+                    chip.title = elsewhere.map((job) => `${job.setId} ${job.fetcher}${job === running ? " (running)" : ""}`).join("\n");
+                    chip.classList.toggle("hidden", !elsewhere.length);
+                }
+            }
+
+            document.addEventListener("click", (e) => {
+                const button = e.target.closest(".fetch-button[data-fetcher]:not([disabled])");
+                if (button) enqueueFetch(currentSetId(), button.dataset.fetcher);
+            });
+            document.addEventListener("DOMContentLoaded", renderFetchQueue);
+            document.addEventListener("htmx:afterSettle", renderFetchQueue);
+            document.addEventListener("htmx:historyRestore", renderFetchQueue);
+
+            // Per-set timer: restarts whenever the displayed set changes, turns red past the limit.
+            const SET_TIMER_LIMIT_SECONDS = 120;
+            const setTimer = { setId: null, start: 0 };
+
+            function renderSetTimer() {
+                const el = document.getElementById("set-timer");
+                if (!el) return;
+                const setId = currentSetId();
+                if (setId !== setTimer.setId) Object.assign(setTimer, { setId, start: Date.now() });
+                const seconds = Math.floor((Date.now() - setTimer.start) / 1000);
+                el.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+                el.classList.toggle("overtime", seconds > SET_TIMER_LIMIT_SECONDS);
+            }
+
+            setInterval(renderSetTimer, 1000);
+            document.addEventListener("DOMContentLoaded", renderSetTimer);
+            document.addEventListener("htmx:afterSettle", renderSetTimer);
+            document.addEventListener("htmx:historyRestore", renderSetTimer);
+
             function openPreview(src) {
                 const preview = document.getElementById("preview");
                 preview.querySelector("img").src = src;
@@ -172,6 +272,12 @@
                     }).then(() => focusedId && document.getElementById(focusedId)?.focus());
                     return;
                 }
+                if (e.key === "f" && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                    e.preventDefault();
+                    const nextSetId = document.getElementById("next-set").dataset.setId;
+                    if (nextSetId) FETCH_NEXT_FETCHERS.forEach((fetcher) => enqueueFetch(nextSetId, fetcher));
+                    return;
+                }
                 if (e.key === "p" && !e.ctrlKey && !e.altKey && !e.metaKey) {
                     e.preventDefault();
                     document.getElementById("reference").click();
@@ -205,7 +311,10 @@
         <div class="sticky top-0 z-10 shadow-md">
             <nav class="flex items-center gap-3 border-b border-border bg-card px-4 py-2 text-card-foreground">
                 <span class="text-lg font-semibold tracking-wide">COLLECTOR</span>
-                <span class="ml-auto text-sm text-muted-foreground">Set <b id="current-set" data-set-id="{{ set_id }}" class="text-foreground">{{ set_id }}</b> · {{ page }}/{{ total }}</span>
+                <span id="set-timer"
+                      title="Time spent on this set (red after 2 min)"
+                      class="ml-auto font-mono text-sm text-muted-foreground tabular-nums [&.overtime]:font-semibold [&.overtime]:text-red-500">0:00</span>
+                <span class="text-sm text-muted-foreground">Set <b id="current-set" data-set-id="{{ set_id }}" class="text-foreground">{{ set_id }}</b> · {{ page }}/{{ total }}</span>
                 <button id="reference"
                         type="button"
                         title="Reference image (p)"
@@ -223,7 +332,7 @@
                            class="w-24 rounded-md border border-input bg-input/50 px-2 py-1 text-foreground focus:border-ring focus:outline-none" />
                 </form>
                 <a id="next-set"
-                   {% if next %}href="/sets/{{ next }}"{% else %}aria-disabled="true"{% endif %}
+                   {% if next %}href="/sets/{{ next }}" data-set-id="{{ next }}"{% else %}aria-disabled="true"{% endif %}
                    title="Next set (Ctrl+N)"
                    class="rounded-md bg-secondary px-3 py-1 text-secondary-foreground transition hover:bg-accent hover:text-accent-foreground aria-disabled:pointer-events-none aria-disabled:opacity-40">▶</a>
                 <span class="ml-2 text-sm text-muted-foreground">Show:</span>
@@ -251,18 +360,14 @@
                 <span class="ml-auto text-sm text-muted-foreground">Fetch more:</span>
 
                 {% for vendor, vendor_fetchers in fetchers.items() %}
-                    <div class="group">
+                    <div class="fetch-group group">
                         <button type="button"
                                 popovertarget="fetch-{{ vendor }}"
                                 title="Fetch more photos from {{ vendor }}"
-                                class="[anchor-name:--fetch-{{ vendor }}] flex cursor-pointer items-center gap-1.5 rounded-md bg-secondary px-3 py-1 font-medium text-secondary-foreground transition select-none hover:bg-accent hover:text-accent-foreground"><span class="rounded-sm bg-white p-0.5 group-[.htmx-request]:hidden">{% include "icons/" ~ vendor.lower().split("_") | first ~ ".svg" %}</span><span class="hidden size-5 animate-spin rounded-full border-2 border-current border-t-transparent group-[.htmx-request]:inline-block"
-      aria-hidden="true"></span>+ {{ vendor }} <span aria-hidden="true">▾</span></button>
+                                class="[anchor-name:--fetch-{{ vendor }}] flex cursor-pointer items-center gap-1.5 rounded-md bg-secondary px-3 py-1 font-medium text-secondary-foreground transition select-none hover:bg-accent hover:text-accent-foreground"><span class="rounded-sm bg-white p-0.5 group-[.is-running]:hidden">{% include "icons/" ~ vendor.lower().split("_") | first ~ ".svg" %}</span><span class="hidden size-5 animate-spin rounded-full border-2 border-current border-t-transparent group-[.is-running]:inline-block"
+      aria-hidden="true"></span>+ {{ vendor }} <span class="queued-badge hidden rounded-full bg-amber-500/20 px-1.5 text-xs text-amber-400 tabular-nums"></span><span aria-hidden="true">▾</span></button>
                         <div id="fetch-{{ vendor }}"
                              popover
-                             hx-target="#grid"
-                             hx-swap="beforeend"
-                             hx-disabled-elt=".fetch-button:not([disabled])"
-                             hx-indicator="closest .group"
                              class="[position-anchor:--fetch-{{ vendor }}] [top:anchor(bottom)] [right:anchor(right)] bottom-auto left-auto m-0 mt-1 flex-col gap-0.5 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md open:flex">
                             {% for fetcher in vendor_fetchers %}
                                 {% with name = fetcher.name, is_exhausted = fetcher.name in exhausted, fetcher_calls = calls[fetcher.name], calls_per_set = fetcher.calls_per_set %}
@@ -275,6 +380,8 @@
 
                 <span class="rounded-md bg-muted px-3 py-1 text-foreground">Accepted: <b id="accepted">{{ accepted }}</b></span>
                 <span id="status" class="text-muted-foreground"></span>
+                <span id="fetch-queue"
+                      class="hidden rounded-md bg-amber-500/20 px-3 py-1 text-sm text-amber-400"></span>
                 <a href="/download"
                    hx-boost="false"
                    download
@@ -355,6 +462,10 @@
                 <dt><kbd>p</kbd></dt>
                 <dd>
                     Reference image
+                </dd>
+                <dt><kbd>f</kbd></dt>
+                <dd>
+                    Queue eBay US, GB, DE fetches for next set
                 </dd>
                 <dt><kbd>Space</kbd></dt>
                 <dd>

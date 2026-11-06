@@ -1,5 +1,6 @@
 <button id="fetch-more-{{ name }}"
         type="button"
-        {% if is_exhausted %}disabled title="All photos from {{ name }} already fetched"{% else %}hx-post="/sets/{{ set_id }}/{{ name }}/more" title="Fetch more photos from {{ name }}"{% endif %}
+        {% if is_exhausted %}disabled title="All photos from {{ name }} already fetched"{% else %}data-fetcher="{{ name }}" title="Fetch more photos from {{ name }}"{% endif %}
         {% if oob %}hx-swap-oob="true"{% endif %}
-        class="fetch-button rounded-sm px-3 py-1 text-left whitespace-nowrap text-popover-foreground transition hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50 [&.htmx-request]:bg-muted [&.htmx-request]:opacity-100">{{ name.removeprefix(vendor ~ "_") }} <span class="text-xs tabular-nums opacity-70">{{ fetcher_calls }}/{{ calls_per_set }}</span></button>
+        class="fetch-button flex items-center gap-1.5 rounded-sm px-3 py-1 text-left whitespace-nowrap text-popover-foreground transition hover:bg-accent hover:text-accent-foreground disabled:pointer-events-none disabled:opacity-50 [&.is-fetching]:bg-muted">{{ name.removeprefix(vendor ~ "_") }} <span class="text-xs tabular-nums opacity-70">{{ fetcher_calls }}/{{ calls_per_set }}</span><span class="hidden size-3 animate-spin rounded-full border-2 border-current border-t-transparent in-[.is-fetching]:inline-block"
+      aria-hidden="true"></span><span class="queued-badge ml-auto hidden rounded-full bg-amber-500/20 px-1.5 text-xs text-amber-400 tabular-nums"></span></button>
