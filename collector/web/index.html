@@ -119,6 +119,18 @@
                 @apply bg-background text-foreground;
               }
             }
+
+            /* One green tone per submodel, shared by the card border and its corner badge. */
+            article[data-submodel="0"] { --submodel: var(--color-green-500); }
+            article[data-submodel="1"] { --submodel: var(--color-emerald-300); }
+            article[data-submodel="2"] { --submodel: var(--color-lime-400); }
+            article[data-submodel="3"] { --submodel: var(--color-teal-400); }
+            article[data-decision="ACCEPTED"][data-submodel]:not([data-submodel=""]) {
+                border-color: var(--submodel);
+            }
+            .submodel-badge {
+                background: var(--submodel);
+            }
         </style>
         <style>
             html {
@@ -133,16 +145,8 @@
             body:has(#accepted-only:checked) :is(#grid, #discarded)>article:not([data-decision="ACCEPTED"]) {
                 display: none;
             }
-            /* One green tone per submodel, shared by the card border and its corner badge. */
-            article[data-submodel="0"] { --submodel: var(--color-green-500); }
-            article[data-submodel="1"] { --submodel: var(--color-emerald-300); }
-            article[data-submodel="2"] { --submodel: var(--color-lime-400); }
-            article[data-submodel="3"] { --submodel: var(--color-teal-400); }
-            article[data-decision="ACCEPTED"][data-submodel]:not([data-submodel=""]) {
-                border-color: var(--submodel);
-            }
-            .submodel-badge {
-                background: var(--submodel);
+            body:has(#yolo-only:checked) :is(#grid, #discarded)>article:not([data-decision="YOLO"]) {
+                display: none;
             }
         </style>
         <script src="/static/app.js"></script>
@@ -196,6 +200,14 @@
                        class="flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-sm text-muted-foreground opacity-50 transition select-none hover:border-ring has-checked:border-green-500 has-checked:bg-secondary has-checked:text-secondary-foreground has-checked:opacity-100">
                     <input id="accepted-only" type="checkbox" class="sr-only" />
                     Accepted only
+                </label>
+
+                <label id="filter-yolo"
+                       hx-preserve="true"
+                       title="Show YOLO photos only"
+                       class="flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-sm text-muted-foreground opacity-50 transition select-none hover:border-ring has-checked:border-orange-500 has-checked:bg-secondary has-checked:text-secondary-foreground has-checked:opacity-100">
+                    <input id="yolo-only" type="checkbox" class="sr-only" />
+                    YOLO only
                 </label>
 
                 <span class="ml-auto text-sm text-muted-foreground">Fetch more:</span>
