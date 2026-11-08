@@ -61,4 +61,6 @@ flowchart LR
    ```
 
 ## Preview
-![Collector UI](docs/preview.gif)
+<img width="2560" height="1291" alt="image" src="https://github.com/user-attachments/assets/b88fbf03-84b8-41fd-8c95-9c26e65f8ba7" />
+<img width="2560" height="1291" alt="image" src="https://github.com/user-attachments/assets/b01b1838-7e0a-4ef0-8f23-77cd9b111cc3" />
+
