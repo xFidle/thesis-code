@@ -65,4 +65,10 @@ Run the tests of one package:
 uv run --package render pytest apps/rendering/tests
 ```
 ## Example output
+The image below shows a sample of the output of all stages. The rendered images
+are cleaner than real photos, so training needs strong augmentation, such as
+noise, blur and JPEG compression, for the model to work on real data. The
+pipeline does not augment the images because finding the augmentations that work best
+takes many training runs, and augmenting here would mean rendering the whole
+dataset again for each one.
 <img width="1499" height="1320" alt="Figure_1" src="https://github.com/user-attachments/assets/c98c52e8-1b8d-4581-b7f8-8aa23eed0657" />
