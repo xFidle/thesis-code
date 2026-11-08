@@ -17,16 +17,18 @@ RUN apt-get install -y --no-install-recommends libgomp1
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy 
 
+ARG GPU=amd
+
 WORKDIR /app
 COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev --no-install-project
+    uv sync --frozen --no-dev --group "$GPU" --no-install-project
 
 COPY README.md config.toml sets.toml cookiefile ./
 COPY src ./src
 COPY web ./web
 RUN --mount=type=cache,target=/root/.cache/uv \
-    uv sync --frozen --no-dev
+    uv sync --frozen --no-dev --group "$GPU"
 
 # Expose application to the world
 EXPOSE 8000
