@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
 import io
 import tomllib
 import uuid
@@ -249,8 +250,9 @@ async def download_accepted_photos_for_set(conn: Connection, nc: Network, sets: 
                 for i, (photo, image) in enumerate(zip(set_photos, images, strict=True)):
                     suffix = PurePosixPath(photo.photo_url.path or "").suffix or ".jpg"
                     dirname = f"{id}" if sets[id] == 1 else f"{id}_{submodel}"
+                    source = hashlib.sha256(str(photo.source_url).encode("utf-8")).hexdigest()[:20]
                     filename = f"{i:04d}"
-                    archive.writestr(f"{dirname}/{filename}{suffix}", image)
+                    archive.writestr(f"{dirname}/{source}/{filename}{suffix}", image)
 
     return Response(
         buffer.getvalue(),
