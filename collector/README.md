@@ -61,6 +61,6 @@ flowchart LR
    ```
 
 ## Preview
-<img width="2560" height="1291" alt="image" src="https://github.com/user-attachments/assets/b88fbf03-84b8-41fd-8c95-9c26e65f8ba7" />
-<img width="2560" height="1291" alt="image" src="https://github.com/user-attachments/assets/b01b1838-7e0a-4ef0-8f23-77cd9b111cc3" />
+<img width="2560" height="1291" alt="image" src="https://github.com/user-attachments/assets/1e74b772-ea83-4d8f-a560-3abdce392ae5" />
+<img width="2560" height="1291" alt="image" src="https://github.com/user-attachments/assets/ea874d45-4b6d-49ef-b529-8841a84c3408" />
 
