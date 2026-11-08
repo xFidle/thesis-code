@@ -10,4 +10,3 @@ __pycache__
 /dataset/
 apps/rendering/assets/textures
 apps/rendering/assets/hdris
-apps/rendering/assets/models

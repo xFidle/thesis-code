@@ -1,79 +1,65 @@
-# preprocessing
+# Preprocessing
+Preprocessing turns raw LEGO models into standardized Blender scenes. It splits each model into builds of
+touching parts, keeps the large builds and drops loose parts. Every kept build is turned to a stable upright
+pose, scaled to the same size, moved to the same location and saved to its own `.blend` file.
 
-Turns the raw model files `download` fetched into scenes that can be rendered. Every model is reduced to
-its main submodel, placed at the same spot in space and scaled to the same size, so renders of different sets
-are comparable.
+## Requirements
+Each format is loaded by a different tool:
 
-There is one stage, `standardize`, a console script declared in `pyproject.toml`. It follows the stage
-contract described in the root `README.md`, which also covers `--log-level`, `--jobs`, exit codes and the
-summary line.
+| File extension | Loaded with | Notes |
+|---|---|---|
+| `.ldr`, `.mpd`, `.l3b` | [ImportLDraw](https://github.com/TobyLobster/ImportLDraw) | - |
+| `.zmbx` | [Mecabricks Lite](https://www.mecabricks.com) | - |
+| `.lxf` | [ImportLDraw](https://gitlab.com/sylvainls/lxf2ldr) | File is converted to `.ldr` by `lxf2ldr` program |
 
-`standardize` drives Blender 4.2 through the `bpy` module, so no Blender window is opened and no installed
-Blender is used. The scenes it writes open in Blender 4.2 or newer, and are what `render` reads.
+1. Put both addons in the addon directory of Blender 4.2, the version of the `bpy` package:
+   ```bash
+   "$HOME/.config/blender/4.2/scripts/addons/io_scene_importldraw"
+   "$HOME/.config/blender/4.2/scripts/addons/mecabricks lite"
+   ```
+2. Download the [LDraw library](https://library.ldraw.org/) and
+   [lxf2ldr](https://gitlab.com/sylvainls/lxf2ldr), then set their paths in the
+   `[tools]` section of `config.toml`.
 
-## Inputs
-
-The file extension picks the loader. Loaders are registered in `preprocessing/loaders/`.
-
-| Extension | Loader | Needs |
-| --- | --- | --- |
-| `.ldr` `.mpd` `.l3b` | ImportLDraw addon | `ldraw-library` in the config, pointing at an LDraw parts library |
-| `.lxf` | `lxf2ldr`, then the ImportLDraw addon | `lxf2ldr` in the config, plus the library above |
-| `.zmbx` | Mecabricks Lite addon | the addon installed in Blender |
-
-Both Blender addons have to be installed in `~/.config/blender/4.2/scripts/addons/`, the user folder the
-`bpy` module reads for its version. The loaders only enable them.
-
-## `standardize`
-
-Loads a model and groups its parts into submodels: two parts belong together when their meshes overlap. The
-submodel with the most parts is kept and the rest are deleted. The kept submodel is centered on its footprint,
-lifted so its lowest part sits at the target location, and scaled so its longest dimension equals the target
-size. A floor plane is added under it, and the scene is saved as
-`<output-dir>/<blender version>/<set_id>.blend`, where the version is the one `bpy` embeds.
-
-The command has two subcommands:
-
-* `standardize single <model_file>` standardizes one file.
-* `standardize all <models_dir>` standardizes every file in a directory, over `--jobs` worker processes.
-
-```bash
-uv run standardize single data/raw_models/7142.zmbx -c apps/preprocessing/src/preprocessing/config.toml -o data/models
-uv run standardize all data/raw_models -c apps/preprocessing/src/preprocessing/config.toml -o data/models -j 4
-uv run standardize all data/raw_models -c apps/preprocessing/src/preprocessing/config.toml -o data/models --dry-run
-```
-
-| Option | Required | Default | Meaning |
-| --- | --- | --- | --- |
-| `--config`, `-c` | yes | - | TOML file with the target size, the target location and the tool paths. |
-| `--output-dir`, `-o` | yes | - | Directory for the `.blend` files, created if missing. |
-| `--dry-run`, `-dr` | no | off | Report the plan for every model and write nothing. |
-| `--skip-suspicious`, `-ss` | no | off | Do not write models whose split looks suspicious (see below). |
-| `--overwrite`, `-ow` | no | off | Standardize a model even if its `.blend` already exists. Without it, existing outputs are skipped, so an interrupted run can be resumed. |
-| `--jobs`, `-j` | no | half of the CPUs | Worker processes, each running its own Blender. `all` only. |
-
-The config file looks like `preprocessing/config.toml`:
-
+## Config file
 ```toml
 [standardization]
-target-size = 5
-target-location = [0, 0, 0]
+target_size = 5
+target_location = [0, 0, 0]
+touch_margin = 0.1
+keep_ratio = 0.1
+min_up_agreement = 0.5
+keep_orientation = ["7115", "7748"]
 
 [tools]
-ldraw-library = "/path/to/ldraw/"
+ldraw_library = "/path/to/ldraw/"
 lxf2ldr = "/path/to/lxf2ldr/"
 ```
 
-`target-size` is the length the longest dimension of the model is scaled to. `target-location` is where the
-model is anchored, taken at the center of its footprint and the bottom of its lowest part, so all models rest
-on the same plane. `lxf2ldr` is the root of the converter checkout, holding `cli/lxf2ldr` and `common/`.
+| Field | Meaning |
+|---|---|
+| `target_size` | Longest side of the build's bounding box after scaling, in Blender units. |
+| `target_location` | Where the build is placed. The build is centered on X and Y, and its lowest point sits at Z. |
+| `touch_margin` | Two parts count as touching when they are closer than this fraction of a typical part's size. |
+| `keep_ratio` | A build is kept when it has at least this fraction of the largest build's parts. Builds under 15 parts are always dropped to prevent minifigures pollution. |
+| `min_up_agreement` | How much the parts' up directions (based on studs) must agree, from 0 to 1. Below this value the build uses `(0, 0, 1)` as up. |
+| `keep_orientation` | Sets that keep the orientation from the model file and are not rotated. |
+| `ldraw_library` | Path to the LDraw library. |
+| `lxf2ldr` | Path to the lxf2ldr repository. |
 
-Dropping the smaller submodels is what removes minifigures, stands and stray parts, and it is also where the
-stage can go wrong. A split is suspicious when the runner-up submodel has at least half as many parts as the
-one that was kept, or when more than half of the parts were dropped: both mean the wrong submodel may have
-won. A suspicious split always logs a warning. With `--skip-suspicious` the model is not written and counts as
-flagged in the summary line, so a run over a whole directory says how many models need a look.
+## CLI interface
+Two subprograms are exposed - `single` standardizes one model file, `all` standardizes every file in a directory:
+```bash
+uv run standardize single data/raw_models/4504.ldr -c apps/preprocessing/config.toml -o data/standardized_models
+uv run standardize all data/raw_models -c apps/preprocessing/config.toml -o data/standardized_models -j 4
+```
 
-`--dry-run` loads every model and reports the plan at `INFO`, including the bounding box, the anchor, the
-scaling factor and the suspicious-split warnings, without changing the scene or writing a file. Use it before a
-long run to see which models would be skipped.
+| Option | Meaning |
+|---|---|
+| `-c`, `--config` | Path to the `.toml` config. |
+| `-o`, `--output-dir` | Directory for the `.blend` files, created if missing. |
+| `-dr`, `--dry-run` | Logs how each model would be split, rotated and scaled, and writes nothing. |
+| `-ss`, `--skip-suspicious` | Skips a model when its kept builds hold less than half of its parts. Skipped models are flagged. |
+| `-ow`, `--overwrite` | Standardizes a model again even if its `.blend` files already exist. |
+| `-j`, `--jobs` | Number of worker processes, each with its own Blender. Only for `all`. |
+| `-ll`, `--log-level` | Logging level. |
