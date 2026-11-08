@@ -18,7 +18,6 @@ dependencies = [
     "secretstorage>=3.5.0",
     "uvicorn[standard]>=0.54.0",
     "yt-dlp[default]>=2026.10.26",
-    "torch[device-gfx1101]==2.14.0+rocm10.1.0",
     "open-clip-torch>=3.3.0",
     "opencv-python-headless==4.14.0.94",
 ]

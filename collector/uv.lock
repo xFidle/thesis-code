@@ -301,7 +301,6 @@ dependencies = [
     { name = "python-dotenv" },
     { name = "python-multipart" },
     { name = "secretstorage" },
-    { name = "torch", extra = ["device-gfx1101"] },
     { name = "uvicorn", extra = ["standard"] },
     { name = "yt-dlp", extra = ["default"] },
 ]
@@ -340,7 +339,6 @@ requires-dist = [
     { name = "python-dotenv", specifier = ">=1.2.4" },
     { name = "python-multipart", specifier = ">=0.0.33" },
     { name = "secretstorage", specifier = ">=3.5.0" },
-    { name = "torch", extras = ["device-gfx1101"], specifier = "==2.14.0+rocm10.1.0" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.54.0" },
     { name = "yt-dlp", extras = ["default"], specifier = ">=2026.10.26" },
 ]

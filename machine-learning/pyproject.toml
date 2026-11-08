@@ -1,44 +1,40 @@
 [project]
 name = "machine-learning"
 version = "0.1.0"
-description = "Add your description here"
+description = "Classifier and YOLO training loops for LEGO Sets recognition."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 
-[dependency-groups]
-ml = [
+dependencies = [
     "matplotlib>=3.11.2",
     "numpy>=2.4.6",
     "opencv-python>=5.0.0.93",
     "transformers>=5.20.1",
 ]
 
-# My personal station uses AMD Radeon RX 7800XT so specific setup is needed.
-# Guideline: https://rocm.docs.amd.com/projects/ai-ecosystem/en/latest/frameworks/pytorch/install.html
-amd = [
-    "amd-torchvision-device-gfx1101==0.29.0a0+rocm10.1.0",
-    "torch[device-gfx1101]==2.14.0+rocm10.1.0",
-    "torchvision[device-gfx1101]==0.29.0a0+rocm10.1.0",
+[dependency-groups]
+dev = [
+    "basedpyright>=1.40.2",
+    "ruff>=0.17.1",
+    "pytest>=9.1.1"
 ]
 
-# For NVIDIA GPUs setup is straightforward - normal torch libraries should be insatlled.
+# My personal workstation uses AMD Radeon RX 7800XT - custom setup is needed.
+# Guideline: https://rocm.docs.amd.com/projects/ai-ecosystem/en/latest/frameworks/pytorch/install.html
+amd = [
+    "torch[device-gfx1101]==2.14.0+rocm10.1.0",
+    "torchvision[device-gfx1101]==0.29.0a0+rocm10.1.0",
+    "amd-torchvision-device-gfx1101==0.29.0a0+rocm10.1.0"
+]
+
+
+# Setup for NVIDIA GPUs is straightforward - normal torch libraries should be insatlled.
 nvidia = [
     "torch==2.14.0",
     "torchvision==0.29.0"
 ]
 
-[tool.basedpyright]
-pythonVersion = "3.11"
-typeCheckingMode = "basic"
-reportUnusedImport = "none"
-
-[tool.ruff]
-line-length = 120
-indent-width = 4
-
 [tool.uv]
-prerelease = "if-necessary-or-explicit"
-index-strategy = "unsafe-best-match"
 conflicts = [
     [
         { group = "amd" },
@@ -49,3 +45,12 @@ conflicts = [
 [[tool.uv.index]]
 name = "rocm"
 url = "https://stable.repo.amd.com/rocm/whl-next/"
+
+[tool.basedpyright]
+pythonVersion = "3.11"
+typeCheckingMode = "basic"
+reportUnusedImport = "none"
+
+[tool.ruff]
+line-length = 120
+indent-width = 4
