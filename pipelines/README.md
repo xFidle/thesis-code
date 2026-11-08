@@ -64,3 +64,5 @@ Run the tests of one package:
 ```bash
 uv run --package render pytest apps/rendering/tests
 ```
+## Example output
+<img width="1499" height="1320" alt="Figure_1" src="https://github.com/user-attachments/assets/c98c52e8-1b8d-4581-b7f8-8aa23eed0657" />
