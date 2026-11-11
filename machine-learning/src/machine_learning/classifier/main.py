@@ -113,3 +113,7 @@ def main(
     model = EmbeddingModel(model_cfg)
     print(model.backbone)
     training_loop(learning_cfg, model, bundle, rng)
+
+
+if __name__ == "__main__":
+    app()

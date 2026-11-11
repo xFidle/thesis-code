@@ -2,11 +2,15 @@
   "epochs": 30,
   "batch_size": 64,
   "lr": 0.001,
-  "n_workers": 4,
-  "batch_hard_triplet_loss_margin": 0.2,
+  "n_workers": 8,
+  "cosface": {
+    "margin": 0.35,
+    "scale": 30,
+    "lr": 0.01
+  },
   "early_stopping_threshold": 3,
   "sampler": {
     "classes_per_batch": 32,
-    "images_per_batch": 4
+    "images_per_batch": 1
   }
 }

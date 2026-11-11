@@ -31,7 +31,8 @@ def eval_tf(transformation_cfg: TransformationConfig) -> A.Compose:
     t = transformation_cfg
     return A.Compose(
         [
-            A.Resize(t.size, t.size),
+            A.LongestMaxSize(max_size=t.size),
+            A.PadIfNeeded(t.size, t.size),
             *basic_tf(t),
         ]
     )

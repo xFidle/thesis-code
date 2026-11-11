@@ -19,6 +19,7 @@ from machine_learning.classifier.dataset import Sample
 
 class HeadConfig(BaseModel, frozen=True):
     hidden_dims: list[int]
+    embedding_dim: int
     dropout: float
 
 
@@ -34,16 +35,13 @@ class EmbeddingHead(nn.Module):
         dims = [in_dim, *cfg.hidden_dims]
         layers: list[nn.Module] = []
         for a, b in pairwise(dims):
-            layers += [nn.Linear(a, b), nn.ReLU(), nn.Dropout(cfg.dropout)]
-        out = nn.Linear(dims[-1], in_dim)
-        nn.init.zeros_(out.weight)
-        nn.init.zeros_(out.bias)
-        layers.append(out)
+            layers += [nn.Linear(a, b), nn.BatchNorm1d(b), nn.ReLU(), nn.Dropout(cfg.dropout)]
+        layers.append(nn.Linear(dims[-1], cfg.embedding_dim))
         self.net = nn.Sequential(*layers)
-        self.n = in_dim
+        self.n = cfg.embedding_dim
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.normalize(x + self.net(x), dim=-1)
+        return F.normalize(self.net(x), dim=-1)
 
 
 class EmbeddingModel(nn.Module):

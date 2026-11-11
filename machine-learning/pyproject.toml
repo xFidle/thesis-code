@@ -67,5 +67,5 @@ typeCheckingMode = "strict"
 reportUnusedImport = "none"
 
 [tool.ruff]
-line-length = 120
+line-length = 128
 indent-width = 4

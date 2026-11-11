@@ -1,3 +1,4 @@
+import copy
 import time
 from collections import defaultdict
 from collections.abc import Generator
@@ -8,7 +9,7 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 from pydantic import BaseModel
-from pytorch_metric_learning import losses, miners
+from pytorch_metric_learning import losses
 from rich.console import Console
 from rich.progress import (
     BarColumn,
@@ -28,19 +29,19 @@ DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cp
 CONSOLE = Console()
 
 
-def _format_scores(recalls: dict[int, float], mrp: float) -> str:
+def _format_scores(recalls: dict[int, float], mrp: float, map_r: float) -> str:
     scores = " ".join(f"R@{k}={v:.4f}" for k, v in recalls.items())
-    return f"{scores} MRP={mrp:.4f}"
+    return f"{scores} MRP={mrp:.4f} MAP@R={map_r:.4f}"
 
 
 def _metrics_line(fold: int, epoch: int, epochs: int, elapsed: float, metrics: EpochMetrics) -> str:
     prefix = f"Fold {fold}: Epoch {epoch:>{len(str(epochs))}}/{epochs}: time={elapsed:.2f}s loss={metrics.loss:.4f}"
-    return f"{prefix:<45} {_format_scores(metrics.recall_at_k, metrics.mrp)}"
+    return f"{prefix:<45} {_format_scores(metrics.recall_at_k, metrics.mrp, metrics.map_at_r)}"
 
 
-def _baseline_line(fold: int, recalls: dict[int, float], mrp: float) -> str:
+def _baseline_line(fold: int, recalls: dict[int, float], mrp: float, map_r: float) -> str:
     prefix = f"Fold {fold} raw backbone:"
-    return f"{prefix:<45} {_format_scores(recalls, mrp)}"
+    return f"{prefix:<45} {_format_scores(recalls, mrp, map_r)}"
 
 
 def _training_progress() -> Progress:
@@ -60,12 +61,18 @@ class SamplerConfig(BaseModel, frozen=True):
     images_per_batch: int
 
 
+class CosFaceConfig(BaseModel, frozen=True):
+    margin: float
+    scale: float
+    lr: float
+
+
 class LearningConfig(JSONConfig, frozen=True):
     epochs: int
     batch_size: int
     lr: float
     n_workers: int
-    batch_hard_triplet_loss_margin: float
+    cosface: CosFaceConfig
     early_stopping_threshold: int
     sampler: SamplerConfig
 
@@ -96,14 +103,18 @@ class PKSampler(Sampler[list[int]]):
             yield [i for c in classes for i in self.rng.choice(self.by_class[c], self.images_per_batch, replace=False)]
 
 
+def similarity_matrix(gallery_embeddings: torch.Tensor, val_embeddings: torch.Tensor) -> torch.Tensor:
+    gallery_embeddings = F.normalize(gallery_embeddings, dim=1)
+    val_embeddings = F.normalize(val_embeddings, dim=1)
+    sim = val_embeddings @ gallery_embeddings.T
+    return sim
+
+
 def mrp(
-    gallery_embeddings: torch.Tensor,
+    sim: torch.Tensor,
     gallery_labels: torch.Tensor,
-    val_embeddings: torch.Tensor,
     val_labels: torch.Tensor,
 ) -> float:
-    gallery_embeddings, val_embeddings = F.normalize(gallery_embeddings, dim=1), F.normalize(val_embeddings, dim=1)
-    sim = val_embeddings @ gallery_embeddings.T
     indices = sim.argsort(dim=1, descending=True)
     labels = gallery_labels[indices]
     matches = labels == val_labels.unsqueeze(1)
@@ -112,15 +123,30 @@ def mrp(
     return reciprocal_ranks.mean().item()
 
 
-def recall_at_k(
-    gallery_embeddings: torch.Tensor,
+def map_at_r(
+    sim: torch.Tensor,
     gallery_labels: torch.Tensor,
-    val_embeddings: torch.Tensor,
+    val_labels: torch.Tensor,
+) -> float:
+    # `r` the number of gallery items of each class
+    r = (gallery_labels.unsqueeze(0) == val_labels.unsqueeze(1)).sum(dim=1)
+    max_r = int(r.max().item())
+    if max_r == 0:
+        return 0.0
+    indices = sim.topk(max_r, dim=1).indices
+    ranks = torch.arange(1, max_r + 1, device=DEVICE)
+    matches = (gallery_labels[indices] == val_labels.unsqueeze(1)) & (ranks.unsqueeze(0) <= r.unsqueeze(1))
+    precisions = matches.cumsum(dim=1) / ranks
+    average_precisions = (precisions * matches).sum(dim=1) / r.clamp(min=1)
+    return average_precisions.mean().item()
+
+
+def recall_at_k(
+    sim: torch.Tensor,
+    gallery_labels: torch.Tensor,
     val_labels: torch.Tensor,
     ks: tuple[int, ...] = (1, 3, 5),
 ) -> dict[int, float]:
-    gallery_embeddings, val_embeddings = F.normalize(gallery_embeddings, dim=1), F.normalize(val_embeddings, dim=1)
-    sim = val_embeddings @ gallery_embeddings.T
     indices = sim.topk(max(ks), dim=1).indices
     labels = gallery_labels[indices]
     matches = labels == val_labels.unsqueeze(1)
@@ -149,6 +175,7 @@ class EvaluationEmbeddings:
 class EpochMetrics:
     loss: float
     mrp: float
+    map_at_r: float
     recall_at_k: dict[int, float]
 
 
@@ -191,13 +218,22 @@ def training_loop(
 
         gallery_features, gallery_labels = gallery_eval.features()
         val_features, val_labels = val_eval.features()
-        baseline_recalls = recall_at_k(gallery_features, gallery_labels, val_features, val_labels, (1, 3, 5, 10))
-        baseline_mrp = mrp(gallery_features, gallery_labels, val_features, val_labels)
-        print(_baseline_line(fold, baseline_recalls, baseline_mrp))
+        sim = similarity_matrix(gallery_features, val_features)
+        baseline_recalls = recall_at_k(sim, gallery_labels, val_labels, (1, 3, 5, 10))
+        baseline_mrp = mrp(sim, gallery_labels, val_labels)
+        baseline_map_r = map_at_r(sim, gallery_labels, val_labels)
+        print(_baseline_line(fold, baseline_recalls, baseline_mrp, baseline_map_r))
 
-        optimizer = torch.optim.AdamW(model.head.parameters(), lr=learning_cfg.lr)
-        loss_fn = losses.TripletMarginLoss(margin=learning_cfg.batch_hard_triplet_loss_margin)
-        miner = miners.BatchHardMiner()
+        cosface = learning_cfg.cosface
+        loss_fn = losses.CosFaceLoss(
+            num_classes=len(bundle.classes), embedding_size=model.head.n, margin=cosface.margin, scale=cosface.scale
+        ).to(DEVICE)
+        optimizer = torch.optim.RMSprop(
+            [
+                {"params": model.head.parameters(), "lr": learning_cfg.lr},
+                {"params": loss_fn.parameters(), "lr": cosface.lr},
+            ]
+        )
 
         samples_per_epoch = len(train_loader) * learning_cfg.sampler.classes_per_batch * learning_cfg.sampler.images_per_batch
 
@@ -206,6 +242,9 @@ def training_loop(
             epoch_task = progress.add_task(f"Fold {fold} epochs", total=learning_cfg.epochs)
 
             metrics: list[EpochMetrics] = []
+            best_map_r = -1.0
+            best_state = copy.deepcopy(model.head.state_dict())
+            epochs_without_improvement = 0
             for epoch in range(learning_cfg.epochs):
                 progress.reset(batch_task, total=samples_per_epoch, description=f"Epoch {epoch + 1} samples")
 
@@ -217,7 +256,7 @@ def training_loop(
                     images, labels = images.to(DEVICE), labels.to(DEVICE)
                     embeddings = model.forward(images)
                     optimizer.zero_grad()
-                    loss = loss_fn(embeddings, labels, miner(embeddings, labels))
+                    loss = loss_fn(embeddings, labels)
                     loss.backward()
                     optimizer.step()  # pyright: ignore[reportUnknownMemberType]
                     training_losses.append(loss.item())
@@ -227,13 +266,27 @@ def training_loop(
                 model.eval()
                 gallery_embeddings, gallery_labels = gallery_eval()
                 val_embeddings, val_labels = val_eval()
-                recall_values = recall_at_k(gallery_embeddings, gallery_labels, val_embeddings, val_labels, (1, 3, 5, 10))
-                mrp_value = mrp(gallery_embeddings, gallery_labels, val_embeddings, val_labels)
-                metric = EpochMetrics(float(np.mean(training_losses)), mrp_value, recall_values)
-                metrics.append(metric)
-
+                sim = similarity_matrix(gallery_embeddings, val_embeddings)
+                recall_values = recall_at_k(sim, gallery_labels, val_labels, (1, 3, 5, 10))
+                mrp_value = mrp(sim, gallery_labels, val_labels)
+                map_r_value = map_at_r(sim, gallery_labels, val_labels)
+                metric = EpochMetrics(float(np.mean(training_losses)), mrp_value, map_r_value, recall_values)
                 print(_metrics_line(fold, epoch + 1, learning_cfg.epochs, elapsed, metric))
+
+                metrics.append(metric)
                 progress.advance(epoch_task)
+
+                if map_r_value > best_map_r:
+                    best_map_r = map_r_value
+                    best_state = copy.deepcopy(model.head.state_dict())
+                    epochs_without_improvement = 0
+                else:
+                    epochs_without_improvement += 1
+                    if epochs_without_improvement >= learning_cfg.early_stopping_threshold:
+                        print(f"Fold {fold}: early stopping, best MAP@R={best_map_r:.4f}")
+                        break
+
+            model.head.load_state_dict(best_state)
 
             result[fold] = metrics
 
