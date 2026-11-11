@@ -3,11 +3,12 @@ from pathlib import Path
 from typing import Annotated
 
 import numpy as np
+import torch
 import typer
 
 from machine_learning.classifier.augmentations import AugmentationsConfig, eval_tf, real_tf, rendered_tf
 from machine_learning.classifier.dataset import DatasetConfig, DatasetsBundle, DatasetTranforms
-from machine_learning.classifier.loop import LearningConfig, trainig_loop
+from machine_learning.classifier.loop import LearningConfig, training_loop
 from machine_learning.classifier.model import EmbeddingModel, ModelConfig
 
 app = typer.Typer(
@@ -78,6 +79,11 @@ def _setup_amd_gpu() -> None:
     os.environ["TORCH_ROCM_AOTRITON_ENABLE_EXPERIMENTAL"] = "1"
 
 
+def _setup_transformers() -> None:
+    os.environ["TRANSFORMERS_NO_TQDM"] = "1"
+    os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+
+
 @app.command()
 def main(
     augmentations_cfg_path: AugmentationsConfigPath,
@@ -87,11 +93,14 @@ def main(
     seed: Seed,
 ):
     _setup_amd_gpu()
+    _setup_transformers()
     augmentations_cfg = AugmentationsConfig.load(augmentations_cfg_path)
     dataset_cfg = DatasetConfig.load(dataset_cfg_path)
     learning_cfg = LearningConfig.load(learning_cfg_path)
     model_cfg = ModelConfig.load(model_cfg_path)
+
     rng = np.random.default_rng(seed=seed)
+    _ = torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]
 
     transforms = DatasetTranforms(
         real=real_tf(augmentations_cfg.transformation, augmentations_cfg.real),
@@ -102,4 +111,5 @@ def main(
     bundle = DatasetsBundle.create(dataset_cfg, transforms, rng)
 
     model = EmbeddingModel(model_cfg)
-    trainig_loop(learning_cfg, model, bundle, rng)
+    print(model.backbone)
+    training_loop(learning_cfg, model, bundle, rng)

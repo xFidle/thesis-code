@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import random
 from collections.abc import Generator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,6 +61,11 @@ class ImageDataset(Dataset[Sample]):
         e = self.entries[i]
         return e.transform(load_rgb(e.path)), e.label
 
+    def reseed(self, seed: int) -> None:
+        rng, rnd = np.random.default_rng(seed), random.Random(seed)
+        for transform in {id(e.transform): e.transform for e in self.entries}.values():
+            transform.reseed(rng, rnd)
+
 
 @dataclass(frozen=True)
 class LabeledFiles:
@@ -100,14 +106,12 @@ class DatasetsBundle:
         rendered = LabeledFiles.scan(cfg.rendered_dataset)
         assert real.classes == rendered.classes
 
-        real_tf = Augmentations(tf.real, rng)
-        rendered_tf = Augmentations(tf.rendered, rng)
-        eval_tf = Augmentations(tf.eval, rng)
+        real_tf = Augmentations(tf.real)
+        rendered_tf = Augmentations(tf.rendered)
+        eval_tf = Augmentations(tf.eval)
 
         sources = [p.parent.name for p in real.files]
-        sgkf = StratifiedGroupKFold(
-            n_splits=cfg.n_folds + 1, shuffle=True, random_state=int(rng.integers(0, 2**32 - 1))
-        )
+        sgkf = StratifiedGroupKFold(n_splits=cfg.n_folds + 1, shuffle=True, random_state=int(rng.integers(0, 2**32 - 1)))
         test_idx, *folds = [idx.tolist() for _, idx in sgkf.split(sources, real.targets, groups=sources)]  # pyright: ignore[reportUnknownMemberType]
 
         train: list[ImageDataset] = []

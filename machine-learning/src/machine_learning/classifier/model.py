@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from collections.abc import Callable
 from itertools import pairwise
 from typing import Self
 
@@ -18,7 +19,6 @@ from machine_learning.classifier.dataset import Sample
 
 class HeadConfig(BaseModel, frozen=True):
     hidden_dims: list[int]
-    embedding_dim: int
     dropout: float
 
 
@@ -35,12 +35,15 @@ class EmbeddingHead(nn.Module):
         layers: list[nn.Module] = []
         for a, b in pairwise(dims):
             layers += [nn.Linear(a, b), nn.ReLU(), nn.Dropout(cfg.dropout)]
-        layers.append(nn.Linear(dims[-1], cfg.embedding_dim))
+        out = nn.Linear(dims[-1], in_dim)
+        nn.init.zeros_(out.weight)
+        nn.init.zeros_(out.bias)
+        layers.append(out)
         self.net = nn.Sequential(*layers)
-        self.n = cfg.embedding_dim
+        self.n = in_dim
 
     def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return F.normalize(self.net(x), dim=-1)
+        return F.normalize(x + self.net(x), dim=-1)
 
 
 class EmbeddingModel(nn.Module):
@@ -63,15 +66,28 @@ class EmbeddingModel(nn.Module):
     def forward(self, pixels: torch.Tensor) -> torch.Tensor:
         return self.head(self.features(pixels))
 
-    @torch.no_grad
-    def extract_embeddings(self, loader: DataLoader[Sample], device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+    def _collect(
+        self, loader: DataLoader[Sample], device: torch.device, fn: Callable[[torch.Tensor], torch.Tensor], dim: int
+    ) -> tuple[torch.Tensor, torch.Tensor]:
         n = len(loader.dataset)  # pyright: ignore[reportArgumentType]
-        embeddings, labels = torch.empty(n, self.head.n), torch.empty(n)
+        outputs, labels = torch.empty(n, dim, device=device), torch.empty(n, device=device)
         offset = 0
         for images, label in loader:
-            features = self.forward(images.to(device))
-            batch_size = features.size(0)
-            embeddings[offset : offset + batch_size, :] = features
+            output = fn(images.to(device))
+            batch_size = output.size(0)
+            outputs[offset : offset + batch_size, :] = output
             labels[offset : offset + batch_size] = label
             offset += batch_size
-        return embeddings, labels
+        return outputs, labels
+
+    @torch.no_grad
+    def extract_features(self, loader: DataLoader[Sample], device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+        return self._collect(loader, device, self.features, self.backbone.config.hidden_size)
+
+    @torch.no_grad
+    def extract_embeddings(self, loader: DataLoader[Sample], device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
+        return self._collect(loader, device, self.forward, self.head.n)
+
+    @torch.no_grad
+    def embed_features(self, features: torch.Tensor) -> torch.Tensor:
+        return self.head(features)

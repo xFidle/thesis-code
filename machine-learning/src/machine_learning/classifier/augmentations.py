@@ -1,21 +1,13 @@
-# TODAY
-# 1. loda dinov3
-# 2. caluclate embedding [cls token]
-# 3. embeding head
-# 4. prepare datasets based on ratio
-
-
-# 5. strong augmentations for images
-# 6. training loop with triplet loss
-# 7. recall at k
 from __future__ import annotations
 
-import albumentations as A
+import random
+
+import albumentations as A  # pyright: ignore[reportMissingTypeStubs]
 import numpy as np
 import torch
-from albumentations.pytorch import ToTensorV2
-from machine_learning.classifier.config import JSONConfig
 from pydantic import BaseModel
+
+from machine_learning.classifier.config import JSONConfig
 
 type FloatPair = tuple[float, float]
 type IntPair = tuple[int, int]
@@ -31,7 +23,7 @@ def basic_tf(transformation_cfg: TransformationConfig) -> list[A.BasicTransform]
     t = transformation_cfg
     return [
         A.Normalize(mean=t.mean, std=t.std),
-        ToTensorV2(),
+        A.pytorch.ToTensorV2(),
     ]
 
 
@@ -109,9 +101,11 @@ class AugmentationsConfig(JSONConfig, frozen=True):
 
 
 class Augmentations:
-    def __init__(self, pipeline: A.Compose, rng: np.random.Generator) -> None:
+    def __init__(self, pipeline: A.Compose) -> None:
         self.pipeline = pipeline
-        self.pipeline.set_random_seed(int(rng.integers(0, 2**32 - 1)))
+
+    def reseed(self, rng: np.random.Generator, rnd: random.Random) -> None:
+        self.pipeline.set_random_state(rng, rnd)
 
     def __call__(self, img: np.ndarray) -> torch.Tensor:
         return self.pipeline(image=img)["image"]
