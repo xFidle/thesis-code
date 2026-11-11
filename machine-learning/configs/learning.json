@@ -1,0 +1,12 @@
+{
+  "epochs": 30,
+  "batch_size": 64,
+  "lr": 0.001,
+  "n_workers": 4,
+  "batch_hard_triplet_loss_margin": 0.2,
+  "early_stopping_threshold": 3,
+  "sampler": {
+    "classes_per_batch": 32,
+    "images_per_batch": 4
+  }
+}

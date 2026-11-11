@@ -1,0 +1,9 @@
+{
+  "backbone": "facebook/dinov3-vitb16-pretrain-lvd1689m",
+  "freeze_backbone": true,
+  "head": {
+    "hidden_dims": [512],
+    "embedding_dim": 128,
+    "dropout": 0.1
+  }
+}

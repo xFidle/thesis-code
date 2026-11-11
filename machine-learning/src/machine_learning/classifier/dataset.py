@@ -1,0 +1,131 @@
+from __future__ import annotations
+
+from collections.abc import Generator, Sequence
+from dataclasses import dataclass
+from pathlib import Path
+
+import albumentations as A  # pyright: ignore[reportMissingTypeStubs]
+import cv2
+import numpy as np
+import torch
+from sklearn.model_selection import StratifiedGroupKFold
+from torch.utils.data import Dataset
+
+from machine_learning.classifier.augmentations import Augmentations
+from machine_learning.classifier.config import JSONConfig
+
+type Sample = tuple[torch.Tensor, int]
+
+
+class DatasetConfig(JSONConfig, frozen=True):
+    real_dataset: Path
+    rendered_dataset: Path
+    n_folds: int
+    real_frac: float
+
+
+@dataclass(frozen=True)
+class DatasetTranforms:
+    real: A.Compose
+    rendered: A.Compose
+    eval: A.Compose
+
+
+@dataclass(frozen=True)
+class Entry:
+    path: Path
+    label: int
+    transform: Augmentations
+
+
+def load_rgb(path: Path) -> np.ndarray:
+    img = cv2.imread(str(path))
+    if img is None:
+        raise OSError(f"Cannot read image: {path}")
+    return np.asarray(cv2.cvtColor(img, cv2.COLOR_BGR2RGB))
+
+
+class ImageDataset(Dataset[Sample]):
+    def __init__(self, entries: list[Entry]) -> None:
+        self.entries = entries
+
+    @property
+    def targets(self) -> list[int]:
+        return [e.label for e in self.entries]
+
+    def __len__(self) -> int:
+        return len(self.entries)
+
+    def __getitem__(self, i: int) -> Sample:
+        e = self.entries[i]
+        return e.transform(load_rgb(e.path)), e.label
+
+
+@dataclass(frozen=True)
+class LabeledFiles:
+    classes: list[str]
+    files: list[Path]
+    targets: list[int]
+
+    @classmethod
+    def scan(cls, root: Path) -> LabeledFiles:
+        files: list[Path] = []
+        targets: list[int] = []
+        classes = sorted(d.name for d in root.iterdir() if d.is_dir())
+        for label, name in enumerate(classes):
+            for path in sorted((root / name).rglob("*")):
+                if path.is_file() and path.suffix.lower() in {".jpg", ".png", ".jpeg"}:
+                    files.append(path)
+                    targets.append(label)
+        return cls(classes=classes, files=files, targets=targets)
+
+    def __len__(self) -> int:
+        return len(self.files)
+
+    def entries(self, indices: Sequence[int], transform: Augmentations) -> list[Entry]:
+        return [Entry(self.files[i], self.targets[i], transform) for i in indices]
+
+
+@dataclass(frozen=True)
+class DatasetsBundle:
+    classes: list[str]
+    train: list[ImageDataset]
+    gallery: list[ImageDataset]
+    val: list[ImageDataset]
+    test: ImageDataset
+
+    @classmethod
+    def create(cls, cfg: DatasetConfig, tf: DatasetTranforms, rng: np.random.Generator) -> DatasetsBundle:
+        real = LabeledFiles.scan(cfg.real_dataset)
+        rendered = LabeledFiles.scan(cfg.rendered_dataset)
+        assert real.classes == rendered.classes
+
+        real_tf = Augmentations(tf.real, rng)
+        rendered_tf = Augmentations(tf.rendered, rng)
+        eval_tf = Augmentations(tf.eval, rng)
+
+        sources = [p.parent.name for p in real.files]
+        sgkf = StratifiedGroupKFold(
+            n_splits=cfg.n_folds + 1, shuffle=True, random_state=int(rng.integers(0, 2**32 - 1))
+        )
+        test_idx, *folds = [idx.tolist() for _, idx in sgkf.split(sources, real.targets, groups=sources)]  # pyright: ignore[reportUnknownMemberType]
+
+        train: list[ImageDataset] = []
+        gallery: list[ImageDataset] = []
+        val: list[ImageDataset] = []
+
+        for k, val_idx in enumerate(folds):
+            train_idx = [i for j, fold in enumerate(folds) if j != k for i in fold]
+            n_real = round(len(train_idx) * cfg.real_frac)
+            real_idx = rng.choice(train_idx, n_real, replace=False).tolist()
+            rendered_idx = rng.choice(len(rendered), len(train_idx) - n_real, replace=False).tolist()
+
+            train.append(ImageDataset(real.entries(real_idx, real_tf) + rendered.entries(rendered_idx, rendered_tf)))
+            gallery.append(ImageDataset(real.entries(real_idx, eval_tf) + rendered.entries(rendered_idx, eval_tf)))
+            val.append(ImageDataset(real.entries(val_idx, eval_tf)))
+
+        test = ImageDataset(real.entries(test_idx, eval_tf))
+        return cls(classes=real.classes, train=train, gallery=gallery, val=val, test=test)
+
+    def folds(self) -> Generator[tuple[ImageDataset, ImageDataset, ImageDataset]]:
+        yield from zip(self.train, self.gallery, self.val, strict=True)
