@@ -12,7 +12,6 @@ dependencies = [
     "numpy>=2.4.6",
     "opencv-python>=5.0.0.93",
     "pandas>=3.1.1",
-    "pandas-stubs>=3.1.0.261029",
     "pydantic>=2.14.3",
     "pytorch-metric-learning>=3.0.2",
     "pyyaml>=6.0.3",
@@ -27,8 +26,11 @@ dev = [
     "basedpyright>=1.40.2",
     "ruff>=0.17.1",
     "pytest>=9.1.1",
+    "pytest-cov>=7.1.0",
     "scikit-learn-stubs>=0.0.3",
+    "pandas-stubs>=3.1.0.261029",
     "types-pyyaml>=6.0.12.20261113",
+    "pytest-randomly>=5.1.0",
 ]
 
 # My personal workstation uses AMD Radeon RX 7800XT - custom setup is needed.
