@@ -3,12 +3,11 @@ import logging
 import time
 from collections import defaultdict
 from collections.abc import Generator, Sequence
-from typing import cast
+from typing import Self, cast
 
 import numpy as np
 import torch
-from pydantic import BaseModel
-from pytorch_metric_learning import losses
+from pydantic import BaseModel, model_validator
 from rich.console import Console
 from rich.progress import (
     BarColumn,
@@ -20,13 +19,13 @@ from rich.progress import (
 )
 from torch.utils.data import DataLoader, Sampler, get_worker_info
 
-from machine_learning.classifier.config import JSONConfig
 from machine_learning.classifier.dataset import DatasetFinal, DatasetFold, ImageDataset, Sample
+from machine_learning.classifier.loss import LossConfig, build_loss_fn
 from machine_learning.classifier.metrics import AccumulatedMetrics, similarity_matrix
 from machine_learning.classifier.model import EmbeddingModel
+from machine_learning.config import YAMLConfig
 
 DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
-CONSOLE = Console()
 
 
 logger = logging.getLogger(__name__)
@@ -39,30 +38,29 @@ def _training_progress() -> Progress:
         MofNCompleteColumn(),
         TimeElapsedColumn(),
         TimeRemainingColumn(),
-        console=CONSOLE,
+        console=Console(stderr=True),
     )
 
 
-# TODO: add different samplers + different loss functions
 class SamplerConfig(BaseModel, frozen=True):
     classes_per_batch: int
-    images_per_batch: int
+    images_per_class: int
 
 
-class CosFaceConfig(BaseModel, frozen=True):
-    margin: float
-    scale: float
-    lr: float
-
-
-class LearningConfig(JSONConfig, frozen=True):
+class LearningConfig(YAMLConfig, frozen=True):
     epochs: int
     batch_size: int
     lr: float
     n_workers: int
     early_stopping_threshold: int
-    cosface: CosFaceConfig
+    loss: LossConfig
     sampler: SamplerConfig
+
+    @model_validator(mode="after")
+    def check_sampler_for_loss(self) -> Self:
+        if self.loss.requires_positive_pairs and self.sampler.images_per_class < 2:
+            raise ValueError(f"Loss '{self.loss.name}' needs at least 2 images per class in a batch.")
+        return self
 
 
 class PKSampler(Sampler[list[int]]):
@@ -79,7 +77,7 @@ class PKSampler(Sampler[list[int]]):
     ) -> None:
         self.targets = targets
         self.classes_per_batch = sampler_cfg.classes_per_batch
-        self.images_per_batch = sampler_cfg.images_per_batch
+        self.images_per_batch = sampler_cfg.images_per_class
         self.rng = rng
 
         self.n_batches = len(self.targets) // (self.classes_per_batch * self.images_per_batch)
@@ -140,19 +138,14 @@ class _Trainer:
     ) -> None:
         self.model = model
         self.loader = loader
-        self.loss_fn = losses.CosFaceLoss(
-            cast(ImageDataset, loader.dataset).n_classes,
-            model.head.n,
-            learning_cfg.cosface.margin,
-            learning_cfg.cosface.scale,
-        ).to(DEVICE)
+        self.loss_fn = build_loss_fn(learning_cfg.loss, cast(ImageDataset, loader.dataset).n_classes, model.head.n).to(DEVICE)
         self.optimizer = torch.optim.RMSprop(
             [
                 {"params": model.head.parameters(), "lr": learning_cfg.lr},
-                {"params": self.loss_fn.parameters(), "lr": learning_cfg.cosface.lr},
+                *self.loss_fn.param_groups(),
             ]
         )
-        self.samples_per_epoch = len(loader) * learning_cfg.sampler.classes_per_batch * learning_cfg.sampler.images_per_batch
+        self.samples_per_epoch = len(loader) * learning_cfg.sampler.classes_per_batch * learning_cfg.sampler.images_per_class
         self.progress = progress
         self.batch_task = progress.add_task("Samples", total=self.samples_per_epoch)
         self.epochs_done = 0
@@ -176,7 +169,7 @@ class _Trainer:
 
 
 def cross_validation(
-    learning_cfg: LearningConfig, model: EmbeddingModel, cv: Sequence[DatasetFold], rng: np.random.Generator
+    learning_cfg: LearningConfig, model: EmbeddingModel, cv: Sequence[DatasetFold], classes: list[str], rng: np.random.Generator
 ) -> dict[int, list[AccumulatedMetrics]]:
     """
     Runs cross-validation loop on previously prepared dataset.
@@ -218,7 +211,7 @@ def cross_validation(
 
         sim = similarity_matrix(gallery_features, val_features)
         baseline = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels)
-        logger.info(f"F{fold} raw backbone: {baseline}")
+        logger.info(f"F{i}: Backbone score:\n\t{baseline.as_string(classes)}")
 
         metrics: list[AccumulatedMetrics] = []
         best_state = copy.deepcopy(model.head.state_dict())
@@ -226,7 +219,7 @@ def cross_validation(
         epochs_without_improvement = 0
         with _training_progress() as progress:
             trainer = _Trainer(learning_cfg, model, train_loader, progress)
-            epoch_task = progress.add_task(f"F{fold} epochs", total=epochs)
+            epoch_task = progress.add_task(f"F{i} epochs", total=epochs)
             for epoch in range(epochs):
                 start = time.perf_counter()
                 loss = trainer.epoch()
@@ -237,7 +230,9 @@ def cross_validation(
                 val_embeddings, val_labels = val_eval()
                 sim = similarity_matrix(gallery_embeddings, val_embeddings)
                 metric = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels, loss)
-                logger.info(f"F{fold}: epoch {epoch + 1}/{epochs}: time={elapsed:.2f}s {metric}")
+                logger.info(
+                    f"F{i}: epoch {epoch + 1}/{epochs}:\n\ttime={elapsed:.2f}s loss={loss:.2f}\n\t{metric.as_string(classes)}"
+                )
                 metrics.append(metric)
 
                 if metric.map_at_r > best_map_r:
@@ -247,7 +242,7 @@ def cross_validation(
                 else:
                     epochs_without_improvement += 1
                     if epochs_without_improvement >= learning_cfg.early_stopping_threshold:
-                        logger.info(f"F{fold}: early stopping, best MAP@R={best_map_r:.4f}")
+                        logger.info(f"F{i}: early stopping, best MAP@R={best_map_r:.4f}")
                         break
 
         model.head.load_state_dict(best_state)
@@ -264,7 +259,12 @@ def best_epochs(results: dict[int, list[AccumulatedMetrics]]) -> int:
 
 
 def final_training(
-    learning_cfg: LearningConfig, model: EmbeddingModel, final: DatasetFinal, rng: np.random.Generator, epochs: int
+    learning_cfg: LearningConfig,
+    model: EmbeddingModel,
+    final: DatasetFinal,
+    classes: list[str],
+    rng: np.random.Generator,
+    epochs: int,
 ) -> AccumulatedMetrics:
     """
     Train on the full training set for a fixed number of epochs, then evaluate on the test set.
@@ -286,7 +286,7 @@ def final_training(
             loss = trainer.epoch()
             elapsed = time.perf_counter() - start
             progress.advance(epoch_task)
-            logger.info(f"Final: epoch {epoch + 1}/{epochs}: time={elapsed:.2f}s loss={loss:.4f}")
+            logger.info(f"Final: Epoch {epoch + 1}/{epochs}:\n\ttime={elapsed:.2f}s loss={loss:.4f}")
 
     gallery_loader = DataLoader(
         final.gallery,
@@ -305,6 +305,6 @@ def final_training(
     test_embeddings, test_labels = model.extract_embeddings(test_loader, DEVICE)
 
     sim = similarity_matrix(gallery_embeddings, test_embeddings)
-    result = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, test_labels)
-    logger.info(f"Final test: {result}")
-    return result
+    metrics = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, test_labels)
+    logger.info(f"Final test:\n\t{metrics.as_string(classes)}")
+    return metrics

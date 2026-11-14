@@ -13,12 +13,12 @@ from sklearn.model_selection import StratifiedGroupKFold
 from torch.utils.data import Dataset
 
 from machine_learning.classifier.augmentations import Augmentations
-from machine_learning.classifier.config import JSONConfig
+from machine_learning.config import YAMLConfig
 
 type Sample = tuple[torch.Tensor, int]
 
 
-class DatasetConfig(JSONConfig, frozen=True):
+class DatasetConfig(YAMLConfig, frozen=True):
     real_dataset: Path
     rendered_dataset: Path
     n_folds: int

@@ -1,65 +1,30 @@
-import logging
 import os
 from pathlib import Path
-from typing import Annotated, Literal
+from typing import Annotated
 
 import numpy as np
 import torch
 import typer
-from huggingface_hub.utils.tqdm import disable_progress_bars
+from transformers.utils.logging import disable_progress_bar
 
 from machine_learning.classifier.augmentations import AugmentationsConfig, eval_tf, real_tf, rendered_tf
-from machine_learning.classifier.config import LoggerConfig, setup_root_logger
 from machine_learning.classifier.dataset import DatasetConfig, DatasetsBundle, DatasetTranforms
 from machine_learning.classifier.loop import LearningConfig, best_epochs, cross_validation, final_training
+from machine_learning.classifier.metrics import metrics_as_csv
 from machine_learning.classifier.model import EmbeddingModel, ModelConfig
-
-logger = logging.getLogger(__name__)
+from machine_learning.config import YAMLConfig, setup_root_logger
 
 app = typer.Typer(
     name="Train classifier model",
     help="Run training loop over classifier model, use parameters defined in config file.",
 )
 
-AugmentationsConfigPath = Annotated[
+ConfigPath = Annotated[
     Path,
     typer.Option(
-        "--augmentations-config",
-        "-ac",
-        help="File holding the json config providing augmentations' parameters.",
-        exists=True,
-        dir_okay=False,
-        file_okay=True,
-    ),
-]
-DatasetConfigPath = Annotated[
-    Path,
-    typer.Option(
-        "--dataset-config",
-        "-dc",
-        help="File holding json config providing datasets splitting parameters.",
-        exists=True,
-        dir_okay=False,
-        file_okay=True,
-    ),
-]
-LearningConfigPath = Annotated[
-    Path,
-    typer.Option(
-        "--learning-config",
-        "-lc",
-        help="File holding json config providing configurable learning parameters.",
-        exists=True,
-        dir_okay=False,
-        file_okay=True,
-    ),
-]
-ModelConfigPath = Annotated[
-    Path,
-    typer.Option(
-        "--model-config",
-        "-mc",
-        help="File holding json config providing model architecture parameters.",
+        "--config",
+        "-c",
+        help="File holding the YAML config providing experiment's parameters.",
         exists=True,
         dir_okay=False,
         file_okay=True,
@@ -73,20 +38,20 @@ Seed = Annotated[
         help="Seed used to create numpy random number generator used across application.",
     ),
 ]
+Output = Annotated[
+    Path | None,
+    typer.Option(
+        "--output",
+        "-ou",
+        help="Path where accumulated metrics as csv and final model should be stored.",
+    ),
+]
 LogLevel = Annotated[
     str,
     typer.Option(
         "--log-level",
         "-ll",
         help="Logging level.",
-    ),
-]
-LogStreamOutput = Annotated[
-    Literal["stdout", "stderr"] | None,
-    typer.Option(
-        "--log-stream-handlers",
-        "-ls",
-        help="Stream logging handlers.",
     ),
 ]
 LogFileOutputs = Annotated[
@@ -104,52 +69,49 @@ def _setup_amd_gpu() -> None:
 
 
 def _setup_transformers() -> None:
-    disable_progress_bars()
+    disable_progress_bar()
+
+
+class Config(YAMLConfig, frozen=True):
+    augmentations: AugmentationsConfig
+    dataset: DatasetConfig
+    learning: LearningConfig
+    model: ModelConfig
 
 
 @app.command()
 def main(
-    augmentations_cfg_path: AugmentationsConfigPath = Path("configs/augmentations.json"),
-    dataset_cfg_path: DatasetConfigPath = Path("configs/dataset.json"),
-    learning_cfg_path: LearningConfigPath = Path("configs/learning.json"),
-    model_cfg_path: ModelConfigPath = Path("configs/model.json"),
+    config_path: ConfigPath = Path("configs/defaults.yaml"),
     seed: Seed = 67,
+    output: Output = None,
     log_level: LogLevel = "INFO",
-    log_stream_output: LogStreamOutput = "stderr",
     log_file_outputs: LogFileOutputs = None,
 ):
     _setup_amd_gpu()
     _setup_transformers()
-    setup_root_logger(
-        LoggerConfig.from_outputs(
-            level=log_level,
-            file_outputs=log_file_outputs,
-            stream_output=log_stream_output,
-        )
-    )
-
-    augmentations_cfg = AugmentationsConfig.load(augmentations_cfg_path)
-    dataset_cfg = DatasetConfig.load(dataset_cfg_path)
-    learning_cfg = LearningConfig.load(learning_cfg_path)
-    model_cfg = ModelConfig.load(model_cfg_path)
-
+    setup_root_logger(log_level, log_file_outputs)
+    cfg = Config.load(config_path)
     rng = np.random.default_rng(seed=seed)
     _ = torch.manual_seed(seed)  # pyright: ignore[reportUnknownMemberType]
 
     transforms = DatasetTranforms(
-        real=real_tf(augmentations_cfg.transformation, augmentations_cfg.real),
-        rendered=rendered_tf(augmentations_cfg.transformation, augmentations_cfg.rendered),
-        eval=eval_tf(augmentations_cfg.transformation),
+        real=real_tf(cfg.augmentations.transformation, cfg.augmentations.real),
+        rendered=rendered_tf(cfg.augmentations.transformation, cfg.augmentations.rendered),
+        eval=eval_tf(cfg.augmentations.transformation),
     )
+    bundle = DatasetsBundle.create(cfg.dataset, transforms, rng)
 
-    bundle = DatasetsBundle.create(dataset_cfg, transforms, rng)
+    model = EmbeddingModel(cfg.model)
+    metrics = cross_validation(cfg.learning, model, bundle.cv, bundle.classes, rng)
+    epochs = best_epochs(metrics)
+    final_metrics = final_training(cfg.learning, model, bundle.final, bundle.classes, rng, epochs)
 
-    model = EmbeddingModel(model_cfg)
-    results = cross_validation(learning_cfg, model, bundle.cv, rng)
-    epochs = best_epochs(results)
-
-    logger.info(f"Final training for {epochs} epochs")
-    final_training(learning_cfg, model, bundle.final, rng, epochs)
+    if output:
+        output.mkdir(exist_ok=True, parents=True)
+        for i, fold_metrics in metrics.items():
+            metrics_as_csv(fold_metrics).to_csv(output / f"{config_path.stem}_f{i}.csv")
+        final_metrics.to_df().to_csv(output / f"{config_path.stem}_final.csv")
+        torch.save(model.state_dict(), output / f"{config_path.stem}_model.pt")
 
 
 if __name__ == "__main__":

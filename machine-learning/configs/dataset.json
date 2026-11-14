@@ -1,6 +1,0 @@
-{
-  "real_dataset": "dataset/real",
-  "rendered_dataset": "dataset/render",
-  "n_folds": 4,
-  "real_frac": 0.25
-}

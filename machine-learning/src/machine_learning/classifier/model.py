@@ -9,12 +9,10 @@ import torch.nn.functional as F
 from pydantic import BaseModel
 from torch import nn
 from torch.utils.data import DataLoader
-from transformers import DINOv3ViTModel
 
-from machine_learning.classifier.config import JSONConfig
+from machine_learning.classifier.backbone import BackboneConfig, build_backbone
 from machine_learning.classifier.dataset import Sample
-
-# TODO: add convnext as second configurable model, not only dinov3
+from machine_learning.config import YAMLConfig
 
 
 class HeadConfig(BaseModel, frozen=True):
@@ -23,8 +21,8 @@ class HeadConfig(BaseModel, frozen=True):
     dropout: float
 
 
-class ModelConfig(JSONConfig, frozen=True):
-    backbone: str
+class ModelConfig(YAMLConfig, frozen=True):
+    backbone: BackboneConfig
     freeze_backbone: bool
     head: HeadConfig
 
@@ -48,9 +46,9 @@ class EmbeddingModel(nn.Module):
     def __init__(self, cfg: ModelConfig) -> None:
         super().__init__()
         self.frozen_backbone = cfg.freeze_backbone
-        self.backbone = DINOv3ViTModel.from_pretrained(cfg.backbone)  # pyright: ignore[reportUnknownMemberType]
+        self.backbone = build_backbone(cfg.backbone)
         self.backbone.requires_grad_(not cfg.freeze_backbone)
-        self.head = EmbeddingHead(self.backbone.config.hidden_size, cfg.head)
+        self.head = EmbeddingHead(self.backbone.out_dim, cfg.head)
 
     def train(self, mode: bool = True) -> Self:
         super().train(mode)
@@ -59,7 +57,7 @@ class EmbeddingModel(nn.Module):
         return self
 
     def features(self, pixels: torch.Tensor) -> torch.Tensor:
-        return self.backbone(pixel_values=pixels).pooler_output
+        return self.backbone(pixels)
 
     def forward(self, pixels: torch.Tensor) -> torch.Tensor:
         return self.head(self.features(pixels))
@@ -68,7 +66,7 @@ class EmbeddingModel(nn.Module):
         self, loader: DataLoader[Sample], device: torch.device, fn: Callable[[torch.Tensor], torch.Tensor], dim: int
     ) -> tuple[torch.Tensor, torch.Tensor]:
         n = len(loader.dataset)  # pyright: ignore[reportArgumentType]
-        outputs, labels = torch.empty(n, dim, device=device), torch.empty(n, device=device)
+        outputs, labels = torch.empty(n, dim, device=device), torch.empty(n, dtype=torch.long, device=device)
         offset = 0
         for images, label in loader:
             output = fn(images.to(device))
@@ -80,7 +78,7 @@ class EmbeddingModel(nn.Module):
 
     @torch.no_grad
     def extract_features(self, loader: DataLoader[Sample], device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
-        return self._collect(loader, device, self.features, self.backbone.config.hidden_size)
+        return self._collect(loader, device, self.features, self.backbone.out_dim)
 
     @torch.no_grad
     def extract_embeddings(self, loader: DataLoader[Sample], device: torch.device) -> tuple[torch.Tensor, torch.Tensor]:
