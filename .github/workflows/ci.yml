@@ -59,3 +59,8 @@ jobs:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: collector
+
+  check-machine-learning:
+    uses: ./.github/workflows/python-checks.yml
+    with:
+      working-directory: machine-learning
