@@ -7,6 +7,7 @@ from typing import Self, cast
 
 import numpy as np
 import torch
+import torch.nn.functional as F
 from pydantic import BaseModel, model_validator
 from rich.console import Console
 from rich.progress import (
@@ -45,6 +46,8 @@ def _training_progress() -> Progress:
 class SamplerConfig(BaseModel, frozen=True):
     classes_per_batch: int
     images_per_class: int
+    hard_frac: float = 0.0
+    n_neighbors: int = 10
 
 
 class LearningConfig(YAMLConfig, frozen=True):
@@ -78,7 +81,10 @@ class PKSampler(Sampler[list[int]]):
         self.targets = targets
         self.classes_per_batch = sampler_cfg.classes_per_batch
         self.images_per_batch = sampler_cfg.images_per_class
+        self.hard_frac = sampler_cfg.hard_frac
+        self.n_neighbors = sampler_cfg.n_neighbors
         self.rng = rng
+        self.neighbors: torch.Tensor | None = None
 
         self.n_batches = len(self.targets) // (self.classes_per_batch * self.images_per_batch)
         self.by_class: defaultdict[int, list[int]] = defaultdict(list)
@@ -88,13 +94,35 @@ class PKSampler(Sampler[list[int]]):
     def __len__(self):
         return self.n_batches
 
+    def set_neighbors(self, features: torch.Tensor, labels: torch.Tensor) -> None:
+        n_classes = int(labels.max().item()) + 1
+        sums = torch.zeros(n_classes, features.size(1), device=features.device)
+        centroids = F.normalize(sums.index_add_(0, labels, F.normalize(features, dim=1)), dim=1)
+        sim = centroids @ centroids.T
+        sim.fill_diagonal_(-torch.inf)
+        sim[:, torch.bincount(labels, minlength=n_classes) == 0] = -torch.inf
+        self.neighbors = sim.topk(min(self.n_neighbors, n_classes - 1), dim=1).indices
+
+    def _hard_classes(self, n_hard: int) -> list[int]:
+        assert self.neighbors is not None
+        all_classes = list(self.by_class)
+        seed = int(self.rng.choice(all_classes))
+        pool = [c for c in cast(list[int], self.neighbors[seed].tolist()) if c in self.by_class]  # pyright: ignore[reportUnknownMemberType]
+        hard = [int(c) for c in self.rng.choice(pool, min(n_hard, len(pool)), replace=False)]
+        rest = [int(c) for c in self.rng.choice(all_classes, self.classes_per_batch - 1 - len(hard), replace=True)]
+        return [seed, *hard, *rest]
+
     def __iter__(self) -> Generator[list[int]]:
+        n_hard = round((self.classes_per_batch - 1) * self.hard_frac) if self.neighbors is not None else 0
         for _ in range(self.n_batches):
-            classes = self.rng.choice(list(self.by_class), self.classes_per_batch, replace=False)
-            yield [i for c in classes for i in self.rng.choice(self.by_class[c], self.images_per_batch, replace=False)]
+            if n_hard > 0:
+                classes = self._hard_classes(n_hard)
+            else:
+                classes = self.rng.choice(list(self.by_class), self.classes_per_batch, replace=True)
+            yield [i for c in classes for i in self.rng.choice(self.by_class[c], self.images_per_batch, replace=True)]
 
 
-class EvaluationEmbeddings:
+class Embeddings:
     """
     Calculates embeddings for dataset presented in loader. Should be created once,
     preferably at before starting training, to prevent performing same calculations whenever
@@ -154,6 +182,7 @@ class _Trainer:
         self.epochs_done += 1
         self.progress.reset(self.batch_task, total=self.samples_per_epoch, description=f"Epoch {self.epochs_done} samples")
         self.model.train()
+
         training_losses: list[float] = []
         for images, labels in self.loader:
             images, labels = images.to(DEVICE), labels.to(DEVICE)
@@ -164,6 +193,7 @@ class _Trainer:
             self.optimizer.step()  # pyright: ignore[reportUnknownMemberType]
             training_losses.append(loss.item())
             self.progress.advance(self.batch_task, images.size(0))
+
         self.model.eval()
         return float(np.mean(training_losses))
 
@@ -184,9 +214,12 @@ def cross_validation(
         model.head.load_state_dict(initial_head)
         model.eval()
 
+        sampler = (
+            PKSampler(fold.train.targets, learning_cfg.sampler, rng) if learning_cfg.loss.requires_positive_pairs else None
+        )
         train_loader = DataLoader(
             fold.train,
-            batch_sampler=PKSampler(fold.train.targets, learning_cfg.sampler, rng),
+            batch_sampler=sampler,
             num_workers=learning_cfg.n_workers,
             worker_init_fn=_seed_worker,
         )
@@ -203,15 +236,17 @@ def cross_validation(
             worker_init_fn=_seed_worker,
         )
 
-        gallery_eval = EvaluationEmbeddings(model, gallery_loader)
-        val_eval = EvaluationEmbeddings(model, val_loader)
+        gallery_embed = Embeddings(model, gallery_loader)
+        val_embed = Embeddings(model, val_loader)
 
-        gallery_features, gallery_labels = gallery_eval.features()
-        val_features, val_labels = val_eval.features()
+        gallery_features, gallery_labels = gallery_embed.features()
+        val_features, val_labels = val_embed.features()
 
         sim = similarity_matrix(gallery_features, val_features)
         baseline = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels)
         logger.info(f"F{i}: Backbone score:\n\t{baseline.as_string(classes)}")
+        if sampler is not None:
+            sampler.set_neighbors(gallery_features, gallery_labels)
 
         metrics: list[AccumulatedMetrics] = []
         best_state = copy.deepcopy(model.head.state_dict())
@@ -226,12 +261,12 @@ def cross_validation(
                 elapsed = time.perf_counter() - start
                 progress.advance(epoch_task)
 
-                gallery_embeddings, gallery_labels = gallery_eval()
-                val_embeddings, val_labels = val_eval()
+                gallery_embeddings, gallery_labels = gallery_embed()
+                val_embeddings, val_labels = val_embed()
                 sim = similarity_matrix(gallery_embeddings, val_embeddings)
                 metric = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels, loss)
                 logger.info(
-                    f"F{i}: epoch {epoch + 1}/{epochs}:\n\ttime={elapsed:.2f}s loss={loss:.2f}\n\t{metric.as_string(classes)}"
+                    f"F{i}: epoch {epoch + 1}/{epochs}:\n\ttime={elapsed:.2f}s loss={loss:.4f}\n\t{metric.as_string(classes)}"
                 )
                 metrics.append(metric)
 
@@ -271,12 +306,21 @@ def final_training(
     There is no validation during training. The epoch count comes from cross-validation.
     """
     model = model.to(DEVICE)
+    sampler = PKSampler(final.train.targets, learning_cfg.sampler, rng)
     train_loader = DataLoader(
         final.train,
-        batch_sampler=PKSampler(final.train.targets, learning_cfg.sampler, rng),
+        batch_sampler=sampler,
         num_workers=learning_cfg.n_workers,
         worker_init_fn=_seed_worker,
     )
+    gallery_loader = DataLoader(
+        final.gallery,
+        batch_size=learning_cfg.batch_size,
+        num_workers=learning_cfg.n_workers,
+        worker_init_fn=_seed_worker,
+    )
+    if learning_cfg.sampler.hard_frac > 0:
+        sampler.set_neighbors(*model.extract_features(gallery_loader, DEVICE))
 
     with _training_progress() as progress:
         trainer = _Trainer(learning_cfg, model, train_loader, progress)
@@ -288,12 +332,6 @@ def final_training(
             progress.advance(epoch_task)
             logger.info(f"Final: Epoch {epoch + 1}/{epochs}:\n\ttime={elapsed:.2f}s loss={loss:.4f}")
 
-    gallery_loader = DataLoader(
-        final.gallery,
-        batch_size=learning_cfg.batch_size,
-        num_workers=learning_cfg.n_workers,
-        worker_init_fn=_seed_worker,
-    )
     test_loader = DataLoader(
         final.test,
         batch_size=learning_cfg.batch_size,

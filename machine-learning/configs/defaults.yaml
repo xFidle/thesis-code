@@ -35,18 +35,20 @@ dataset:
 
 learning:
   epochs: 30
-  batch_size: 64
+  batch_size: 128
   lr: 0.001
   n_workers: 8
   loss:
-    name: cosface
-    margin: 0.35
-    scale: 30
-    lr: 0.01
+    name: triplet
+    margin: 0.1
+    # scale: 30
+    # lr: 0.01
   early_stopping_threshold: 3
   sampler:
     classes_per_batch: 32
-    images_per_class: 1
+    images_per_class: 4
+    hard_frac: 0.5
+    n_neighbors: 10
 
 model:
   backbone:
@@ -55,6 +57,6 @@ model:
     pooling: cls_patch_mean
   freeze_backbone: true
   head:
-    hidden_dims: [768]
+    hidden_dims: []
     embedding_dim: 512
     dropout: 0.1

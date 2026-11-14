@@ -27,6 +27,19 @@ class _MinedPairLoss(MetricLoss):
         return []
 
 
+class _AngledLoss(MetricLoss):
+    def __init__(self, fn: losses.BaseMetricLossFunction, lr: float) -> None:
+        super().__init__()
+        self.fn = fn
+        self.lr = lr
+
+    def forward(self, embeddings: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
+        return self.fn(embeddings, labels)
+
+    def param_groups(self) -> list[dict[str, Any]]:
+        return [{"params": list(self.fn.parameters()), "lr": self.lr}]
+
+
 class TripletLoss(_MinedPairLoss):
     def __init__(self, cfg: TripletConfig) -> None:
         super().__init__(
@@ -43,17 +56,20 @@ class MultiSimilarityLoss(_MinedPairLoss):
         )
 
 
-class CosFaceLoss(MetricLoss):
+class CosFaceLoss(_AngledLoss):
     def __init__(self, cfg: CosFaceConfig, n_classes: int, embedding_dim: int) -> None:
-        super().__init__()
-        self.fn = losses.CosFaceLoss(n_classes, embedding_dim, cfg.margin, cfg.scale)
-        self.lr = cfg.lr
+        super().__init__(
+            losses.CosFaceLoss(n_classes, embedding_dim, cfg.margin, cfg.scale),
+            cfg.lr,
+        )
 
-    def forward(self, embeddings: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
-        return self.fn(embeddings, labels)
 
-    def param_groups(self) -> list[dict[str, Any]]:
-        return [{"params": list(self.fn.parameters()), "lr": self.lr}]
+class ArcFaceLoss(_AngledLoss):
+    def __init__(self, cfg: ArcFaceConfig, n_classes: int, embedding_dim: int) -> None:
+        super().__init__(
+            losses.ArcFaceLoss(n_classes, embedding_dim, cfg.margin, cfg.scale),
+            cfg.lr,
+        )
 
 
 class TripletConfig(BaseModel, frozen=True):
@@ -83,7 +99,16 @@ class CosFaceConfig(BaseModel, frozen=True):
     lr: float = 0.01
 
 
-type LossConfig = Annotated[CosFaceConfig | TripletConfig | MultiSimilarityConfig, Field(discriminator="name")]
+class ArcFaceConfig(BaseModel, frozen=True):
+    name: Literal["arcface"] = "arcface"
+    requires_positive_pairs: ClassVar[bool] = False
+
+    margin: float = 0.35
+    scale: float = 30
+    lr: float = 0.01
+
+
+type LossConfig = Annotated[CosFaceConfig | TripletConfig | MultiSimilarityConfig | ArcFaceConfig, Field(discriminator="name")]
 
 
 def build_loss_fn(cfg: LossConfig, n_classes: int, embedding_dim: int) -> MetricLoss:
@@ -94,3 +119,5 @@ def build_loss_fn(cfg: LossConfig, n_classes: int, embedding_dim: int) -> Metric
             return MultiSimilarityLoss(cfg)
         case "cosface":
             return CosFaceLoss(cfg, n_classes, embedding_dim)
+        case "arcface":
+            return ArcFaceLoss(cfg, n_classes, embedding_dim)
