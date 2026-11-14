@@ -54,6 +54,10 @@ class ImageDataset(Dataset[Sample]):
     def targets(self) -> list[int]:
         return [e.label for e in self.entries]
 
+    @property
+    def n_classes(self) -> int:
+        return max(self.targets) + 1
+
     def __len__(self) -> int:
         return len(self.entries)
 
@@ -93,11 +97,18 @@ class LabeledFiles:
 
 
 @dataclass(frozen=True)
+class DatasetFold:
+    train: ImageDataset
+    gallery: ImageDataset
+    val: ImageDataset
+
+
+@dataclass(frozen=True)
 class DatasetsBundle:
     classes: list[str]
-    train: list[ImageDataset]
-    gallery: list[ImageDataset]
-    val: list[ImageDataset]
+    cv: list[DatasetFold]
+    train: ImageDataset
+    gallery: ImageDataset
     test: ImageDataset
 
     @classmethod
@@ -114,22 +125,24 @@ class DatasetsBundle:
         sgkf = StratifiedGroupKFold(n_splits=cfg.n_folds + 1, shuffle=True, random_state=int(rng.integers(0, 2**32 - 1)))
         test_idx, *folds = [idx.tolist() for _, idx in sgkf.split(sources, real.targets, groups=sources)]  # pyright: ignore[reportUnknownMemberType]
 
-        train: list[ImageDataset] = []
-        gallery: list[ImageDataset] = []
-        val: list[ImageDataset] = []
-
-        for k, val_idx in enumerate(folds):
-            train_idx = [i for j, fold in enumerate(folds) if j != k for i in fold]
+        def mixed(train_idx: list[int]) -> tuple[ImageDataset, ImageDataset]:
             n_real = round(len(train_idx) * cfg.real_frac)
             real_idx = rng.choice(train_idx, n_real, replace=False).tolist()
             rendered_idx = rng.choice(len(rendered), len(train_idx) - n_real, replace=False).tolist()
+            train = ImageDataset(real.entries(real_idx, real_tf) + rendered.entries(rendered_idx, rendered_tf))
+            gallery = ImageDataset(real.entries(real_idx, eval_tf) + rendered.entries(rendered_idx, eval_tf))
+            return train, gallery
 
-            train.append(ImageDataset(real.entries(real_idx, real_tf) + rendered.entries(rendered_idx, rendered_tf)))
-            gallery.append(ImageDataset(real.entries(real_idx, eval_tf) + rendered.entries(rendered_idx, eval_tf)))
-            val.append(ImageDataset(real.entries(val_idx, eval_tf)))
+        cv: list[DatasetFold] = []
+        for k, val_idx in enumerate(folds):
+            fold_train, fold_gallery = mixed([i for j, fold in enumerate(folds) if j != k for i in fold])
+            fold_val = ImageDataset(real.entries(val_idx, eval_tf))
+            cv.append(DatasetFold(fold_train, fold_gallery, fold_val))
 
+        full_train, full_gallery = mixed([i for fold in folds for i in fold])
         test = ImageDataset(real.entries(test_idx, eval_tf))
-        return cls(classes=real.classes, train=train, gallery=gallery, val=val, test=test)
+        return cls(classes=real.classes, cv=cv, train=full_train, gallery=full_gallery, test=test)
 
     def folds(self) -> Generator[tuple[ImageDataset, ImageDataset, ImageDataset]]:
-        yield from zip(self.train, self.gallery, self.val, strict=True)
+        for fold in self.cv:
+            yield fold.train, fold.gallery, fold.val

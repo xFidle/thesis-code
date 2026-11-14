@@ -1,15 +1,20 @@
+import logging
 import os
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import numpy as np
 import torch
 import typer
+from huggingface_hub.utils.tqdm import disable_progress_bars
 
 from machine_learning.classifier.augmentations import AugmentationsConfig, eval_tf, real_tf, rendered_tf
+from machine_learning.classifier.config import LoggerConfig, setup_root_logger
 from machine_learning.classifier.dataset import DatasetConfig, DatasetsBundle, DatasetTranforms
-from machine_learning.classifier.loop import LearningConfig, training_loop
+from machine_learning.classifier.loop import LearningConfig, best_epochs, cross_validation, final_training
 from machine_learning.classifier.model import EmbeddingModel, ModelConfig
+
+logger = logging.getLogger(__name__)
 
 app = typer.Typer(
     name="Train classifier model",
@@ -22,7 +27,6 @@ AugmentationsConfigPath = Annotated[
         "--augmentations-config",
         "-ac",
         help="File holding the json config providing augmentations' parameters.",
-        default_factory=lambda: Path("configs/augmentations.json"),
         exists=True,
         dir_okay=False,
         file_okay=True,
@@ -34,7 +38,6 @@ DatasetConfigPath = Annotated[
         "--dataset-config",
         "-dc",
         help="File holding json config providing datasets splitting parameters.",
-        default_factory=lambda: Path("configs/dataset.json"),
         exists=True,
         dir_okay=False,
         file_okay=True,
@@ -46,7 +49,6 @@ LearningConfigPath = Annotated[
         "--learning-config",
         "-lc",
         help="File holding json config providing configurable learning parameters.",
-        default_factory=lambda: Path("configs/learning.json"),
         exists=True,
         dir_okay=False,
         file_okay=True,
@@ -58,7 +60,6 @@ ModelConfigPath = Annotated[
         "--model-config",
         "-mc",
         help="File holding json config providing model architecture parameters.",
-        default_factory=lambda: Path("configs/model.json"),
         exists=True,
         dir_okay=False,
         file_okay=True,
@@ -69,8 +70,31 @@ Seed = Annotated[
     typer.Option(
         "--seed",
         "-s",
-        default_factory=lambda: 67,
         help="Seed used to create numpy random number generator used across application.",
+    ),
+]
+LogLevel = Annotated[
+    str,
+    typer.Option(
+        "--log-level",
+        "-ll",
+        help="Logging level.",
+    ),
+]
+LogStreamOutput = Annotated[
+    Literal["stdout", "stderr"] | None,
+    typer.Option(
+        "--log-stream-handlers",
+        "-ls",
+        help="Stream logging handlers.",
+    ),
+]
+LogFileOutputs = Annotated[
+    list[Path] | None,
+    typer.Option(
+        "--log-file-handlers",
+        "-lf",
+        help="File logging handlers.",
     ),
 ]
 
@@ -80,20 +104,30 @@ def _setup_amd_gpu() -> None:
 
 
 def _setup_transformers() -> None:
-    os.environ["TRANSFORMERS_NO_TQDM"] = "1"
-    os.environ["HF_HUB_DISABLE_PROGRESS_BARS"] = "1"
+    disable_progress_bars()
 
 
 @app.command()
 def main(
-    augmentations_cfg_path: AugmentationsConfigPath,
-    dataset_cfg_path: DatasetConfigPath,
-    learning_cfg_path: LearningConfigPath,
-    model_cfg_path: ModelConfigPath,
-    seed: Seed,
+    augmentations_cfg_path: AugmentationsConfigPath = Path("configs/augmentations.json"),
+    dataset_cfg_path: DatasetConfigPath = Path("configs/dataset.json"),
+    learning_cfg_path: LearningConfigPath = Path("configs/learning.json"),
+    model_cfg_path: ModelConfigPath = Path("configs/model.json"),
+    seed: Seed = 67,
+    log_level: LogLevel = "INFO",
+    log_stream_output: LogStreamOutput = "stderr",
+    log_file_outputs: LogFileOutputs = None,
 ):
     _setup_amd_gpu()
     _setup_transformers()
+    setup_root_logger(
+        LoggerConfig.from_outputs(
+            level=log_level,
+            file_outputs=log_file_outputs,
+            stream_output=log_stream_output,
+        )
+    )
+
     augmentations_cfg = AugmentationsConfig.load(augmentations_cfg_path)
     dataset_cfg = DatasetConfig.load(dataset_cfg_path)
     learning_cfg = LearningConfig.load(learning_cfg_path)
@@ -111,8 +145,11 @@ def main(
     bundle = DatasetsBundle.create(dataset_cfg, transforms, rng)
 
     model = EmbeddingModel(model_cfg)
-    print(model.backbone)
-    training_loop(learning_cfg, model, bundle, rng)
+    results = cross_validation(learning_cfg, model, bundle, rng)
+    epochs = best_epochs(results)
+
+    logger.info(f"Final training for {epochs} epochs")
+    final_training(learning_cfg, model, bundle, rng, epochs)
 
 
 if __name__ == "__main__":
