@@ -95,6 +95,10 @@ class PKSampler(Sampler[list[int]]):
         return self.n_batches
 
     def set_neighbors(self, features: torch.Tensor, labels: torch.Tensor) -> None:
+        """
+        Setups cetnroid based similarity matrix between different classes.
+        Finally creates tensor that contains n nearest neighbors of given class.
+        """
         n_classes = int(labels.max().item()) + 1
         sums = torch.zeros(n_classes, features.size(1), device=features.device)
         centroids = F.normalize(sums.index_add_(0, labels, F.normalize(features, dim=1)), dim=1)
@@ -173,7 +177,7 @@ class _Trainer:
                 *self.loss_fn.param_groups(),
             ]
         )
-        self.samples_per_epoch = len(loader) * learning_cfg.sampler.classes_per_batch * learning_cfg.sampler.images_per_class
+        self.samples_per_epoch = len(loader)
         self.progress = progress
         self.batch_task = progress.add_task("Samples", total=self.samples_per_epoch)
         self.epochs_done = 0
@@ -214,15 +218,6 @@ def cross_validation(
         model.head.load_state_dict(initial_head)
         model.eval()
 
-        sampler = (
-            PKSampler(fold.train.targets, learning_cfg.sampler, rng) if learning_cfg.loss.requires_positive_pairs else None
-        )
-        train_loader = DataLoader(
-            fold.train,
-            batch_sampler=sampler,
-            num_workers=learning_cfg.n_workers,
-            worker_init_fn=_seed_worker,
-        )
         gallery_loader = DataLoader(
             fold.gallery,
             batch_size=learning_cfg.batch_size,
@@ -245,8 +240,25 @@ def cross_validation(
         sim = similarity_matrix(gallery_features, val_features)
         baseline = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels)
         logger.info(f"F{i}: Backbone score:\n\t{baseline.as_string(classes)}")
-        if sampler is not None:
-            sampler.set_neighbors(gallery_features, gallery_labels)
+
+        if learning_cfg.loss.requires_positive_pairs:
+            sampler = PKSampler(fold.train.targets, learning_cfg.sampler, rng)
+            if learning_cfg.sampler.hard_frac > 0:
+                sampler.set_neighbors(gallery_features, gallery_labels)
+            train_loader = DataLoader(
+                fold.train,
+                batch_sampler=sampler,
+                num_workers=learning_cfg.n_workers,
+                worker_init_fn=_seed_worker,
+            )
+        else:
+            train_loader = DataLoader(
+                fold.train,
+                shuffle=True,
+                batch_size=learning_cfg.batch_size,
+                num_workers=learning_cfg.n_workers,
+                worker_init_fn=_seed_worker,
+            )
 
         metrics: list[AccumulatedMetrics] = []
         best_state = copy.deepcopy(model.head.state_dict())
@@ -264,7 +276,7 @@ def cross_validation(
                 gallery_embeddings, gallery_labels = gallery_embed()
                 val_embeddings, val_labels = val_embed()
                 sim = similarity_matrix(gallery_embeddings, val_embeddings)
-                metric = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels, loss)
+                metric = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels)
                 logger.info(
                     f"F{i}: epoch {epoch + 1}/{epochs}:\n\ttime={elapsed:.2f}s loss={loss:.4f}\n\t{metric.as_string(classes)}"
                 )
@@ -306,21 +318,32 @@ def final_training(
     There is no validation during training. The epoch count comes from cross-validation.
     """
     model = model.to(DEVICE)
-    sampler = PKSampler(final.train.targets, learning_cfg.sampler, rng)
-    train_loader = DataLoader(
-        final.train,
-        batch_sampler=sampler,
-        num_workers=learning_cfg.n_workers,
-        worker_init_fn=_seed_worker,
-    )
+
     gallery_loader = DataLoader(
         final.gallery,
         batch_size=learning_cfg.batch_size,
         num_workers=learning_cfg.n_workers,
         worker_init_fn=_seed_worker,
     )
-    if learning_cfg.sampler.hard_frac > 0:
-        sampler.set_neighbors(*model.extract_features(gallery_loader, DEVICE))
+
+    if learning_cfg.loss.requires_positive_pairs:
+        sampler = PKSampler(final.train.targets, learning_cfg.sampler, rng)
+        if learning_cfg.sampler.hard_frac > 0:
+            sampler.set_neighbors(*model.extract_features(gallery_loader, DEVICE))
+        train_loader = DataLoader(
+            final.train,
+            batch_sampler=sampler,
+            num_workers=learning_cfg.n_workers,
+            worker_init_fn=_seed_worker,
+        )
+    else:
+        train_loader = DataLoader(
+            final.train,
+            shuffle=True,
+            batch_size=learning_cfg.batch_size,
+            num_workers=learning_cfg.n_workers,
+            worker_init_fn=_seed_worker,
+        )
 
     with _training_progress() as progress:
         trainer = _Trainer(learning_cfg, model, train_loader, progress)

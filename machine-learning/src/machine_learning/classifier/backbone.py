@@ -51,7 +51,7 @@ class ConvNeXtV2Config(BaseModel, frozen=True):
 class ConvNeXtV2Backbone(Backbone):
     def __init__(self, cfg: ConvNeXtV2Config) -> None:
         super().__init__()
-        self.model = ConvNextV2Model.from_pretrained(cfg.checkpoint)  # pyright: ignore[reportUnknownMemberType]
+        self.model = ConvNextV2Model.from_pretrained(cfg.checkpoint, ignore_mismatched_sizes=False)  # pyright: ignore[reportUnknownMemberType]
         hidden_sizes = self.model.config.hidden_sizes
         assert hidden_sizes is not None
         self.out_dim = hidden_sizes[-1]

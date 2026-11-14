@@ -1,4 +1,5 @@
 import os
+import shutil
 from pathlib import Path
 from typing import Annotated
 
@@ -108,10 +109,12 @@ def main(
 
     if output:
         output.mkdir(exist_ok=True, parents=True)
+        base = f"{config_path.stem}-{seed}"
         for i, fold_metrics in metrics.items():
-            metrics_as_csv(fold_metrics).to_csv(output / f"{config_path.stem}_f{i}.csv")
-        final_metrics.to_df().to_csv(output / f"{config_path.stem}_final.csv")
-        torch.save(model.state_dict(), output / f"{config_path.stem}_model.pt")
+            metrics_as_csv(fold_metrics).to_csv(output / f"{base}_f{i}.csv")
+        final_metrics.to_df().to_csv(output / f"{base}_final.csv")
+        torch.save(model.head.state_dict() if cfg.model.freeze_backbone else model.state_dict(), output / f"{base}_model.pt")
+        shutil.copy(config_path, output / f"{base}.yaml")
 
 
 if __name__ == "__main__":

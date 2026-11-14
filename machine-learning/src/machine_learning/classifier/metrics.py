@@ -42,9 +42,7 @@ class AccumulatedMetrics:
         return scores
 
     @classmethod
-    def from_sim_matrix(
-        cls, sim: torch.Tensor, gallery_labels: torch.Tensor, query_labels: torch.Tensor, loss: float | None = None
-    ) -> Self:
+    def from_sim_matrix(cls, sim: torch.Tensor, gallery_labels: torch.Tensor, query_labels: torch.Tensor) -> Self:
         return cls(
             mrp=mrp(sim, gallery_labels, query_labels),
             map_at_r=map_at_r(sim, gallery_labels, query_labels),
