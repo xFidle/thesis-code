@@ -7,6 +7,13 @@ import torch.nn.functional as F
 
 @dataclass(frozen=True)
 class AccumulatedMetrics:
+    """All metrics calcualted during training:
+    - Mean Reciprocal Positive Rank (MRP);
+    - Mean Avarage Precision at R (MAP@R);
+    - Recall at K (R@K);
+    Stores loss as well, which is empty for the raw backbone baseline which is evaluated before any training.
+    """
+
     mrp: float
     map_at_r: float
     recall_at_k: dict[int, float]
@@ -30,6 +37,7 @@ class AccumulatedMetrics:
 
 
 def similarity_matrix(gallery_embeddings: torch.Tensor, val_embeddings: torch.Tensor) -> torch.Tensor:
+    """Cosine similarity matrix with shape (n_query, n_gallery). Inputs are normalized."""
     gallery_embeddings = F.normalize(gallery_embeddings, dim=1)
     val_embeddings = F.normalize(val_embeddings, dim=1)
     sim = val_embeddings @ gallery_embeddings.T

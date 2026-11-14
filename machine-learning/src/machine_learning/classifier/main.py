@@ -145,11 +145,11 @@ def main(
     bundle = DatasetsBundle.create(dataset_cfg, transforms, rng)
 
     model = EmbeddingModel(model_cfg)
-    results = cross_validation(learning_cfg, model, bundle, rng)
+    results = cross_validation(learning_cfg, model, bundle.cv, rng)
     epochs = best_epochs(results)
 
     logger.info(f"Final training for {epochs} epochs")
-    final_training(learning_cfg, model, bundle, rng, epochs)
+    final_training(learning_cfg, model, bundle.final, rng, epochs)
 
 
 if __name__ == "__main__":

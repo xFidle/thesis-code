@@ -2,7 +2,7 @@ import copy
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Generator
+from collections.abc import Generator, Sequence
 from typing import cast
 
 import numpy as np
@@ -21,7 +21,7 @@ from rich.progress import (
 from torch.utils.data import DataLoader, Sampler, get_worker_info
 
 from machine_learning.classifier.config import JSONConfig
-from machine_learning.classifier.dataset import DatasetsBundle, ImageDataset, Sample
+from machine_learning.classifier.dataset import DatasetFinal, DatasetFold, ImageDataset, Sample
 from machine_learning.classifier.metrics import AccumulatedMetrics, similarity_matrix
 from machine_learning.classifier.model import EmbeddingModel
 
@@ -66,6 +66,11 @@ class LearningConfig(JSONConfig, frozen=True):
 
 
 class PKSampler(Sampler[list[int]]):
+    """
+    Sampler used for batch creation. Batches are constructed by first randomly sampling P classes,
+    and then randomly sampling K images for each of the P classes. P and K can be set through config.
+    """
+
     def __init__(
         self,
         targets: list[int],
@@ -92,6 +97,13 @@ class PKSampler(Sampler[list[int]]):
 
 
 class EvaluationEmbeddings:
+    """
+    Calculates embeddings for dataset presented in loader. Should be created once,
+    preferably at before starting training, to prevent performing same calculations whenever
+    model needs to be evaluated, because backbone pass-through is usually expensive. Embeddings
+    are cached only if backbone is frozen.
+    """
+
     def __init__(self, model: EmbeddingModel, loader: DataLoader[Sample]) -> None:
         self.model = model
         self.loader = loader
@@ -110,12 +122,15 @@ class EvaluationEmbeddings:
 
 
 def _seed_worker(_: int) -> None:
+    """Reseeds augmentations seed sequence to ensure that each worker generates different images."""
     info = get_worker_info()
     assert info is not None
     cast(ImageDataset, info.dataset).reseed(torch.initial_seed())
 
 
 class _Trainer:
+    """Exposes epoch method to simplify trainingi process across differently configured loops."""
+
     def __init__(
         self,
         learning_cfg: LearningConfig,
@@ -161,31 +176,35 @@ class _Trainer:
 
 
 def cross_validation(
-    learning_cfg: LearningConfig, model: EmbeddingModel, bundle: DatasetsBundle, rng: np.random.Generator
+    learning_cfg: LearningConfig, model: EmbeddingModel, cv: Sequence[DatasetFold], rng: np.random.Generator
 ) -> dict[int, list[AccumulatedMetrics]]:
+    """
+    Runs cross-validation loop on previously prepared dataset.
+    Each result is logged and stored, early stopping is applied as well to prevent overfitting.
+    """
     model = model.to(DEVICE)
     initial_head = copy.deepcopy(model.head.state_dict())
     epochs = learning_cfg.epochs
 
     result: dict[int, list[AccumulatedMetrics]] = {}
-    for fold, (train, gallery, val) in enumerate(bundle.folds(), start=1):
+    for i, fold in enumerate(cv, start=1):
         model.head.load_state_dict(initial_head)
         model.eval()
 
         train_loader = DataLoader(
-            train,
-            batch_sampler=PKSampler(train.targets, learning_cfg.sampler, rng),
+            fold.train,
+            batch_sampler=PKSampler(fold.train.targets, learning_cfg.sampler, rng),
             num_workers=learning_cfg.n_workers,
             worker_init_fn=_seed_worker,
         )
         gallery_loader = DataLoader(
-            gallery,
+            fold.gallery,
             batch_size=learning_cfg.batch_size,
             num_workers=learning_cfg.n_workers,
             worker_init_fn=_seed_worker,
         )
         val_loader = DataLoader(
-            val,
+            fold.val,
             batch_size=learning_cfg.batch_size,
             num_workers=learning_cfg.n_workers,
             worker_init_fn=_seed_worker,
@@ -232,24 +251,29 @@ def cross_validation(
                         break
 
         model.head.load_state_dict(best_state)
-        result[fold] = metrics
+        result[i] = metrics
 
     model.head.load_state_dict(initial_head)
     return result
 
 
 def best_epochs(results: dict[int, list[AccumulatedMetrics]]) -> int:
+    """Takes the epoch with the highest validation MAP@R in each cross-validation fold and returns the median."""
     best = [max(range(len(metrics)), key=lambda i: metrics[i].map_at_r) + 1 for metrics in results.values()]
     return int(np.median(best))
 
 
 def final_training(
-    learning_cfg: LearningConfig, model: EmbeddingModel, bundle: DatasetsBundle, rng: np.random.Generator, epochs: int
+    learning_cfg: LearningConfig, model: EmbeddingModel, final: DatasetFinal, rng: np.random.Generator, epochs: int
 ) -> AccumulatedMetrics:
+    """
+    Train on the full training set for a fixed number of epochs, then evaluate on the test set.
+    There is no validation during training. The epoch count comes from cross-validation.
+    """
     model = model.to(DEVICE)
     train_loader = DataLoader(
-        bundle.train,
-        batch_sampler=PKSampler(bundle.train.targets, learning_cfg.sampler, rng),
+        final.train,
+        batch_sampler=PKSampler(final.train.targets, learning_cfg.sampler, rng),
         num_workers=learning_cfg.n_workers,
         worker_init_fn=_seed_worker,
     )
@@ -265,13 +289,13 @@ def final_training(
             logger.info(f"Final: epoch {epoch + 1}/{epochs}: time={elapsed:.2f}s loss={loss:.4f}")
 
     gallery_loader = DataLoader(
-        bundle.gallery,
+        final.gallery,
         batch_size=learning_cfg.batch_size,
         num_workers=learning_cfg.n_workers,
         worker_init_fn=_seed_worker,
     )
     test_loader = DataLoader(
-        bundle.test,
+        final.test,
         batch_size=learning_cfg.batch_size,
         num_workers=learning_cfg.n_workers,
         worker_init_fn=_seed_worker,

@@ -27,6 +27,12 @@ class DatasetConfig(JSONConfig, frozen=True):
 
 @dataclass(frozen=True)
 class DatasetTranforms:
+    """
+    Different augmenetations pipelines. Real and rendered images get separate pipelines
+    because renders need extra augmentation to look like photos (JPEG compression, Gaussian blur).
+    Eval has no random transforms, so metrics from different epochs are comparable.
+    """
+
     real: A.Compose
     rendered: A.Compose
     eval: A.Compose
@@ -47,6 +53,11 @@ def load_rgb(path: Path) -> np.ndarray:
 
 
 class ImageDataset(Dataset[Sample]):
+    """
+    Torch dataset for not only raw images, but also their respective transformtions.
+    Each entry has its own transform, which lets one dataset mix real and rendered images.
+    """
+
     def __init__(self, entries: list[Entry]) -> None:
         self.entries = entries
 
@@ -66,6 +77,7 @@ class ImageDataset(Dataset[Sample]):
         return e.transform(load_rgb(e.path)), e.label
 
     def reseed(self, seed: int) -> None:
+        """Reseeds workers because they inherit the same augmentation RNG state and would augment identically."""
         rng, rnd = np.random.default_rng(seed), random.Random(seed)
         for transform in {id(e.transform): e.transform for e in self.entries}.values():
             transform.reseed(rng, rnd)
@@ -73,12 +85,18 @@ class ImageDataset(Dataset[Sample]):
 
 @dataclass(frozen=True)
 class LabeledFiles:
+    """Index of one dataset root, kept apart from transforms so the same files can become train and eval entries."""
+
     classes: list[str]
     files: list[Path]
     targets: list[int]
 
     @classmethod
     def scan(cls, root: Path) -> LabeledFiles:
+        """
+        Scans directory to find dataset's images. Labels are indices into the sorted class folders,
+        so real and rendered roots with the same folders get the same labels.
+        """
         files: list[Path] = []
         targets: list[int] = []
         classes = sorted(d.name for d in root.iterdir() if d.is_dir())
@@ -104,15 +122,27 @@ class DatasetFold:
 
 
 @dataclass(frozen=True)
-class DatasetsBundle:
-    classes: list[str]
-    cv: list[DatasetFold]
+class DatasetFinal:
     train: ImageDataset
     gallery: ImageDataset
     test: ImageDataset
 
+
+@dataclass(frozen=True)
+class DatasetsBundle:
+    """Dataset index, used in training process. Contains all information needed to perform both cross-validation and final training on full dataset."""
+
+    classes: list[str]
+    cv: list[DatasetFold]
+    final: DatasetFinal
+
     @classmethod
     def create(cls, cfg: DatasetConfig, tf: DatasetTranforms, rng: np.random.Generator) -> DatasetsBundle:
+        """
+        Groups by source and keeps photos from the same page on one side of a split, since near-duplicates would inflate scores.
+        One of the n_folds + 1 groups is the test set, unused by both cross-validation and final training.
+        Validation and test are real-only because real photos are the deployment input.
+        """
         real = LabeledFiles.scan(cfg.real_dataset)
         rendered = LabeledFiles.scan(cfg.rendered_dataset)
         assert real.classes == rendered.classes
@@ -141,8 +171,8 @@ class DatasetsBundle:
 
         full_train, full_gallery = mixed([i for fold in folds for i in fold])
         test = ImageDataset(real.entries(test_idx, eval_tf))
-        return cls(classes=real.classes, cv=cv, train=full_train, gallery=full_gallery, test=test)
+        final = DatasetFinal(full_train, full_gallery, test)
+        return cls(classes=real.classes, cv=cv, final=final)
 
-    def folds(self) -> Generator[tuple[ImageDataset, ImageDataset, ImageDataset]]:
-        for fold in self.cv:
-            yield fold.train, fold.gallery, fold.val
+    def folds(self) -> Generator[DatasetFold]:
+        yield from self.cv
