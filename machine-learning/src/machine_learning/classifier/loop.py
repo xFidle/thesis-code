@@ -57,12 +57,14 @@ class LearningConfig(YAMLConfig, frozen=True):
     n_workers: int
     early_stopping_threshold: int
     loss: LossConfig
-    sampler: SamplerConfig
+    sampler: SamplerConfig | None = None
 
     @model_validator(mode="after")
     def check_sampler_for_loss(self) -> Self:
-        if self.loss.requires_positive_pairs and self.sampler.images_per_class < 2:
-            raise ValueError(f"Loss '{self.loss.name}' needs at least 2 images per class in a batch.")
+        if not self.loss.requires_positive_pairs:
+            return self
+        if self.sampler is None:
+            raise ValueError(f"Loss '{self.loss.name}' needs a sampler config.")
         return self
 
 
@@ -108,6 +110,7 @@ class PKSampler(Sampler[list[int]]):
         self.neighbors = sim.topk(min(self.n_neighbors, n_classes - 1), dim=1).indices
 
     def _hard_classes(self, n_hard: int) -> list[int]:
+        "Fills batch with `n_hard` examples that are hard for seeded class. Rest is selected randomly."
         assert self.neighbors is not None
         all_classes = list(self.by_class)
         seed = int(self.rng.choice(all_classes))
@@ -243,9 +246,9 @@ def cross_validation(
         baseline = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels)
         logger.info(f"F{i}: Backbone score:\n\t{baseline.as_string(classes)}")
 
-        if learning_cfg.loss.requires_positive_pairs:
-            sampler = PKSampler(fold.train.targets, learning_cfg.sampler, rng)
-            if learning_cfg.sampler.hard_frac > 0:
+        if learning_cfg.loss.requires_positive_pairs and (sampler_cfg := learning_cfg.sampler) is not None:
+            sampler = PKSampler(fold.train.targets, sampler_cfg, rng)
+            if sampler_cfg.hard_frac > 0:
                 sampler.set_neighbors(gallery_features, gallery_labels)
             train_loader = DataLoader(
                 fold.train,
@@ -328,9 +331,9 @@ def final_training(
         worker_init_fn=_seed_worker,
     )
 
-    if learning_cfg.loss.requires_positive_pairs:
-        sampler = PKSampler(final.train.targets, learning_cfg.sampler, rng)
-        if learning_cfg.sampler.hard_frac > 0:
+    if learning_cfg.loss.requires_positive_pairs and (sampler_cfg := learning_cfg.sampler) is not None:
+        sampler = PKSampler(final.train.targets, sampler_cfg, rng)
+        if sampler_cfg.hard_frac > 0:
             sampler.set_neighbors(*model.extract_features(gallery_loader, DEVICE))
         train_loader = DataLoader(
             final.train,

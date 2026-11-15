@@ -31,7 +31,7 @@ dataset:
   real_dataset: dataset/real
   rendered_dataset: dataset/render
   n_folds: 4
-  real_frac: 1.0
+  real_frac: 0.25
 
 learning:
   epochs: 30
@@ -39,10 +39,10 @@ learning:
   lr: 0.001
   n_workers: 8
   loss:
-    name: triplet
+    name: cosface
     margin: 0.1
-    # scale: 30
-    # lr: 0.01
+    scale: 30
+    lr: 0.01
   early_stopping_threshold: 3
   sampler:
     classes_per_batch: 32
@@ -52,11 +52,10 @@ learning:
 
 model:
   backbone:
-    name: dinov3
-    checkpoint: facebook/dinov3-vitb16-pretrain-lvd1689m
-    pooling: cls_patch_mean
+    name: convnextv2
+    checkpoint: facebook/convnextv2-base-22k-224
   freeze_backbone: true
   head:
-    hidden_dims: []
+    hidden_dims: [768]
     embedding_dim: 512
     dropout: 0.1

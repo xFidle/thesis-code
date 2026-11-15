@@ -42,11 +42,6 @@ learning:
     scale: 30
     lr: 0.01
   early_stopping_threshold: 3
-  sampler:
-    classes_per_batch: 32
-    images_per_class: 4
-    hard_frac: 0.5
-    n_neighbors: 10
 model:
   backbone:
     name: dinov3

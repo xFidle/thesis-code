@@ -37,17 +37,15 @@ learning:
   lr: 0.001
   n_workers: 8
   loss:
-    name: multi_similarity
-    alpha: 2.0
-    beta: 50.0
-    base: 0.5
-    miner_epsilon: 0.1
+    name: triplet
+    margin: 0.2
+    mining: semihard
   early_stopping_threshold: 3
   sampler:
     classes_per_batch: 32
     images_per_class: 4
-    hard_frac: 0.5
     n_neighbors: 10
+    hard_frac: 0.5
 model:
   backbone:
     name: dinov3
