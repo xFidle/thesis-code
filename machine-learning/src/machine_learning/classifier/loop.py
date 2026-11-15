@@ -177,14 +177,16 @@ class _Trainer:
                 *self.loss_fn.param_groups(),
             ]
         )
-        self.samples_per_epoch = len(loader)
+        self.samples_per_epoch = len(cast(ImageDataset, loader.dataset))
         self.progress = progress
         self.batch_task = progress.add_task("Samples", total=self.samples_per_epoch)
         self.epochs_done = 0
 
     def epoch(self) -> float:
         self.epochs_done += 1
-        self.progress.reset(self.batch_task, total=self.samples_per_epoch, description=f"Epoch {self.epochs_done} samples")
+        self.progress.reset(
+            self.batch_task, total=self.samples_per_epoch, description=f"Epoch {self.samples_per_epoch} samples"
+        )
         self.model.train()
 
         training_losses: list[float] = []

@@ -1,5 +1,5 @@
-from dataclasses import asdict, dataclass
-from typing import Self, cast
+from dataclasses import dataclass
+from typing import Any, Self, cast
 
 import pandas as pd
 import torch
@@ -12,6 +12,34 @@ class ConfusedPair:
     predicted: int
     count: int
     rate: float
+
+    def as_string(self, classes: list[str]) -> str:
+        return f"{classes[self.true]}->{classes[self.predicted]}:{self.count}({self.rate:.2f})"
+
+    def as_dict(self, classes: list[str]) -> dict[str, Any]:
+        return {
+            "true": classes[self.true],
+            "predicted": classes[self.predicted],
+            "count": self.count,
+            "rate": round(self.rate, 4),
+        }
+
+
+@dataclass(frozen=True)
+class WorstClass:
+    label: int
+    recall: float
+    count: int
+
+    def as_string(self, classes: list[str]) -> str:
+        return f"{classes[self.label]}:{self.recall:.2f}({self.count})"
+
+    def as_dict(self, classes: list[str]) -> dict[str, Any]:
+        return {
+            "class": classes[self.label],
+            "recall": round(self.recall, 4),
+            "count": self.count,
+        }
 
 
 @dataclass(frozen=True)
@@ -26,20 +54,28 @@ class AccumulatedMetrics:
     mrp: float
     map_at_r: float
     recall_at_k: dict[int, float]
-    worst_classes: dict[int, float]
+    worst_classes: list[WorstClass]
     confused_pairs: list[ConfusedPair]
 
     def as_string(self, classes: list[str]) -> str:
         recalls = " ".join(f"R@{k}={v:.4f}" for k, v in self.recall_at_k.items())
         base = f"{recalls} MRP={self.mrp:.4f} MAP@R={self.map_at_r:.4f}"
-        misses = "WORST@1=[" + " ".join(f"{classes[i]}:{recall:.2f}" for i, recall in self.worst_classes.items()) + "]"
-        confused = (
-            "CONFUSED=["
-            + " ".join(f"{classes[p.true]}->{classes[p.predicted]}:{p.count}({p.rate:.2f})" for p in self.confused_pairs)
-            + "]"
-        )
-        scores = f"{base}\n\t{misses}\n\t{confused}"
-        return scores
+        misses = "WORST@1=[" + " ".join(w.as_string(classes) for w in self.worst_classes) + "]"
+        confused = "CONFUSED=[" + " ".join(p.as_string(classes) for p in self.confused_pairs) + "]"
+        return f"{base}\n\t{misses}\n\t{confused}"
+
+    def scores(self) -> dict[str, float]:
+        return {
+            **{f"r@{k}": round(v, 4) for k, v in self.recall_at_k.items()},
+            "mrp": round(self.mrp, 4),
+            "map@r": round(self.map_at_r, 4),
+        }
+
+    def details(self, classes: list[str]) -> dict[str, Any]:
+        return {
+            "worst@1": [w.as_dict(classes) for w in self.worst_classes],
+            "confused": [p.as_dict(classes) for p in self.confused_pairs],
+        }
 
     @classmethod
     def from_sim_matrix(cls, sim: torch.Tensor, gallery_labels: torch.Tensor, query_labels: torch.Tensor) -> Self:
@@ -51,12 +87,27 @@ class AccumulatedMetrics:
             confused_pairs=confused_pairs(sim, gallery_labels, query_labels, n=5),
         )
 
-    def to_df(self) -> pd.DataFrame:
-        return pd.json_normalize(asdict(self))
+
+def _runs(
+    folds: dict[int, list[AccumulatedMetrics]], final: tuple[int, AccumulatedMetrics] | None
+) -> list[tuple[str, int, AccumulatedMetrics]]:
+    runs = [(str(fold), epoch, m) for fold, metrics in folds.items() for epoch, m in enumerate(metrics, start=1)]
+    if final is not None:
+        runs.append(("final", *final))
+    return runs
 
 
-def metrics_as_csv(metrics: list[AccumulatedMetrics]) -> pd.DataFrame:
-    return pd.json_normalize([{"epoch": i, **asdict(m)} for i, m in enumerate(metrics)], sep="_")
+def scores_df(folds: dict[int, list[AccumulatedMetrics]], final: tuple[int, AccumulatedMetrics] | None) -> pd.DataFrame:
+    return pd.DataFrame([{"fold": fold, "epoch": epoch, **m.scores()} for fold, epoch, m in _runs(folds, final)])
+
+
+def details_dict(
+    folds: dict[int, list[AccumulatedMetrics]], final: tuple[int, AccumulatedMetrics] | None, classes: list[str]
+) -> dict[str, list[dict[str, Any]]]:
+    result: dict[str, list[dict[str, Any]]] = {}
+    for fold, epoch, m in _runs(folds, final):
+        result.setdefault(fold, []).append({"epoch": epoch, **m.details(classes)})
+    return result
 
 
 def similarity_matrix(gallery_embeddings: torch.Tensor, val_embeddings: torch.Tensor) -> torch.Tensor:
@@ -111,7 +162,7 @@ def recall_at_k(
 
 def worst_classes(
     sim: torch.Tensor, gallery_labels: torch.Tensor, val_labels: torch.Tensor, k: int = 3, n: int = 5
-) -> dict[int, float]:
+) -> list[WorstClass]:
     indices = sim.topk(k, dim=1).indices
     labels = gallery_labels[indices]
     matches = labels == val_labels.unsqueeze(1)
@@ -120,9 +171,11 @@ def worst_classes(
     counts = torch.bincount(val_labels)
     present = counts > 0
     per_class = sums[present] / counts[present]
+    class_counts = counts[present]
     class_labels = present.nonzero().squeeze(1)
-    order = per_class.argsort()[:n]
-    return {int(c): float(r) for c, r in zip(class_labels[order], per_class[order], strict=True)}
+    by_count = class_counts.argsort(descending=True, stable=True)
+    order = by_count[per_class[by_count].argsort(stable=True)][:n]
+    return [WorstClass(int(class_labels[i]), float(per_class[i]), int(class_counts[i])) for i in order]
 
 
 def confused_pairs(sim: torch.Tensor, gallery_labels: torch.Tensor, val_labels: torch.Tensor, n: int = 5) -> list[ConfusedPair]:
@@ -136,6 +189,6 @@ def confused_pairs(sim: torch.Tensor, gallery_labels: torch.Tensor, val_labels: 
     totals = torch.bincount(val_labels, minlength=n_classes)
     true = pair_ids // n_classes
     rates = counts / totals[true]
-    by_count = counts.argsort(descending=True, stable=True)
-    order = by_count[rates[by_count].argsort(descending=True, stable=True)][:n]
+    by_rate = rates.argsort(descending=True, stable=True)
+    order = by_rate[counts[by_rate].argsort(descending=True, stable=True)][:n]
     return [ConfusedPair(int(true[i]), int(pair_ids[i] % n_classes), int(counts[i]), float(rates[i])) for i in order]

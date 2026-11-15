@@ -1,0 +1,59 @@
+augmentations:
+  transformation:
+    size: 256
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+  real:
+    crop_scale: [0.8, 1.0]
+    crop_ratio: [0.9, 1.1]
+    flip_p: 0.5
+    brightness: [0.8, 1.2]
+    contrast: [0.8, 1.2]
+    saturation: [0.8, 1.2]
+    hue: [-0.02, 0.02]
+  rendered:
+    crop_scale: [0.6, 1.0]
+    crop_ratio: [0.75, 1.3333]
+    flip_p: 0.5
+    brightness: [0.6, 1.4]
+    contrast: [0.6, 1.4]
+    saturation: [0.6, 1.4]
+    hue: [-0.05, 0.05]
+    blur_p: 0.5
+    blur_limit: [3, 7]
+    defocus_radius: [3, 10]
+    noise_p: 0.5
+    noise_std: [0.01, 0.04]
+    jpeg_p: 0.5
+    jpeg_quality: [30, 90]
+dataset:
+  real_dataset: dataset/real
+  rendered_dataset: dataset/render
+  n_folds: 4
+  real_frac: 0.25
+learning:
+  epochs: 30
+  batch_size: 128
+  lr: 0.001
+  n_workers: 8
+  loss:
+    name: cosface
+    margin: 0.35
+    scale: 30
+    lr: 0.01
+  early_stopping_threshold: 3
+  sampler:
+    classes_per_batch: 32
+    images_per_class: 4
+    hard_frac: 0.5
+    n_neighbors: 10
+model:
+  backbone:
+    name: dinov3
+    checkpoint: facebook/dinov3-vitb16-pretrain-lvd1689m
+    pooling: cls_patch_mean
+  freeze_backbone: true
+  head:
+    hidden_dims: []
+    embedding_dim: 512
+    dropout: 0.1

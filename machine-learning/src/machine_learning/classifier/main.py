@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 from pathlib import Path
@@ -11,7 +12,7 @@ from transformers.utils.logging import disable_progress_bar
 from machine_learning.classifier.augmentations import AugmentationsConfig, eval_tf, real_tf, rendered_tf
 from machine_learning.classifier.dataset import DatasetConfig, DatasetsBundle, DatasetTranforms
 from machine_learning.classifier.loop import LearningConfig, best_epochs, cross_validation, final_training
-from machine_learning.classifier.metrics import metrics_as_csv
+from machine_learning.classifier.metrics import details_dict, scores_df
 from machine_learning.classifier.model import EmbeddingModel, ModelConfig
 from machine_learning.config import YAMLConfig, setup_root_logger
 
@@ -37,6 +38,14 @@ Seed = Annotated[
         "--seed",
         "-s",
         help="Seed used to create numpy random number generator used across application.",
+    ),
+]
+CrossValidation = Annotated[
+    bool,
+    typer.Option(
+        "--cross-validation",
+        "-cv",
+        help="Flag to whether run training using full cross-validation with n configured folds.",
     ),
 ]
 Output = Annotated[
@@ -85,6 +94,7 @@ def main(
     config_path: ConfigPath = Path("configs/defaults.yaml"),
     seed: Seed = 67,
     output: Output = None,
+    full_cv: CrossValidation = False,
     log_level: LogLevel = "INFO",
     log_file_outputs: LogFileOutputs = None,
 ):
@@ -103,18 +113,23 @@ def main(
     bundle = DatasetsBundle.create(cfg.dataset, transforms, rng)
 
     model = EmbeddingModel(cfg.model)
-    metrics = cross_validation(cfg.learning, model, bundle.cv, bundle.classes, rng)
-    epochs = best_epochs(metrics)
-    final_metrics = final_training(cfg.learning, model, bundle.final, bundle.classes, rng, epochs)
+    folds = bundle.cv if full_cv else bundle.cv[:1]
+    metrics = cross_validation(cfg.learning, model, folds, bundle.classes, rng)
+
+    final = None
+    if full_cv:
+        epochs = best_epochs(metrics)
+        final = (epochs, final_training(cfg.learning, model, bundle.final, bundle.classes, rng, epochs))
 
     if output:
-        output.mkdir(exist_ok=True, parents=True)
-        base = f"{config_path.stem}-{seed}"
-        for i, fold_metrics in metrics.items():
-            metrics_as_csv(fold_metrics).to_csv(output / f"{base}_f{i}.csv")
-        final_metrics.to_df().to_csv(output / f"{base}_final.csv")
-        torch.save(model.head.state_dict() if cfg.model.freeze_backbone else model.state_dict(), output / f"{base}_model.pt")
-        shutil.copy(config_path, output / f"{base}.yaml")
+        base = output / f"{config_path.stem}"
+        base.mkdir(exist_ok=True, parents=True)
+        scores_df(metrics, final).to_csv(base / "metrics.csv", index=False)
+        with (base / "details.json").open("w", encoding="utf-8") as f:
+            json.dump(details_dict(metrics, final, bundle.classes), f, indent=2)
+        if final is not None:
+            torch.save(model.head.state_dict() if cfg.model.freeze_backbone else model.state_dict(), base / "model.pt")
+        shutil.copy(config_path, base / "config.yaml")
 
 
 if __name__ == "__main__":
