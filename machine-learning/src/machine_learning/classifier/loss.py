@@ -40,44 +40,20 @@ class _AngledLoss(MetricLoss):
         return [{"params": list(self.fn.parameters()), "lr": self.lr}]
 
 
-class TripletLoss(_MinedPairLoss):
-    def __init__(self, cfg: TripletConfig) -> None:
-        super().__init__(
-            losses.TripletMarginLoss(margin=cfg.margin),
-            miners.TripletMarginMiner(margin=cfg.margin, type_of_triplets=cfg.mining),
-        )
-
-
-class MultiSimilarityLoss(_MinedPairLoss):
-    def __init__(self, cfg: MultiSimilarityConfig) -> None:
-        super().__init__(
-            losses.MultiSimilarityLoss(alpha=cfg.alpha, beta=cfg.beta, base=cfg.base),
-            miners.MultiSimilarityMiner(epsilon=cfg.miner_epsilon),
-        )
-
-
-class CosFaceLoss(_AngledLoss):
-    def __init__(self, cfg: CosFaceConfig, n_classes: int, embedding_dim: int) -> None:
-        super().__init__(
-            losses.CosFaceLoss(n_classes, embedding_dim, cfg.margin, cfg.scale),
-            cfg.lr,
-        )
-
-
-class ArcFaceLoss(_AngledLoss):
-    def __init__(self, cfg: ArcFaceConfig, n_classes: int, embedding_dim: int) -> None:
-        super().__init__(
-            losses.ArcFaceLoss(n_classes, embedding_dim, cfg.margin, cfg.scale),
-            cfg.lr,
-        )
-
-
 class TripletConfig(BaseModel, frozen=True):
     name: Literal["triplet"] = "triplet"
     requires_positive_pairs: ClassVar[bool] = True
 
     margin: float = 0.2
     mining: Literal["all", "hard", "semihard", "easy"] = "semihard"
+
+
+class TripletLoss(_MinedPairLoss):
+    def __init__(self, cfg: TripletConfig) -> None:
+        super().__init__(
+            losses.TripletMarginLoss(margin=cfg.margin),
+            miners.TripletMarginMiner(margin=cfg.margin, type_of_triplets=cfg.mining),
+        )
 
 
 class MultiSimilarityConfig(BaseModel, frozen=True):
@@ -90,6 +66,14 @@ class MultiSimilarityConfig(BaseModel, frozen=True):
     miner_epsilon: float = 0.1
 
 
+class MultiSimilarityLoss(_MinedPairLoss):
+    def __init__(self, cfg: MultiSimilarityConfig) -> None:
+        super().__init__(
+            losses.MultiSimilarityLoss(alpha=cfg.alpha, beta=cfg.beta, base=cfg.base),
+            miners.MultiSimilarityMiner(epsilon=cfg.miner_epsilon),
+        )
+
+
 class CosFaceConfig(BaseModel, frozen=True):
     name: Literal["cosface"] = "cosface"
     requires_positive_pairs: ClassVar[bool] = False
@@ -99,6 +83,14 @@ class CosFaceConfig(BaseModel, frozen=True):
     lr: float = 0.01
 
 
+class CosFaceLoss(_AngledLoss):
+    def __init__(self, cfg: CosFaceConfig, n_classes: int, embedding_dim: int) -> None:
+        super().__init__(
+            losses.CosFaceLoss(n_classes, embedding_dim, cfg.margin, cfg.scale),
+            cfg.lr,
+        )
+
+
 class ArcFaceConfig(BaseModel, frozen=True):
     name: Literal["arcface"] = "arcface"
     requires_positive_pairs: ClassVar[bool] = False
@@ -106,6 +98,14 @@ class ArcFaceConfig(BaseModel, frozen=True):
     margin: float = 0.35
     scale: float = 30
     lr: float = 0.01
+
+
+class ArcFaceLoss(_AngledLoss):
+    def __init__(self, cfg: ArcFaceConfig, n_classes: int, embedding_dim: int) -> None:
+        super().__init__(
+            losses.ArcFaceLoss(n_classes, embedding_dim, cfg.margin, cfg.scale),
+            cfg.lr,
+        )
 
 
 type LossConfig = Annotated[CosFaceConfig | TripletConfig | MultiSimilarityConfig | ArcFaceConfig, Field(discriminator="name")]

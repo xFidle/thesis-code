@@ -110,7 +110,10 @@ class PKSampler(Sampler[list[int]]):
         self.neighbors = sim.topk(min(self.n_neighbors, n_classes - 1), dim=1).indices
 
     def _hard_classes(self, n_hard: int) -> list[int]:
-        "Fills batch with `n_hard` examples that are hard for seeded class. Rest is selected randomly."
+        """
+        Generates array of classes, where n of them are considered as hard for one, randomly seeded class.
+        Rest of the classes is filled randomly from what is left.
+        """
         assert self.neighbors is not None
         all_classes = list(self.by_class)
         seed = int(self.rng.choice(all_classes))
