@@ -4,6 +4,7 @@ import random
 from collections.abc import Generator, Sequence
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Self
 
 import albumentations as A  # pyright: ignore[reportMissingTypeStubs]
 import cv2
@@ -12,7 +13,7 @@ import torch
 from sklearn.model_selection import StratifiedGroupKFold
 from torch.utils.data import Dataset
 
-from machine_learning.classifier.augmentations import Augmentations
+from machine_learning.classifier.augmentations import Augmentations, AugmentationsConfig, eval_tf, real_tf, rendered_tf
 from machine_learning.config import YAMLConfig
 
 type Sample = tuple[torch.Tensor, int]
@@ -36,6 +37,14 @@ class DatasetTranforms:
     real: A.Compose
     rendered: A.Compose
     eval: A.Compose
+
+    @classmethod
+    def from_config(cls, augmentations_config: AugmentationsConfig) -> Self:
+        return cls(
+            real=real_tf(augmentations_config.transformation, augmentations_config.real),
+            rendered=rendered_tf(augmentations_config.transformation, augmentations_config.rendered),
+            eval=eval_tf(augmentations_config.transformation),
+        )
 
 
 @dataclass(frozen=True)

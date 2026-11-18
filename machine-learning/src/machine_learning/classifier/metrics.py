@@ -110,11 +110,11 @@ def details_dict(
     return result
 
 
-def similarity_matrix(gallery_embeddings: torch.Tensor, val_embeddings: torch.Tensor) -> torch.Tensor:
+def similarity_matrix(gallery_embeddings: torch.Tensor, query_embeddings: torch.Tensor) -> torch.Tensor:
     """Cosine similarity matrix with shape (n_query, n_gallery). Inputs are normalized."""
     gallery_embeddings = F.normalize(gallery_embeddings, dim=1)
-    val_embeddings = F.normalize(val_embeddings, dim=1)
-    sim = val_embeddings @ gallery_embeddings.T
+    query_embeddings = F.normalize(query_embeddings, dim=1)
+    sim = query_embeddings @ gallery_embeddings.T
     return sim
 
 

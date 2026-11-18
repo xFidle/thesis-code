@@ -32,4 +32,5 @@ def setup_root_logger(level: str, files: list[Path] | None = None) -> None:
         format="%(levelname)s [%(asctime)s]: %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
         handlers=handlers,
+        force=True,
     )

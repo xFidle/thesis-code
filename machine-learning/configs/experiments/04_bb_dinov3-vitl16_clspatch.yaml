@@ -1,3 +1,6 @@
+seed: 67
+use_cv: false
+
 augmentations:
   transformation:
     size: 256
@@ -47,7 +50,6 @@ model:
     name: dinov3
     checkpoint: facebook/dinov3-vitl16-pretrain-lvd1689m
     pooling: cls_patch_mean
-  freeze_backbone: true
   head:
     hidden_dims: []
     embedding_dim: 512

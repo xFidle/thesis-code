@@ -1,3 +1,6 @@
+seed: 67
+use_cv: true
+
 augmentations:
   transformation:
     size: 256
@@ -54,7 +57,6 @@ model:
   backbone:
     name: convnextv2
     checkpoint: facebook/convnextv2-base-22k-224
-  freeze_backbone: true
   head:
     hidden_dims: [768]
     embedding_dim: 512

@@ -23,7 +23,7 @@ from torch.utils.data import DataLoader, Sampler, get_worker_info
 from machine_learning.classifier.dataset import DatasetFinal, DatasetFold, ImageDataset, Sample
 from machine_learning.classifier.loss import LossConfig, build_loss_fn
 from machine_learning.classifier.metrics import AccumulatedMetrics, similarity_matrix
-from machine_learning.classifier.model import EmbeddingModel
+from machine_learning.classifier.model import EmbeddingModel, ModelState
 from machine_learning.config import YAMLConfig
 
 DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
@@ -136,24 +136,18 @@ class Embeddings:
     """
     Calculates embeddings for dataset presented in loader. Should be created once,
     preferably at before starting training, to prevent performing same calculations whenever
-    model needs to be evaluated, because backbone pass-through is usually expensive. Embeddings
-    are cached only if backbone is frozen.
+    model needs to be evaluated, because backbone pass-through is usually expensive.
     """
 
     def __init__(self, model: EmbeddingModel, loader: DataLoader[Sample]) -> None:
         self.model = model
-        self.loader = loader
-        self.cached = model.extract_features(loader, DEVICE) if model.frozen_backbone else None
+        self.cached = model.extract_features(loader, DEVICE)
 
     def __call__(self) -> tuple[torch.Tensor, torch.Tensor]:
-        if self.cached is None:
-            return self.model.extract_embeddings(self.loader, DEVICE)
         features, labels = self.cached
         return self.model.embed_features(features), labels
 
     def features(self) -> tuple[torch.Tensor, torch.Tensor]:
-        if self.cached is None:
-            return self.model.extract_features(self.loader, DEVICE)
         return self.cached
 
 
@@ -212,7 +206,7 @@ class _Trainer:
 
 def cross_validation(
     learning_cfg: LearningConfig, model: EmbeddingModel, cv: Sequence[DatasetFold], classes: list[str], rng: np.random.Generator
-) -> dict[int, list[AccumulatedMetrics]]:
+) -> tuple[dict[int, ModelState], dict[int, list[AccumulatedMetrics]]]:
     """
     Runs cross-validation loop on previously prepared dataset.
     Each result is logged and stored, early stopping is applied as well to prevent overfitting.
@@ -222,6 +216,8 @@ def cross_validation(
     epochs = learning_cfg.epochs
 
     result: dict[int, list[AccumulatedMetrics]] = {}
+    states: dict[int, ModelState] = {}
+
     for i, fold in enumerate(cv, start=1):
         model.head.load_state_dict(initial_head)
         model.eval()
@@ -300,11 +296,11 @@ def cross_validation(
                         logger.info(f"F{i}: early stopping, best MAP@R={best_map_r:.4f}")
                         break
 
-        model.head.load_state_dict(best_state)
         result[i] = metrics
+        states[i] = best_state
 
     model.head.load_state_dict(initial_head)
-    return result
+    return states, result
 
 
 def best_epochs(results: dict[int, list[AccumulatedMetrics]]) -> int:
@@ -320,12 +316,13 @@ def final_training(
     classes: list[str],
     rng: np.random.Generator,
     epochs: int,
-) -> AccumulatedMetrics:
+) -> tuple[ModelState, AccumulatedMetrics]:
     """
     Train on the full training set for a fixed number of epochs, then evaluate on the test set.
     There is no validation during training. The epoch count comes from cross-validation.
     """
     model = model.to(DEVICE)
+    initial_head = copy.deepcopy(model.head.state_dict())
 
     gallery_loader = DataLoader(
         final.gallery,
@@ -363,6 +360,8 @@ def final_training(
             progress.advance(epoch_task)
             logger.info(f"Final: Epoch {epoch + 1}/{epochs}:\n\ttime={elapsed:.2f}s loss={loss:.4f}")
 
+    final_state = copy.deepcopy(model.head.state_dict())
+
     test_loader = DataLoader(
         final.test,
         batch_size=learning_cfg.batch_size,
@@ -376,4 +375,6 @@ def final_training(
     sim = similarity_matrix(gallery_embeddings, test_embeddings)
     metrics = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, test_labels)
     logger.info(f"Final test:\n\t{metrics.as_string(classes)}")
-    return metrics
+
+    model.head.load_state_dict(initial_head)
+    return final_state, metrics

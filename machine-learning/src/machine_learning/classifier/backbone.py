@@ -6,7 +6,8 @@ from typing import Annotated, Literal
 import torch
 from pydantic import BaseModel, Field
 from torch import nn
-from transformers import ConvNextV2Model, DINOv3ViTModel
+from transformers.models.convnextv2.modeling_convnextv2 import ConvNextV2Model
+from transformers.models.dinov3_vit.modeling_dinov3_vit import DINOv3ViTModel
 
 type DINOv3Pooling = Literal["cls", "cls_patch_mean"]
 

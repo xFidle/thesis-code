@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from itertools import pairwise
-from typing import Self
+from typing import Any, Self
 
 import torch
 import torch.nn.functional as F
@@ -14,6 +14,8 @@ from machine_learning.classifier.backbone import BackboneConfig, build_backbone
 from machine_learning.classifier.dataset import Sample
 from machine_learning.config import YAMLConfig
 
+type ModelState = dict[str, Any]
+
 
 class HeadConfig(BaseModel, frozen=True):
     hidden_dims: list[int]
@@ -23,7 +25,6 @@ class HeadConfig(BaseModel, frozen=True):
 
 class ModelConfig(YAMLConfig, frozen=True):
     backbone: BackboneConfig
-    freeze_backbone: bool
     head: HeadConfig
 
 
@@ -38,6 +39,12 @@ class EmbeddingHead(nn.Module):
         self.net = nn.Sequential(*layers)
         self.n = cfg.embedding_dim
 
+    @classmethod
+    def from_state(cls, in_dim: int, cfg: HeadConfig, model_state: ModelState) -> Self:
+        head = cls(in_dim, cfg)
+        head.load_state_dict(model_state)
+        return head
+
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         return F.normalize(self.net(x), dim=-1)
 
@@ -45,15 +52,19 @@ class EmbeddingHead(nn.Module):
 class EmbeddingModel(nn.Module):
     def __init__(self, cfg: ModelConfig) -> None:
         super().__init__()
-        self.frozen_backbone = cfg.freeze_backbone
         self.backbone = build_backbone(cfg.backbone)
-        self.backbone.requires_grad_(not cfg.freeze_backbone)
+        self.backbone.requires_grad_(False)
         self.head = EmbeddingHead(self.backbone.out_dim, cfg.head)
+
+    @classmethod
+    def from_state(cls, cfg: ModelConfig, head_state: ModelState) -> Self:
+        model = cls(cfg)
+        model.head.load_state_dict(head_state)
+        return model
 
     def train(self, mode: bool = True) -> Self:
         super().train(mode)
-        if self.frozen_backbone:
-            self.backbone.eval()
+        self.backbone.eval()
         return self
 
     def features(self, pixels: torch.Tensor) -> torch.Tensor:
