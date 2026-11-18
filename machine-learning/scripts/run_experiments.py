@@ -4,7 +4,7 @@ from typing import Annotated
 import torch
 import typer
 
-from machine_learning.classifier.main import main
+from machine_learning.classifier import main as classifier
 
 app = typer.Typer(
     name="Run experiments",
@@ -13,9 +13,7 @@ app = typer.Typer(
 
 Configs = Annotated[
     Path,
-    typer.Option(
-        "--configs",
-        "-c",
+    typer.Argument(
         help="Directory with experiment YAML configs.",
         exists=True,
         dir_okay=True,
@@ -30,14 +28,22 @@ Output = Annotated[
         help="Directory where results and logs of each experiment are stored.",
     ),
 ]
+Overwrite = Annotated[
+    bool,
+    typer.Option(
+        "--overwrite",
+        "-ow",
+        help="Overwrite exisisting results.",
+    ),
+]
 
 
 @app.command()
-def run(configs: Configs = Path("configs/experiments"), output: Output = Path("results")) -> None:
+def run(configs: Configs = Path("configs/experiments"), output: Output = Path("results"), overwrite: Overwrite = False) -> None:
     for cfg in sorted(configs.glob("*.yaml")):
-        if (output / cfg.stem).is_dir():
+        if (output / cfg.stem).is_dir() and not overwrite:
             continue
-        main(config_path=cfg, output=output, log_file_outputs=[output / "logs" / f"{cfg.stem}.log"])
+        classifier.run(config_path=cfg, output=output, log_file_outputs=[output / "logs" / f"{cfg.stem}.log"])
         torch.cuda.empty_cache()
 
 
