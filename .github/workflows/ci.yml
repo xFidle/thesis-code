@@ -6,12 +6,14 @@ on:
     paths:
       - "pipelines/**"
       - "collector/**"
+      - "machine-learning/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
   pull_request:
     paths:
       - "pipelines/**"
       - "collector/**"
+      - "machine-learning/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
 
