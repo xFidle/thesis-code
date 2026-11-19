@@ -1,5 +1,4 @@
 seed: 67
-use_cv: true
 
 augmentations:
   transformation:
@@ -33,6 +32,7 @@ augmentations:
 dataset:
   real_dataset: dataset/real
   rendered_dataset: dataset/render
+  test_dataset: dataset/test
   n_folds: 4
   real_frac: 0.25
 
@@ -55,8 +55,8 @@ learning:
 
 model:
   backbone:
-    name: convnextv2
-    checkpoint: facebook/convnextv2-base-22k-224
+    name: dinov3
+    checkpoint: facebook/dinov3-vits16-pretrain-lvd1689m
   head:
     hidden_dims: [768]
     embedding_dim: 512

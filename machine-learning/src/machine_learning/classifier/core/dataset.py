@@ -13,21 +13,22 @@ import torch
 from sklearn.model_selection import StratifiedGroupKFold
 from torch.utils.data import Dataset
 
-from machine_learning.classifier.augmentations import Augmentations, AugmentationsConfig, eval_tf, real_tf, rendered_tf
+from machine_learning.classifier.core.augmentations import Augmentations, AugmentationsConfig, eval_tf, real_tf, rendered_tf
 from machine_learning.config import YAMLConfig
 
 type Sample = tuple[torch.Tensor, int]
 
 
 class DatasetConfig(YAMLConfig, frozen=True):
-    real_dataset: Path
-    rendered_dataset: Path
     n_folds: int
     real_frac: float
+    real_dataset: Path
+    rendered_dataset: Path
+    test_dataset: Path
 
 
 @dataclass(frozen=True)
-class DatasetTranforms:
+class DatasetTransforms:
     """
     Different augmenetations pipelines. Real and rendered images get separate pipelines
     because renders need extra augmentation to look like photos (JPEG compression, Gaussian blur).
@@ -97,8 +98,8 @@ class LabeledFiles:
     """Index of one dataset root, kept apart from transforms so the same files can become train and eval entries."""
 
     classes: list[str]
-    files: list[Path]
     targets: list[int]
+    files: list[Path]
 
     @classmethod
     def scan(cls, root: Path) -> LabeledFiles:
@@ -114,7 +115,7 @@ class LabeledFiles:
                 if path.is_file() and path.suffix.lower() in {".jpg", ".png", ".jpeg"}:
                     files.append(path)
                     targets.append(label)
-        return cls(classes=classes, files=files, targets=targets)
+        return cls(classes=classes, targets=targets, files=files)
 
     def __len__(self) -> int:
         return len(self.files)
@@ -146,7 +147,7 @@ class DatasetsBundle:
     final: DatasetFinal
 
     @classmethod
-    def create(cls, cfg: DatasetConfig, tf: DatasetTranforms, rng: np.random.Generator) -> DatasetsBundle:
+    def create(cls, cfg: DatasetConfig, tf: DatasetTransforms, rng: np.random.Generator) -> DatasetsBundle:
         """
         Groups by source and keeps photos from the same page on one side of a split, since near-duplicates would inflate scores.
         One of the n_folds + 1 groups is the test set, unused by both cross-validation and final training.
@@ -154,6 +155,7 @@ class DatasetsBundle:
         """
         real = LabeledFiles.scan(cfg.real_dataset)
         rendered = LabeledFiles.scan(cfg.rendered_dataset)
+        test = LabeledFiles.scan(cfg.test_dataset)
         assert real.classes == rendered.classes
 
         real_tf = Augmentations(tf.real)
@@ -161,8 +163,8 @@ class DatasetsBundle:
         eval_tf = Augmentations(tf.eval)
 
         sources = [p.parent.name for p in real.files]
-        sgkf = StratifiedGroupKFold(n_splits=cfg.n_folds + 1, shuffle=True, random_state=int(rng.integers(0, 2**32 - 1)))
-        test_idx, *folds = [idx.tolist() for _, idx in sgkf.split(sources, real.targets, groups=sources)]  # pyright: ignore[reportUnknownMemberType]
+        sgkf = StratifiedGroupKFold(n_splits=cfg.n_folds, shuffle=True, random_state=int(rng.integers(0, 2**32 - 1)))
+        folds = [idx.tolist() for _, idx in sgkf.split(sources, real.targets, groups=sources)]  # pyright: ignore[reportUnknownMemberType]
 
         def mixed(train_idx: list[int]) -> tuple[ImageDataset, ImageDataset]:
             n_real = round(len(train_idx) * cfg.real_frac)
@@ -179,8 +181,8 @@ class DatasetsBundle:
             cv.append(DatasetFold(fold_train, fold_gallery, fold_val))
 
         full_train, full_gallery = mixed([i for fold in folds for i in fold])
-        test = ImageDataset(real.entries(test_idx, eval_tf))
-        final = DatasetFinal(full_train, full_gallery, test)
+        full_test = ImageDataset(test.entries(np.arange(0, len(test)).tolist(), eval_tf))
+        final = DatasetFinal(full_train, full_gallery, full_test)
         return cls(classes=real.classes, cv=cv, final=final)
 
     def folds(self) -> Generator[DatasetFold]:

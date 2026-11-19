@@ -88,24 +88,22 @@ class AccumulatedMetrics:
         )
 
 
-def _runs(
-    folds: dict[int, list[AccumulatedMetrics]], final: tuple[int, AccumulatedMetrics] | None
-) -> list[tuple[str, int, AccumulatedMetrics]]:
-    runs = [(str(fold), epoch, m) for fold, metrics in folds.items() for epoch, m in enumerate(metrics, start=1)]
-    if final is not None:
-        runs.append(("final", *final))
-    return runs
+def _runs(folds: dict[int, list[AccumulatedMetrics]]) -> list[tuple[str, int, AccumulatedMetrics]]:
+    return [(str(fold), epoch, m) for fold, metrics in folds.items() for epoch, m in enumerate(metrics, start=1)]
 
 
-def scores_df(folds: dict[int, list[AccumulatedMetrics]], final: tuple[int, AccumulatedMetrics] | None) -> pd.DataFrame:
-    return pd.DataFrame([{"fold": fold, "epoch": epoch, **m.scores()} for fold, epoch, m in _runs(folds, final)])
+def raw_metrics_df(folds: dict[int, list[AccumulatedMetrics]]) -> pd.DataFrame:
+    return pd.DataFrame([{"fold": fold, "epoch": epoch, **m.scores()} for fold, epoch, m in _runs(folds)])
 
 
-def details_dict(
-    folds: dict[int, list[AccumulatedMetrics]], final: tuple[int, AccumulatedMetrics] | None, classes: list[str]
-) -> dict[str, list[dict[str, Any]]]:
+def aggregated_metrics_df(raw_df: pd.DataFrame) -> pd.DataFrame:
+    last = raw_df.sort_values("epoch").groupby("fold").tail(1)
+    return last.drop(columns=["fold", "epoch"]).agg(["mean", "std", "var", "min", "max"])
+
+
+def details_dict(folds: dict[int, list[AccumulatedMetrics]], classes: list[str]) -> dict[str, list[dict[str, Any]]]:
     result: dict[str, list[dict[str, Any]]] = {}
-    for fold, epoch, m in _runs(folds, final):
+    for fold, epoch, m in _runs(folds):
         result.setdefault(fold, []).append({"epoch": epoch, **m.details(classes)})
     return result
 

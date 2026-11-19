@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+img=${1:-dataset/test/4475/0002.jpg}
+configs=${2:-configs/experiments}
+output=${3:-results}
+overwrite=${4:-}
+
+declare -A checkpoints
+
+for cfg in "$configs"/*.yaml; do
+    ch="$(yq '.model.backbone.checkpoint' "$cfg")"
+    [[ -v checkpoints[$ch] ]] && continue
+    [[ -d "$output/$ch" && -z "$overwrite" ]] && continue
+    uv run classifier benchmark "$img" "$cfg" "$output/$ch"
+    checkpoints[ch]=1
+done

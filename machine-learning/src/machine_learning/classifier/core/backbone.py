@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field
 from torch import nn
 from transformers.models.convnextv2.modeling_convnextv2 import ConvNextV2Model
 from transformers.models.dinov3_vit.modeling_dinov3_vit import DINOv3ViTModel
+from transformers.models.resnet.modeling_resnet import ResNetModel
 
 type DINOv3Pooling = Literal["cls", "cls_patch_mean"]
 
@@ -61,7 +62,24 @@ class ConvNeXtV2Backbone(Backbone):
         return self.model(pixel_values=pixels).pooler_output
 
 
-type BackboneConfig = Annotated[DINOv3Config | ConvNeXtV2Config, Field(discriminator="name")]
+class ResNetConfig(BaseModel, frozen=True):
+    name: Literal["resnet"] = "resnet"
+    checkpoint: str = "microsoft/resnet-50"
+
+
+class ResNetBackbone(Backbone):
+    def __init__(self, cfg: ResNetConfig) -> None:
+        super().__init__()
+        self.model = ResNetModel.from_pretrained(cfg.checkpoint)  # pyright: ignore[reportUnknownMemberType]
+        hidden_sizes = self.model.config.hidden_sizes
+        assert hidden_sizes is not None
+        self.out_dim = hidden_sizes[-1]
+
+    def forward(self, pixels: torch.Tensor) -> torch.Tensor:
+        return self.model(pixel_values=pixels).pooler_output.flatten(1)
+
+
+type BackboneConfig = Annotated[DINOv3Config | ConvNeXtV2Config | ResNetConfig, Field(discriminator="name")]
 
 
 def build_backbone(cfg: BackboneConfig) -> Backbone:
@@ -70,3 +88,5 @@ def build_backbone(cfg: BackboneConfig) -> Backbone:
             return DINOv3Backbone(cfg)
         case "convnextv2":
             return ConvNeXtV2Backbone(cfg)
+        case "resnet":
+            return ResNetBackbone(cfg)

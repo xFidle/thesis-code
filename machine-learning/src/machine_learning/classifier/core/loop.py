@@ -20,10 +20,10 @@ from rich.progress import (
 )
 from torch.utils.data import DataLoader, Sampler, get_worker_info
 
-from machine_learning.classifier.dataset import DatasetFinal, DatasetFold, ImageDataset, Sample
-from machine_learning.classifier.loss import LossConfig, build_loss_fn
-from machine_learning.classifier.metrics import AccumulatedMetrics, similarity_matrix
-from machine_learning.classifier.model import EmbeddingModel, ModelState
+from machine_learning.classifier.core.dataset import DatasetFinal, DatasetFold, ImageDataset, Sample
+from machine_learning.classifier.core.loss import LossConfig, build_loss_fn
+from machine_learning.classifier.core.metrics import AccumulatedMetrics, similarity_matrix
+from machine_learning.classifier.core.model import EmbeddingModel, ModelState
 from machine_learning.config import YAMLConfig
 
 DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
@@ -205,7 +205,7 @@ class _Trainer:
 
 
 def cross_validation(
-    learning_cfg: LearningConfig, model: EmbeddingModel, cv: Sequence[DatasetFold], classes: list[str], rng: np.random.Generator
+    model: EmbeddingModel, learning_cfg: LearningConfig, cv: Sequence[DatasetFold], classes: list[str], rng: np.random.Generator
 ) -> tuple[dict[int, ModelState], dict[int, list[AccumulatedMetrics]]]:
     """
     Runs cross-validation loop on previously prepared dataset.
@@ -310,8 +310,8 @@ def best_epochs(results: dict[int, list[AccumulatedMetrics]]) -> int:
 
 
 def final_training(
-    learning_cfg: LearningConfig,
     model: EmbeddingModel,
+    learning_cfg: LearningConfig,
     final: DatasetFinal,
     classes: list[str],
     rng: np.random.Generator,

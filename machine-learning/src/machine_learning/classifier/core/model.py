@@ -10,8 +10,8 @@ from pydantic import BaseModel
 from torch import nn
 from torch.utils.data import DataLoader
 
-from machine_learning.classifier.backbone import BackboneConfig, build_backbone
-from machine_learning.classifier.dataset import Sample
+from machine_learning.classifier.core.backbone import BackboneConfig, build_backbone
+from machine_learning.classifier.core.dataset import Sample
 from machine_learning.config import YAMLConfig
 
 type ModelState = dict[str, Any]

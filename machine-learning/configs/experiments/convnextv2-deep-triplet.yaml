@@ -1,5 +1,4 @@
 seed: 67
-use_cv: false
 
 augmentations:
   transformation:
@@ -29,27 +28,35 @@ augmentations:
     noise_std: [0.01, 0.04]
     jpeg_p: 0.5
     jpeg_quality: [30, 90]
+
 dataset:
   real_dataset: dataset/real
   rendered_dataset: dataset/render
+  test_dataset: dataset/test
   n_folds: 4
   real_frac: 0.25
+
 learning:
-  epochs: 30
-  batch_size: 128
+  epochs: 10
+  batch_size: 256
   lr: 0.001
   n_workers: 8
-  loss:
-    name: cosface
-    margin: 0.35
-    scale: 30
-    lr: 0.01
   early_stopping_threshold: 3
+  loss:
+    name: triplet
+    margin: 0.2
+    mining: semihard
+  sampler:
+    classes_per_batch: 64
+    images_per_class: 4
+    hard_frac: 0.0
+    n_neighbors: 10
+
 model:
   backbone:
     name: convnextv2
-    checkpoint: facebook/convnextv2-large-22k-224
+    checkpoint: facebook/convnextv2-tiny-22k-224
   head:
-    hidden_dims: []
+    hidden_dims: [1024, 1024]
     embedding_dim: 512
     dropout: 0.1
