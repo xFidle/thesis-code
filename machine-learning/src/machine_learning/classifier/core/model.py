@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from itertools import pairwise
-from typing import Any, Self
+from typing import Any, Literal, Self
 
 import torch
 import torch.nn.functional as F
@@ -12,6 +12,7 @@ from torch.utils.data import DataLoader
 
 from machine_learning.classifier.core.backbone import BackboneConfig, build_backbone
 from machine_learning.classifier.core.dataset import Sample
+from machine_learning.classifier.core.optuna import Suggestable
 from machine_learning.config import YAMLConfig
 
 type ModelState = dict[str, Any]
@@ -20,7 +21,12 @@ type ModelState = dict[str, Any]
 class HeadConfig(BaseModel, frozen=True):
     hidden_dims: list[int]
     embedding_dim: int
-    dropout: float
+    dropout: Suggestable[float]
+    loss_func: Suggestable[Literal["ReLU", "GELU"]]
+
+    def loss_function(self) -> type[torch.nn.Module]:
+        mappings = {"ReLU": nn.ReLU, "GELU": nn.GELU}
+        return mappings[self.loss_func]
 
 
 class ModelConfig(YAMLConfig, frozen=True):
@@ -34,7 +40,7 @@ class EmbeddingHead(nn.Module):
         dims = [in_dim, *cfg.hidden_dims]
         layers: list[nn.Module] = []
         for a, b in pairwise(dims):
-            layers += [nn.Linear(a, b), nn.BatchNorm1d(b), nn.ReLU(), nn.Dropout(cfg.dropout)]
+            layers += [nn.Linear(a, b), nn.BatchNorm1d(b), cfg.loss_function()(), nn.Dropout(cfg.dropout)]
         layers.append(nn.Linear(dims[-1], cfg.embedding_dim))
         self.net = nn.Sequential(*layers)
         self.n = cfg.embedding_dim

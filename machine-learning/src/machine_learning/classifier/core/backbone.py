@@ -10,6 +10,8 @@ from transformers.models.convnextv2.modeling_convnextv2 import ConvNextV2Model
 from transformers.models.dinov3_vit.modeling_dinov3_vit import DINOv3ViTModel
 from transformers.models.resnet.modeling_resnet import ResNetModel
 
+from machine_learning.classifier.core.optuna import Suggestable
+
 type DINOv3Pooling = Literal["cls", "cls_patch_mean"]
 
 
@@ -23,7 +25,7 @@ class Backbone(nn.Module, ABC):
 class DINOv3Config(BaseModel, frozen=True):
     name: Literal["dinov3"] = "dinov3"
     checkpoint: str = "facebook/dinov3-vitb16-pretrain-lvd1689m"
-    pooling: DINOv3Pooling = "cls"
+    pooling: Suggestable[DINOv3Pooling] = "cls"
 
 
 class DINOv3Backbone(Backbone):

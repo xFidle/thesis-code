@@ -24,6 +24,7 @@ from machine_learning.classifier.core.dataset import DatasetFinal, DatasetFold, 
 from machine_learning.classifier.core.loss import LossConfig, build_loss_fn
 from machine_learning.classifier.core.metrics import AccumulatedMetrics, similarity_matrix
 from machine_learning.classifier.core.model import EmbeddingModel, ModelState
+from machine_learning.classifier.core.optuna import Suggestable
 from machine_learning.config import YAMLConfig
 
 DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
@@ -44,19 +45,20 @@ def _training_progress() -> Progress:
 
 
 class SamplerConfig(BaseModel, frozen=True):
-    classes_per_batch: int
-    images_per_class: int
-    hard_frac: float = 0.0
-    n_neighbors: int = 10
+    classes_per_batch: Suggestable[int]
+    images_per_class: Suggestable[int]
+    hard_frac: Suggestable[float] = 0.0
+    n_neighbors: Suggestable[int] = 10
 
 
 class LearningConfig(YAMLConfig, frozen=True):
     epochs: int
     batch_size: int
-    lr: float
     n_workers: int
     early_stopping_threshold: int
     loss: LossConfig
+    lr: Suggestable[float]
+    weight_decay: Suggestable[float] = 0.01
     sampler: SamplerConfig | None = None
 
     @model_validator(mode="after")
@@ -171,9 +173,9 @@ class _Trainer:
         self.model = model
         self.loader = loader
         self.loss_fn = build_loss_fn(learning_cfg.loss, cast(ImageDataset, loader.dataset).n_classes, model.head.n).to(DEVICE)
-        self.optimizer = torch.optim.RMSprop(
+        self.optimizer = torch.optim.AdamW(
             [
-                {"params": model.head.parameters(), "lr": learning_cfg.lr},
+                {"params": model.head.parameters(), "lr": learning_cfg.lr, "weight_decay": learning_cfg.weight_decay},
                 *self.loss_fn.param_groups(),
             ]
         )
@@ -293,7 +295,7 @@ def cross_validation(
                 else:
                     epochs_without_improvement += 1
                     if epochs_without_improvement >= learning_cfg.early_stopping_threshold:
-                        logger.info(f"F{i}: early stopping, best MAP@R={best_mrp:.4f}")
+                        logger.info(f"F{i}: early stopping, best MRP={best_mrp:.4f}")
                         break
 
         result[i] = metrics
@@ -305,7 +307,7 @@ def cross_validation(
 
 def best_epochs(results: dict[int, list[AccumulatedMetrics]]) -> int:
     """Takes the epoch with the highest validation MAP@R in each cross-validation fold and returns the median."""
-    best = [max(range(len(metrics)), key=lambda i: metrics[i].map_at_r) + 1 for metrics in results.values()]
+    best = [max(range(len(metrics)), key=lambda i: metrics[i].mrp) + 1 for metrics in results.values()]
     return int(np.median(best))
 
 

@@ -6,6 +6,8 @@ from pydantic import BaseModel, Field
 from pytorch_metric_learning import losses, miners
 from torch import nn
 
+from machine_learning.classifier.core.optuna import Suggestable
+
 
 class MetricLoss(nn.Module, ABC):
     @abstractmethod
@@ -37,15 +39,15 @@ class _AngledLoss(MetricLoss):
         return self.fn(embeddings, labels)
 
     def param_groups(self) -> list[dict[str, Any]]:
-        return [{"params": list(self.fn.parameters()), "lr": self.lr}]
+        return [{"params": list(self.fn.parameters()), "lr": self.lr, "weight_decay": 0.0}]
 
 
 class TripletConfig(BaseModel, frozen=True):
     name: Literal["triplet"] = "triplet"
     requires_positive_pairs: ClassVar[bool] = True
 
-    margin: float = 0.2
-    mining: Literal["all", "hard", "semihard", "easy"] = "semihard"
+    margin: Suggestable[float] = 0.2
+    mining: Suggestable[Literal["all", "hard", "semihard", "easy"]] = "semihard"
 
 
 class TripletLoss(_MinedPairLoss):
@@ -60,10 +62,10 @@ class MultiSimilarityConfig(BaseModel, frozen=True):
     name: Literal["multi_similarity"] = "multi_similarity"
     requires_positive_pairs: ClassVar[bool] = True
 
-    alpha: float = 2.0
-    beta: float = 50.0
-    base: float = 0.5
-    miner_epsilon: float = 0.1
+    alpha: Suggestable[float] = 2.0
+    beta: Suggestable[float] = 50.0
+    base: Suggestable[float] = 0.5
+    miner_epsilon: Suggestable[float] = 0.1
 
 
 class MultiSimilarityLoss(_MinedPairLoss):
@@ -78,9 +80,9 @@ class CosFaceConfig(BaseModel, frozen=True):
     name: Literal["cosface"] = "cosface"
     requires_positive_pairs: ClassVar[bool] = False
 
-    margin: float = 0.35
-    scale: float = 30
-    lr: float = 0.01
+    margin: Suggestable[float] = 0.35
+    scale: Suggestable[float] = 30
+    lr: Suggestable[float] = 0.01
 
 
 class CosFaceLoss(_AngledLoss):

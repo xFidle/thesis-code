@@ -3,7 +3,7 @@ from __future__ import annotations
 import logging
 import sys
 from pathlib import Path
-from typing import Self, TextIO
+from typing import Any, Self, TextIO
 
 import yaml
 from pydantic import BaseModel
@@ -11,9 +11,14 @@ from pydantic import BaseModel
 
 class YAMLConfig(BaseModel, frozen=True):
     @classmethod
-    def load(cls, file: Path) -> Self:
+    def load(cls, file: Path, context: dict[str, Any] | None = None) -> Self:
         with file.open(encoding="utf-8") as f:
-            return cls.model_validate(yaml.safe_load(f))
+            return cls.model_validate(yaml.safe_load(f), context=context)
+
+    def save(self, file: Path) -> None:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        with file.open("w", encoding="utf-8") as f:
+            yaml.safe_dump(self.model_dump(mode="json"), f, sort_keys=False, default_flow_style=None)
 
 
 class _StderrHandler(logging.StreamHandler[TextIO]):

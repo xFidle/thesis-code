@@ -1,4 +1,6 @@
+import json
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Any, Self, cast
 
 import pandas as pd
@@ -59,7 +61,7 @@ class AccumulatedMetrics:
 
     def as_string(self, classes: list[str]) -> str:
         recalls = " ".join(f"R@{k}={v:.4f}" for k, v in self.recall_at_k.items())
-        base = f"{recalls} MRP={self.mrp:.4f} MAP@R={self.map_at_r:.4f}"
+        base = f"{recalls} MRP={self.mrp:.4f} MAP@R={self.mrp:.4f}"
         misses = "WORST@1=[" + " ".join(w.as_string(classes) for w in self.worst_classes) + "]"
         confused = "CONFUSED=[" + " ".join(p.as_string(classes) for p in self.confused_pairs) + "]"
         return f"{base}\n\t{misses}\n\t{confused}"
@@ -68,7 +70,7 @@ class AccumulatedMetrics:
         return {
             **{f"r@{k}": round(v, 4) for k, v in self.recall_at_k.items()},
             "mrp": round(self.mrp, 4),
-            "map@r": round(self.map_at_r, 4),
+            "map@r": round(self.mrp, 4),
         }
 
     def details(self, classes: list[str]) -> dict[str, Any]:
@@ -106,6 +108,17 @@ def details_dict(folds: dict[int, list[AccumulatedMetrics]], classes: list[str])
     for fold, epoch, m in _runs(folds):
         result.setdefault(fold, []).append({"epoch": epoch, **m.details(classes)})
     return result
+
+
+def save_cv_results(base: Path, folds: dict[int, list[AccumulatedMetrics]], classes: list[str]) -> None:
+    raw_file = base / "raw.csv"
+    aggregated_file = base / "aggregated.csv"
+    details_file = base / "details.json"
+    raw_df = raw_metrics_df(folds)
+    aggregated_df = aggregated_metrics_df(raw_df)
+    raw_df.to_csv(raw_file, index=False)
+    aggregated_df.to_csv(aggregated_file, index=False)
+    details_file.write_text(json.dumps(details_dict(folds, classes), indent=2))
 
 
 def similarity_matrix(gallery_embeddings: torch.Tensor, query_embeddings: torch.Tensor) -> torch.Tensor:

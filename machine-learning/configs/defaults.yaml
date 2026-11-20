@@ -61,3 +61,4 @@ model:
     hidden_dims: [768]
     embedding_dim: 512
     dropout: 0.1
+    loss_func: ReLU

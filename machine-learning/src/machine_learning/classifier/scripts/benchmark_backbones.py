@@ -17,16 +17,16 @@ DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cp
 def _timings(step: Callable[[], object], warmup: int, iterations: int) -> dict[str, float]:
     for _ in range(warmup):
         step()
+
     times: list[float] = []
     for _ in range(iterations):
-        if DEVICE.type == "cuda":
-            torch.cuda.synchronize()
+        torch.cuda.synchronize()
         start = time.perf_counter()
         step()
-        if DEVICE.type == "cuda":
-            torch.cuda.synchronize()
+        torch.cuda.synchronize()
         times.append((time.perf_counter() - start) * 1000)
     ms = np.asarray(times)
+
     return {
         "median_ms": float(np.median(ms)),
         "p95_ms": float(np.percentile(ms, 95)),
