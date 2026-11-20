@@ -266,7 +266,7 @@ def cross_validation(
 
         metrics: list[AccumulatedMetrics] = []
         best_state = copy.deepcopy(model.head.state_dict())
-        best_map_r = -1.0
+        best_mrp = -1.0
         epochs_without_improvement = 0
         with _training_progress() as progress:
             trainer = _Trainer(learning_cfg, model, train_loader, progress)
@@ -286,14 +286,14 @@ def cross_validation(
                 )
                 metrics.append(metric)
 
-                if metric.map_at_r > best_map_r:
-                    best_map_r = metric.map_at_r
+                if metric.mrp > best_mrp:
+                    best_mrp = metric.mrp
                     best_state = copy.deepcopy(model.head.state_dict())
                     epochs_without_improvement = 0
                 else:
                     epochs_without_improvement += 1
                     if epochs_without_improvement >= learning_cfg.early_stopping_threshold:
-                        logger.info(f"F{i}: early stopping, best MAP@R={best_map_r:.4f}")
+                        logger.info(f"F{i}: early stopping, best MAP@R={best_mrp:.4f}")
                         break
 
         result[i] = metrics
