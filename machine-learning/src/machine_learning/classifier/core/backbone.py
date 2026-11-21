@@ -1,8 +1,11 @@
 from __future__ import annotations
 
+import time
 from abc import ABC, abstractmethod
+from dataclasses import dataclass
 from typing import Annotated, Literal
 
+import numpy as np
 import torch
 from pydantic import BaseModel, Field
 from torch import nn
@@ -12,7 +15,13 @@ from transformers.models.resnet.modeling_resnet import ResNetModel
 
 from machine_learning.classifier.core.optuna import Suggestable
 
-type DINOv3Pooling = Literal["cls", "cls_patch_mean"]
+
+@dataclass(frozen=True)
+class TimingsMS:
+    mean: float
+    median: float
+    std: float
+    p95: float
 
 
 class Backbone(nn.Module, ABC):
@@ -20,6 +29,23 @@ class Backbone(nn.Module, ABC):
 
     @abstractmethod
     def forward(self, pixels: torch.Tensor) -> torch.Tensor: ...
+
+    def timings(self, pixels: torch.Tensor, warmup: int, iterations: int) -> TimingsMS:
+        for _ in range(warmup):
+            _ = self.forward(pixels)
+
+        times: list[float] = []
+        for _ in range(iterations):
+            torch.cuda.synchronize()
+            start = time.perf_counter()
+            self.forward(pixels)
+            torch.cuda.synchronize()
+            times.append((time.perf_counter() - start) * 1000)
+        ms = np.asarray(times)
+        return TimingsMS(mean=ms.mean(), std=ms.std(ddof=1), median=np.median(ms), p95=np.percentile(ms, 95))
+
+
+type DINOv3Pooling = Literal["cls", "cls_patch_mean"]
 
 
 class DINOv3Config(BaseModel, frozen=True):
