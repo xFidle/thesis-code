@@ -100,7 +100,7 @@ def raw_metrics_df(folds: dict[int, list[AccumulatedMetrics]]) -> pd.DataFrame:
 
 def aggregated_metrics_df(raw_df: pd.DataFrame) -> pd.DataFrame:
     last = raw_df.sort_values("epoch").groupby("fold").tail(1)
-    return last.drop(columns=["fold", "epoch"]).agg(["mean", "std", "var", "min", "max"])
+    return last.drop(columns=["fold", "epoch"]).agg(["mean", "std", "var", "min", "max"]).T
 
 
 def details_dict(folds: dict[int, list[AccumulatedMetrics]], classes: list[str]) -> dict[str, list[dict[str, Any]]]:
