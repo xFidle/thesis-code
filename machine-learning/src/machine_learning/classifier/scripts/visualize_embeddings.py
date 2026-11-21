@@ -121,7 +121,7 @@ def visualize_embeddings(
     kinds[n_gallery : n_gallery + n_query] = ImageSource.QUERY
 
     projections: dict[str, npt.NDArray[np.float32]] = {
-        "Backbone features": umap.UMAP(metric="cosine", random_state=cfg.seed).fit_transform(features.cpu().numpy()),
-        "Head embeddings": umap.UMAP(metric="cosine", random_state=cfg.seed).fit_transform(embeddings.cpu().numpy()),
+        "Backbone features": umap.UMAP(metric="cosine", random_state=cfg.seed).fit_transform(features.cpu().numpy()),  # pyright: ignore[reportUnknownMemberType, reportPrivateImportUsage]
+        "Head embeddings": umap.UMAP(metric="cosine", random_state=cfg.seed).fit_transform(embeddings.cpu().numpy()),  # pyright: ignore[reportUnknownMemberType, reportPrivateImportUsage]
     }
     _plot(projections, targets.cpu().numpy(), kinds, bundle.classes, output, detailed=bool(classes or confused))
