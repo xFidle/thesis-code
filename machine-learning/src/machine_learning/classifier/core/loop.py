@@ -76,12 +76,7 @@ class PKSampler(Sampler[list[int]]):
     and then randomly sampling K images for each of the P classes. P and K can be set through config.
     """
 
-    def __init__(
-        self,
-        targets: list[int],
-        sampler_cfg: SamplerConfig,
-        rng: np.random.Generator,
-    ) -> None:
+    def __init__(self, targets: list[int], sampler_cfg: SamplerConfig, rng: np.random.Generator) -> None:
         self.targets = targets
         self.classes_per_batch = sampler_cfg.classes_per_batch
         self.images_per_batch = sampler_cfg.images_per_class
@@ -243,9 +238,11 @@ def cross_validation(
         gallery_features, gallery_labels = gallery_embed.features()
         val_features, val_labels = val_embed.features()
 
+        metrics: list[AccumulatedMetrics] = []
         sim = similarity_matrix(gallery_features, val_features)
         baseline = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels)
         logger.info(f"F{i}: Backbone score:\n\t{baseline.as_string(classes)}")
+        metrics.append(baseline)
 
         if learning_cfg.loss.requires_positive_pairs and (sampler_cfg := learning_cfg.sampler) is not None:
             sampler = PKSampler(fold.train.targets, sampler_cfg, rng)
@@ -266,14 +263,13 @@ def cross_validation(
                 worker_init_fn=_seed_worker,
             )
 
-        metrics: list[AccumulatedMetrics] = []
         best_state = copy.deepcopy(model.head.state_dict())
         best_mrp = -1.0
         epochs_without_improvement = 0
         with _training_progress() as progress:
             trainer = _Trainer(learning_cfg, model, train_loader, progress)
             epoch_task = progress.add_task(f"F{i} epochs", total=epochs)
-            for epoch in range(epochs):
+            for epoch in range(1, epochs + 1):
                 start = time.perf_counter()
                 loss = trainer.epoch()
                 elapsed = time.perf_counter() - start
@@ -284,7 +280,7 @@ def cross_validation(
                 sim = similarity_matrix(gallery_embeddings, val_embeddings)
                 metric = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels)
                 logger.info(
-                    f"F{i}: epoch {epoch + 1}/{epochs}:\n\ttime={elapsed:.2f}s loss={loss:.4f}\n\t{metric.as_string(classes)}"
+                    f"F{i}: epoch {epoch}/{epochs + 1}:\n\ttime={elapsed:.2f}s loss={loss:.4f}\n\t{metric.as_string(classes)}"
                 )
                 metrics.append(metric)
 
@@ -306,8 +302,8 @@ def cross_validation(
 
 
 def best_epochs(results: dict[int, list[AccumulatedMetrics]]) -> int:
-    """Takes the epoch with the highest validation MAP@R in each cross-validation fold and returns the median."""
-    best = [max(range(len(metrics)), key=lambda i: metrics[i].mrp) + 1 for metrics in results.values()]
+    """Takes the epoch with the highest validation MPR in each cross-validation fold and returns the median."""
+    best = [max(range(1, len(metrics)), key=lambda i: metrics[i].mrp) for metrics in results.values()]
     return int(np.median(best))
 
 

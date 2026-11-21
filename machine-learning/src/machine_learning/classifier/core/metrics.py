@@ -70,7 +70,7 @@ class AccumulatedMetrics:
         return {
             **{f"r@{k}": round(v, 4) for k, v in self.recall_at_k.items()},
             "mrp": round(self.mrp, 4),
-            "map@r": round(self.mrp, 4),
+            "map@r": round(self.map_at_r, 4),
         }
 
     def details(self, classes: list[str]) -> dict[str, Any]:
@@ -91,7 +91,7 @@ class AccumulatedMetrics:
 
 
 def _runs(folds: dict[int, list[AccumulatedMetrics]]) -> list[tuple[str, int, AccumulatedMetrics]]:
-    return [(str(fold), epoch, m) for fold, metrics in folds.items() for epoch, m in enumerate(metrics, start=1)]
+    return [(str(fold), epoch, m) for fold, metrics in folds.items() for epoch, m in enumerate(metrics)]
 
 
 def raw_metrics_df(folds: dict[int, list[AccumulatedMetrics]]) -> pd.DataFrame:
@@ -99,8 +99,10 @@ def raw_metrics_df(folds: dict[int, list[AccumulatedMetrics]]) -> pd.DataFrame:
 
 
 def aggregated_metrics_df(raw_df: pd.DataFrame) -> pd.DataFrame:
-    last = raw_df.sort_values("epoch").groupby("fold").tail(1)
-    return last.drop(columns=["fold", "epoch"]).agg(["mean", "std", "var", "min", "max"]).T
+    trained = raw_df[raw_df["epoch"] > 0]
+    best = trained.loc[trained.groupby("fold")["mrp"].idxmax()]
+    aggregated = best.drop(columns=["fold", "epoch"]).agg(["mean", "std", "var", "min", "max"]).T
+    return aggregated.round(4).rename_axis("metric").reset_index()
 
 
 def details_dict(folds: dict[int, list[AccumulatedMetrics]], classes: list[str]) -> dict[str, list[dict[str, Any]]]:

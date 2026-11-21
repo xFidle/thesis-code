@@ -8,10 +8,12 @@ overwrite=${4:-}
 
 declare -A checkpoints
 
+base="$output/benchmark"
 for cfg in "$configs"/*.yaml; do
     ch="$(yq '.model.backbone.checkpoint' "$cfg")"
+    safe_ch="${ch//\//-}"
     [[ -v checkpoints[$ch] ]] && continue
-    [[ -d "$output/$ch" && -z "$overwrite" ]] && continue
-    uv run classifier benchmark "$img" "$cfg" "$output/$ch"
+    [[ -d "$base/$safe_ch" && -z "$overwrite" ]] && continue
+    uv run classifier benchmark "$img" "$cfg" "$base/$safe_ch"
     checkpoints[ch]=1
 done

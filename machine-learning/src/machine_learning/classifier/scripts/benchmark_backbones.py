@@ -31,6 +31,5 @@ def benchmark_backbone(
             orient="index",
         )
 
-    base = output / "benchmark"
-    base.mkdir(exist_ok=True, parents=True)
-    df.rename_axis("stage").reset_index().to_csv(base / f"{cfg.model.backbone.checkpoint.replace('/', '-')}.csv", index=False)
+    output.mkdir(exist_ok=True, parents=True)
+    df.rename_axis("stage").reset_index().to_csv(output / "timings.csv", index=False)

@@ -5,9 +5,12 @@ configs=${1:-configs/experiments}
 output=${2:-results}
 overwrite=${3:-}
 
-mkdir -p "$output/logs"
+base="$output/selection"
+mkdir -p "$base/logs"
+
 for cfg in "$configs"/*.yaml; do
-    name=$(basename "$cfg" .yaml)
-    [[ -d $output/$name && -z $overwrite ]] && continue
-    uv run classifier train "$cfg" -ou "$output" -lf "$output/logs/$name.log"
+    name="$(basename "$cfg" .yaml)"
+    [[ -d "$base/$name" && -z "$overwrite" ]] && continue
+    mkdir -p "$base/$name"
+    uv run classifier train "$cfg" -ou "$base/$name" -lf "$base/logs/$name.log"
 done

@@ -157,6 +157,7 @@ class DatasetsBundle:
         rendered = LabeledFiles.scan(cfg.rendered_dataset)
         test = LabeledFiles.scan(cfg.test_dataset)
         assert real.classes == rendered.classes
+        assert real.classes == test.classes
 
         real_tf = Augmentations(tf.real)
         rendered_tf = Augmentations(tf.rendered)

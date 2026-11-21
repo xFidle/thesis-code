@@ -28,7 +28,5 @@ def train_model(
     _, cv_metrics = cross_validation(model, cfg.learning, bundle.cv, bundle.classes, rng)
 
     if output:
-        base = output / "selection" / config_path.stem
-        base.mkdir(exist_ok=True, parents=True)
-        shutil.copy(config_path, base / "config.yaml")
-        save_cv_results(base, cv_metrics, bundle.classes)
+        shutil.copy(config_path, output / "config.yaml")
+        save_cv_results(output, cv_metrics, bundle.classes)

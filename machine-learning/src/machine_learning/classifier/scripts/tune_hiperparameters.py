@@ -31,7 +31,7 @@ def tune_hiperparameters(
         _, cv_metrics = cross_validation(model, cfg.learning, bundle.cv, bundle.classes, rng)
         trial.set_user_attr("bundle", bundle)
         trial.set_user_attr("cv_metrics", cv_metrics)
-        return float(np.mean([max(m.mrp for m in fold) for fold in cv_metrics.values()]))
+        return float(np.mean([max(m.mrp for m in fold[1:]) for fold in cv_metrics.values()]))
 
     study = optuna.create_study(
         study_name=config_path.stem,
