@@ -29,6 +29,7 @@ logger = logging.getLogger(__name__)
 class FileExtension(StrEnum):
     """Model formats the pipeline knows how to open, keyed by the suffix a loader registers for."""
 
+    BLEND = ".blend"
     LDR = ".ldr"
     MPD = ".mpd"
     L3B = ".l3b"
@@ -36,7 +37,7 @@ class FileExtension(StrEnum):
     ZMBX = ".zmbx"
 
 
-_REGISTRY: dict[FileExtension, type[BlenderLoader]] = {}
+_REGISTRY: dict[FileExtension, type[Loader]] = {}
 
 
 @dataclass(frozen=True)
@@ -64,7 +65,7 @@ class Tree(Intersectable[BVHTree]):
         )
 
 
-class BlenderLoader(ABC):
+class Loader(ABC):
     """Base class for format-specific scene importers; subclasses register themselves for their file extensions."""
 
     ADDON: ClassVar[str]
@@ -134,7 +135,7 @@ class BlenderLoader(ABC):
             logger.debug(f"Removed {filename.stem!r} from scene")
 
 
-def get_loader_by_file_extension(file_extension: FileExtension) -> type[BlenderLoader]:
+def get_loader_by_file_extension(file_extension: FileExtension) -> type[Loader]:
     """
     The loader registered for this extension.
     Loaders register on import, so they are imported on first lookup.

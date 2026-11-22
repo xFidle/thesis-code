@@ -33,13 +33,13 @@ def _resolve_files(mode: Mode, source: Path) -> list[Path]:
 
 
 def _resolve_action(
-    config: Path, output_dir: Path, dry_run: bool, skip_suspicious: bool, overwrite: bool
+    config: Path, output_dir: Path, dry_run: bool, skip_suspicious: bool, overwrite: bool, keep_orientation: bool
 ) -> Action[Path]:
     cfg = SharedConfig.load(config)
+    flags = action.StandardizeFlags(skip_suspicious, overwrite, keep_orientation)
     if dry_run:
-        return functools.partial(action.dry_run, cfg)
+        return functools.partial(action.dry_run, cfg, flags)
     output_dir.mkdir(exist_ok=True, parents=True)
-    flags = action.StandardizeFlags(skip_suspicious, overwrite)
     return functools.partial(action.standardize, cfg, flags, output_dir=output_dir)
 
 
@@ -55,13 +55,14 @@ def _run(
     dry_run: bool,
     skip_suspicious: bool,
     overwrite: bool,
+    keep_orientation: bool,
     jobs: int,
     log_level: str,
 ) -> None:
     setup_root_logger(LoggerConfig(level=log_level))
 
     files = _resolve_files(mode, source)
-    action_to_run = _resolve_action(config, output_dir, dry_run, skip_suspicious, overwrite)
+    action_to_run = _resolve_action(config, output_dir, dry_run, skip_suspicious, overwrite, keep_orientation)
     if mode == Mode.SINGLE or jobs == 1:
         raise typer.Exit(
             run_stage(
@@ -162,6 +163,15 @@ Overwrite = Annotated[
         metavar="<flag>",
     ),
 ]
+KeepOrientation = Annotated[
+    bool,
+    typer.Option(
+        "--keep-orientation",
+        "-ko",
+        help="Keep the orientation from the loaded model definition, skip rotation based on stud direction",
+        metavar="<flag>",
+    ),
+]
 Jobs = Annotated[
     int,
     typer.Option(
@@ -190,9 +200,10 @@ def single(
     dry_run: DryRun = False,
     skip_suspicious: SkipSuspicious = False,
     overwrite: Overwrite = False,
+    keep_orientation: KeepOrientation = False,
     log_level: LogLevel = "INFO",
 ) -> None:
-    _run(Mode.SINGLE, model, config, output_dir, dry_run, skip_suspicious, overwrite, 1, log_level)
+    _run(Mode.SINGLE, model, config, output_dir, dry_run, skip_suspicious, overwrite, keep_orientation, 1, log_level)
 
 
 @app.command(name="all", help="Standardize every model in a directory")
@@ -203,10 +214,11 @@ def every(
     dry_run: DryRun = False,
     skip_suspicious: SkipSuspicious = False,
     overwrite: Overwrite = False,
+    keep_orientation: KeepOrientation = False,
     jobs: Jobs = DEFAULT_JOBS,
     log_level: LogLevel = "INFO",
 ) -> None:
-    _run(Mode.ALL, models, config, output_dir, dry_run, skip_suspicious, overwrite, jobs, log_level)
+    _run(Mode.ALL, models, config, output_dir, dry_run, skip_suspicious, overwrite, keep_orientation, jobs, log_level)
 
 
 def main() -> None:

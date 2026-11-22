@@ -11,12 +11,12 @@ with silence():
     import bpy
 
 from blender_utils import scene
-from preprocessing.loader import BlenderLoader, FileExtension
+from preprocessing.loader import FileExtension, Loader
 
 logger = logging.getLogger(__name__)
 
 
-class ZMBXLoader(BlenderLoader):
+class ZMBXLoader(Loader):
     """Loads Mecabricks files through the Mecabricks Lite Blender addon."""
 
     ADDON: ClassVar[str] = "mecabricks lite"

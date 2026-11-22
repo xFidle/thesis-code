@@ -29,7 +29,6 @@ target_location = [0, 0, 0]
 touch_margin = 0.1
 keep_ratio = 0.1
 min_up_agreement = 0.5
-keep_orientation = ["7115", "7748"]
 
 [tools]
 ldraw_library = "/path/to/ldraw/"
@@ -43,7 +42,6 @@ lxf2ldr = "/path/to/lxf2ldr/"
 | `touch_margin` | Two parts count as touching when they are closer than this fraction of a typical part's size. |
 | `keep_ratio` | A build is kept when it has at least this fraction of the largest build's parts. Builds under 15 parts are always dropped to prevent minifigures pollution. |
 | `min_up_agreement` | How much the parts' up directions (based on studs) must agree, from 0 to 1. Below this value the build uses `(0, 0, 1)` as up. |
-| `keep_orientation` | Sets that keep the orientation from the model file and are not rotated. |
 | `ldraw_library` | Path to the LDraw library. |
 | `lxf2ldr` | Path to the lxf2ldr repository. |
 
@@ -61,5 +59,6 @@ uv run standardize all data/raw_models -c apps/preprocessing/config.toml -o data
 | `-dr`, `--dry-run` | Logs how each model would be split, rotated and scaled, and writes nothing. |
 | `-ss`, `--skip-suspicious` | Skips a model when its kept builds hold less than half of its parts. Skipped models are flagged. |
 | `-ow`, `--overwrite` | Standardizes a model again even if its `.blend` files already exist. |
+| `-ko`, `--keep-orientation` | Keeps the orientation from the model file and skips the stud-based rotation. |
 | `-j`, `--jobs` | Number of worker processes, each with its own Blender. Only for `all`. |
 | `-ll`, `--log-level` | Logging level. |

@@ -11,12 +11,12 @@ with silence():
     import bpy
 
 from blender_utils import scene
-from preprocessing.loader import BlenderLoader, FileExtension
+from preprocessing.loader import FileExtension, Loader
 
 logger = logging.getLogger(__name__)
 
 
-class LDRLoader(BlenderLoader, register=True):
+class LDRLoader(Loader, register=True):
     """Loads LDraw-family files through the ImportLDraw Blender addon."""
 
     ADDON: ClassVar[str] = "io_scene_importldraw"

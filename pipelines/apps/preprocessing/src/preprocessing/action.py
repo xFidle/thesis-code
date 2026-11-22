@@ -48,12 +48,14 @@ class StandardizationPlan:
     to_keep: list[ModelToKeep]
     to_remove: list[LEGOModel]
     cfg: StandardizeConfig
+    keep_orientation: bool
 
     @classmethod
-    def build(cls, cfg: StandardizeConfig, set_id: str, mpd: LEGOModel) -> StandardizationPlan:
+    def build(
+        cls, cfg: StandardizeConfig, set_id: str, mpd: LEGOModel, keep_orientation: bool
+    ) -> StandardizationPlan:
         """Build standarization plan by dividing into submodels and calculating necessary properties."""
         to_keep, to_remove = mpd.divide(cfg.touch_margin, cfg.keep_ratio)
-        keep_orientation = set_id in cfg.keep_orientation
         to_keep_: list[StandardizationPlan.ModelToKeep] = []
         for submodel in sorted(to_keep, key=lambda m: len(m.parts), reverse=True):
             up, agreement = submodel.up
@@ -65,6 +67,7 @@ class StandardizationPlan:
             to_keep=to_keep_,
             to_remove=sorted(to_remove, key=lambda m: len(m.parts), reverse=True),
             cfg=cfg,
+            keep_orientation=keep_orientation,
         )
 
     def submodel_id(self, idx: int) -> str:
@@ -98,7 +101,7 @@ class StandardizationPlan:
             f"({self.kept_parts / self.total_parts:.0%})",
         )
 
-        if self.set_id in self.cfg.keep_orientation:
+        if self.keep_orientation:
             logger.log(level, f"{self.set_id!r} keeps its imported orientation, no rotation applied")
 
         target = tuple(np.round(self.target_location, 2).tolist())
@@ -138,9 +141,9 @@ def _loaded(cfg: SharedConfig, input_file: Path) -> Generator[LEGOModel]:
 
 
 @contextmanager
-def _planned(cfg: SharedConfig, input_file: Path) -> Generator[StandardizationPlan]:
+def _planned(cfg: SharedConfig, input_file: Path, keep_orientation: bool) -> Generator[StandardizationPlan]:
     with _loaded(cfg, input_file) as model:
-        yield StandardizationPlan.build(cfg.standardize_config, input_file.stem, model)
+        yield StandardizationPlan.build(cfg.standardize_config, input_file.stem, model, keep_orientation)
 
 
 def _output_dir(output_dir: Path, blender_version: str) -> Path:
@@ -185,6 +188,7 @@ def _save_build(plan: StandardizationPlan, submodel_index: int, mpd: LEGOModel, 
 class StandardizeFlags:
     skip_suspicious: bool = True
     overwrite: bool = True
+    keep_orientation: bool = False
 
 
 def standardize(cfg: SharedConfig, flags: StandardizeFlags, input_file: Path, output_dir: Path) -> bool:
@@ -202,7 +206,7 @@ def standardize(cfg: SharedConfig, flags: StandardizeFlags, input_file: Path, ou
         return UNFLAGGED
 
     with _loaded(cfg, input_file) as model:
-        plan = StandardizationPlan.build(cfg.standardize_config, set_id, model)
+        plan = StandardizationPlan.build(cfg.standardize_config, set_id, model, flags.keep_orientation)
         if plan.is_suspicious and flags.skip_suspicious:
             logger.warning(f"Skipping standardization for {set_id!r} because 'skip_suspicious' is set")
             return plan.is_suspicious
@@ -219,8 +223,8 @@ def standardize(cfg: SharedConfig, flags: StandardizeFlags, input_file: Path, ou
     return UNFLAGGED
 
 
-def dry_run(cfg: SharedConfig, input_file: Path) -> bool:
+def dry_run(cfg: SharedConfig, flags: StandardizeFlags, input_file: Path) -> bool:
     """Report the same plan without touching the scene. Returns whether the split looked suspicious."""
-    with scoped_logger(logger, "DRY-RUN"), _planned(cfg, input_file) as plan:
+    with scoped_logger(logger, "DRY-RUN"), _planned(cfg, input_file, flags.keep_orientation) as plan:
         plan.report(logging.INFO)
         return UNFLAGGED

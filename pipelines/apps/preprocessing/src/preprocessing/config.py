@@ -52,13 +52,6 @@ class StandardizeConfig(BaseModel):
             If the deviation exceeds this threshold, the standard up vector is used instead.
         """,
     )
-    keep_orientation: frozenset[str] = Field(
-        default=frozenset(),
-        description="""
-            List of models that should always take default orientation taken from loaded model definition.
-            Rotation based on stub direction will not be performed.
-        """,
-    )
     override_margin: dict[str, float] = Field(
         default={},
         description="List of models that should have margin values other than specified earlier.",
