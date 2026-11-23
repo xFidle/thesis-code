@@ -61,7 +61,7 @@ class AccumulatedMetrics:
 
     def as_string(self, classes: list[str]) -> str:
         recalls = " ".join(f"R@{k}={v:.4f}" for k, v in self.recall_at_k.items())
-        base = f"{recalls} MRP={self.mrp:.4f} MAP@R={self.mrp:.4f}"
+        base = f"{recalls} MRP={self.mrp:.4f} MAP@R={self.map_at_r:.4f}"
         misses = "WORST@1=[" + " ".join(w.as_string(classes) for w in self.worst_classes) + "]"
         confused = "CONFUSED=[" + " ".join(p.as_string(classes) for p in self.confused_pairs) + "]"
         return f"{base}\n\t{misses}\n\t{confused}"
