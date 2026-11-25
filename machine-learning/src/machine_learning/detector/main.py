@@ -4,7 +4,8 @@ from typing import Annotated
 
 import typer
 
-from machine_learning.detector.scripts import train_model
+from machine_learning.config import setup_root_logger
+from machine_learning.detector.scripts import baseline, test, train
 
 
 def _setup() -> None:
@@ -13,15 +14,62 @@ def _setup() -> None:
 
 app = typer.Typer(
     name="Detector",
-    help="Interact with YOLO detector - train and validate detector.",
+    help="Interact with YOLO detector - evaluate zero-shot baseline, train and test detector.",
 )
+
+
+@app.callback()
+def main() -> None:
+    pass
+
+
+@app.command(
+    "baseline",
+    help="Evaluate zero-shot YOLO-World on the test split, with every text prompt counted as the single lego set class.",
+)
+def baseline_cmd(
+    config_path: Annotated[
+        Path,
+        typer.Argument(
+            help="File holding the YAML config providing YOLO-World weights, dataset and text prompts.",
+            exists=True,
+            dir_okay=False,
+            file_okay=True,
+        ),
+    ],
+    output: Annotated[
+        Path,
+        typer.Argument(
+            help="Path where config and test metrics should be stored.",
+        ),
+    ],
+    log_level: Annotated[
+        str,
+        typer.Option(
+            "--log-level",
+            "-ll",
+            help="Logging level.",
+        ),
+    ] = "INFO",
+    log_file_outputs: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--log-file-handlers",
+            "-lf",
+            help="File logging handlers.",
+        ),
+    ] = None,
+) -> None:
+    _setup()
+    setup_root_logger(log_level, log_file_outputs)
+    baseline(config_path, output)
 
 
 @app.command(
     "train",
-    help="Train YOLO detector with parameters defined in config file and evaluate it on the test split.",
+    help="Run k-fold cross-validation of YOLO detector over train and val images, use parameters defined in config file and report collected metrics.",
 )
-def train_model_cmd(
+def train_cmd(
     config_path: Annotated[
         Path,
         typer.Argument(
@@ -30,18 +78,75 @@ def train_model_cmd(
             dir_okay=False,
             file_okay=True,
         ),
-    ] = Path("configs/detector/defaults.yaml"),
+    ],
     output: Annotated[
         Path,
-        typer.Option(
-            "--output",
-            "-ou",
-            help="Directory where training run, weights and test metrics should be stored.",
+        typer.Argument(
+            help="Path where fold runs, config and accumulated metrics as csv should be stored.",
         ),
-    ] = Path("results/detector"),
+    ],
+    log_level: Annotated[
+        str,
+        typer.Option(
+            "--log-level",
+            "-ll",
+            help="Logging level.",
+        ),
+    ] = "INFO",
+    log_file_outputs: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--log-file-handlers",
+            "-lf",
+            help="File logging handlers.",
+        ),
+    ] = None,
 ) -> None:
     _setup()
-    train_model(config_path, output)
+    setup_root_logger(log_level, log_file_outputs)
+    train(config_path, output)
+
+
+@app.command(
+    "test",
+    help="Train on train and val images for the median best epoch from cross-validation, evaluate on the test split and save the model.",
+)
+def test_cmd(
+    run_dir: Annotated[
+        Path,
+        typer.Argument(
+            help="Train output directory holding config.yaml and raw.csv.",
+            exists=True,
+            dir_okay=True,
+            file_okay=False,
+        ),
+    ],
+    output: Annotated[
+        Path,
+        typer.Argument(
+            help="Path where model, config and test metrics should be stored.",
+        ),
+    ],
+    log_level: Annotated[
+        str,
+        typer.Option(
+            "--log-level",
+            "-ll",
+            help="Logging level.",
+        ),
+    ] = "INFO",
+    log_file_outputs: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--log-file-handlers",
+            "-lf",
+            help="File logging handlers.",
+        ),
+    ] = None,
+) -> None:
+    _setup()
+    setup_root_logger(log_level, log_file_outputs)
+    test(run_dir, output)
 
 
 if __name__ == "__main__":

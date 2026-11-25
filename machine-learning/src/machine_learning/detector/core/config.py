@@ -11,3 +11,11 @@ class Config(YAMLConfig, frozen=True):
     batch: int
     patience: int
     seed: int
+    n_folds: int
+
+
+class BaselineConfig(YAMLConfig, frozen=True):
+    model: str
+    data: Path
+    imgsz: int
+    prompts: list[str]

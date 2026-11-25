@@ -1,3 +1,5 @@
-from machine_learning.detector.scripts.train_model import train_model
+from machine_learning.detector.scripts.baseline import baseline
+from machine_learning.detector.scripts.test import test
+from machine_learning.detector.scripts.train import train
 
-__all__ = ["train_model"]
+__all__ = ["baseline", "test", "train"]

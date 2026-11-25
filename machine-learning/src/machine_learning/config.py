@@ -21,7 +21,7 @@ class YAMLConfig(BaseModel, frozen=True):
     def save(self, file: Path) -> None:
         file.parent.mkdir(parents=True, exist_ok=True)
         with file.open("w", encoding="utf-8") as f:
-            yaml.safe_dump(self.model_dump(mode="json"), f, sort_keys=False, default_flow_style=None)
+            yaml.safe_dump(self.model_dump(mode="json"), f, sort_keys=False, default_flow_style=False)
 
 
 class _StderrHandler(logging.StreamHandler[TextIO]):

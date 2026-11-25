@@ -1,0 +1,10 @@
+model: yolov8x-worldv2.pt
+data: dataset/yolo/data.yaml
+imgsz: 640
+prompts:
+  - A photo of a fully built LEGO Star Wars set
+  - A photo of an assembled LEGO Star Wars spaceship
+  - A photo of an assembled LEGO Star Wars vehicle or walker
+  - A photo of a built LEGO Star Wars building or playset
+  - A photo of a finished LEGO model standing on a table
+  - A close-up photo of a completed LEGO Star Wars model
