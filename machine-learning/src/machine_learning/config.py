@@ -5,8 +5,11 @@ import sys
 from pathlib import Path
 from typing import Any, Self, TextIO
 
+import torch
 import yaml
 from pydantic import BaseModel
+
+DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 
 
 class YAMLConfig(BaseModel, frozen=True):

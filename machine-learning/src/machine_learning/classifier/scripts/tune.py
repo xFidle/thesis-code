@@ -12,9 +12,9 @@ from machine_learning.classifier.core.metrics import AccumulatedMetrics, save_cv
 from machine_learning.classifier.core.model import EmbeddingModel
 
 
-def tune_hiperparameters(
+def tune(
     config_path: Path,
-    output: Path | None = None,
+    output: Path,
     n_trials: int = 15,
     storage: Path | None = None,
     log_level: str = "INFO",
@@ -47,8 +47,5 @@ def tune_hiperparameters(
         cast(dict[int, list[AccumulatedMetrics]], study.best_trial.user_attrs["cv_metrics"]),
     )
 
-    if output:
-        base = output / "tuning" / config_path.stem
-        base.mkdir(exist_ok=True, parents=True)
-        best_config.save(base / "config.yaml")
-        save_cv_results(base, best_metrics, best_bundle.classes)
+    best_config.save(output / "config.yaml")
+    save_cv_results(output, best_metrics, best_bundle.classes)

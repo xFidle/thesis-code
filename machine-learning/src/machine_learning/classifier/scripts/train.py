@@ -11,9 +11,9 @@ from machine_learning.classifier.core.metrics import save_cv_results
 from machine_learning.classifier.core.model import EmbeddingModel
 
 
-def train_model(
+def train(
     config_path: Path,
-    output: Path | None = None,
+    output: Path,
     log_level: str = "INFO",
     log_file_outputs: list[Path] | None = None,
 ) -> None:
@@ -27,6 +27,6 @@ def train_model(
     model = EmbeddingModel(cfg.model)
     _, cv_metrics = cross_validation(model, cfg.learning, bundle.cv, bundle.classes, rng)
 
-    if output:
-        shutil.copy(config_path, output / "config.yaml")
-        save_cv_results(output, cv_metrics, bundle.classes)
+    output.mkdir(exist_ok=True, parents=True)
+    shutil.copy(config_path, output / "config.yaml")
+    save_cv_results(output, cv_metrics, bundle.classes)

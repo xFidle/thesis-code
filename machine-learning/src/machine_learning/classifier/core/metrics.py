@@ -105,6 +105,11 @@ def aggregated_metrics_df(raw_df: pd.DataFrame) -> pd.DataFrame:
     return aggregated.round(4).rename_axis("metric").reset_index()
 
 
+def best_epochs(metrics_df: pd.DataFrame) -> int:
+    trained = metrics_df[metrics_df["epoch"] > 0]
+    return int(trained.loc[trained.groupby("fold")["mrp"].idxmax(), "epoch"].median())
+
+
 def details_dict(folds: dict[int, list[AccumulatedMetrics]], classes: list[str]) -> dict[str, list[dict[str, Any]]]:
     result: dict[str, list[dict[str, Any]]] = {}
     for fold, epoch, m in _runs(folds):
@@ -121,6 +126,14 @@ def save_cv_results(base: Path, folds: dict[int, list[AccumulatedMetrics]], clas
     raw_df.to_csv(raw_file, index=False)
     aggregated_df.to_csv(aggregated_file, index=False)
     details_file.write_text(json.dumps(details_dict(folds, classes), indent=2))
+
+
+def save_test_results(base: Path, metrics: AccumulatedMetrics, classes: list[str], epochs: int) -> None:
+    scores_file = base / "scores.csv"
+    details_file = base / "details.json"
+    scores_df = pd.DataFrame([{"epochs": epochs, **metrics.scores()}])
+    scores_df.to_csv(scores_file, index=False)
+    details_file.write_text(json.dumps(metrics.details(classes), indent=2))
 
 
 def similarity_matrix(gallery_embeddings: torch.Tensor, query_embeddings: torch.Tensor) -> torch.Tensor:

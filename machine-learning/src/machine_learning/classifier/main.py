@@ -6,7 +6,7 @@ import optuna
 import typer
 from transformers.utils.logging import disable_progress_bar
 
-from machine_learning.classifier.scripts import benchmark_backbone, train_model, tune_hiperparameters, visualize_embeddings
+from machine_learning.classifier.scripts import benchmark, test, train, tune
 from machine_learning.config import setup_root_logger
 
 
@@ -43,23 +43,23 @@ def benchmark_cmd(
             dir_okay=False,
             file_okay=True,
         ),
-    ] = Path("configs/defaults.yaml"),
+    ],
     output: Annotated[
         Path,
         typer.Argument(
             help="Path where generated benchmark metrics should be stored.",
         ),
-    ] = Path("results"),
+    ],
 ) -> None:
     _setup()
-    benchmark_backbone(image, config_path, output)
+    benchmark(image, config_path, output)
 
 
 @app.command(
     "train",
     help="Run training loop in cv manner over classifier model, use parameters defined in config file and report collected metrics.",
 )
-def train_model_cmd(
+def train_cmd(
     config_path: Annotated[
         Path,
         typer.Argument(
@@ -68,15 +68,13 @@ def train_model_cmd(
             dir_okay=False,
             file_okay=True,
         ),
-    ] = Path("configs/defaults.yaml"),
+    ],
     output: Annotated[
-        Path | None,
-        typer.Option(
-            "--output",
-            "-ou",
-            help="Path where accumulated metrics as csv and final model should be stored.",
+        Path,
+        typer.Argument(
+            help="Path where config and accumulated metrics as csv should be stored.",
         ),
-    ] = None,
+    ],
     log_level: Annotated[
         str,
         typer.Option(
@@ -96,14 +94,14 @@ def train_model_cmd(
 ) -> None:
     _setup()
     setup_root_logger(log_level, log_file_outputs)
-    train_model(config_path, output, log_level, log_file_outputs)
+    train(config_path, output, log_level, log_file_outputs)
 
 
 @app.command(
     "tune",
     help="Tune hyperparameters marked with 'suggest' using Optuna, cross-validating each trial, and report the best config with its metrics.",
 )
-def tune_hiperparameters_cmd(
+def tune_cmd(
     config_path: Annotated[
         Path,
         typer.Argument(
@@ -112,15 +110,13 @@ def tune_hiperparameters_cmd(
             dir_okay=False,
             file_okay=True,
         ),
-    ] = Path("configs/defaults.yaml"),
+    ],
     output: Annotated[
-        Path | None,
-        typer.Option(
-            "--output",
-            "-ou",
+        Path,
+        typer.Argument(
             help="Path where best config and its accumulated metrics should be stored.",
         ),
-    ] = None,
+    ],
     n_trials: Annotated[
         int,
         typer.Option(
@@ -158,51 +154,49 @@ def tune_hiperparameters_cmd(
     setup_root_logger(log_level, log_file_outputs)
     optuna.logging.disable_default_handler()
     optuna.logging.enable_propagation()
-    tune_hiperparameters(config_path, output, n_trials, storage, log_level, log_file_outputs)
+    tune(config_path, output, n_trials, storage, log_level, log_file_outputs)
 
 
 @app.command(
-    "visualize",
-    help="Visualize embeddings space using UMAP for a trained model.",
+    "test",
+    help="Train on all data for the median best epoch from cross-validation, evaluate on the test split and save the model.",
 )
-def visualize_cmd(
+def test_cmd(
     run_dir: Annotated[
         Path,
         typer.Argument(
-            help="Results directory holding model.pt, config.yaml and details.json.",
+            help="Train output directory holding config.yaml and raw.csv.",
             exists=True,
             dir_okay=True,
             file_okay=False,
         ),
     ],
-    classes: Annotated[
-        list[str] | None,
-        typer.Option(
-            "--class",
-            "-cl",
-            help="Class to visualize. Repeatable. All classes are plotted when omitted.",
-        ),
-    ] = None,
-    confused: Annotated[
-        bool,
-        typer.Option(
-            "--confused",
-            help="Visualize classes from the most confused pairs stored in details.json.",
-        ),
-    ] = False,
     output: Annotated[
         Path,
-        typer.Option(
-            "--output",
-            "-o",
-            help="Path where generated .png visualization should be stored.",
+        typer.Argument(
+            help="Path where model, config and test metrics should be stored.",
         ),
-    ] = Path("embeddings.png"),
+    ],
+    log_level: Annotated[
+        str,
+        typer.Option(
+            "--log-level",
+            "-ll",
+            help="Logging level.",
+        ),
+    ] = "INFO",
+    log_file_outputs: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--log-file-handlers",
+            "-lf",
+            help="File logging handlers.",
+        ),
+    ] = None,
 ) -> None:
-    if classes and confused:
-        raise typer.BadParameter("--confused and --class are mutually exclusive.")
     _setup()
-    visualize_embeddings(run_dir, classes, confused, output)
+    setup_root_logger(log_level, log_file_outputs)
+    test(run_dir, output)
 
 
 if __name__ == "__main__":

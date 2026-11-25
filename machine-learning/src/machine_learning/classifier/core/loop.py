@@ -25,10 +25,7 @@ from machine_learning.classifier.core.loss import LossConfig, build_loss_fn
 from machine_learning.classifier.core.metrics import AccumulatedMetrics, similarity_matrix
 from machine_learning.classifier.core.model import EmbeddingModel, ModelState
 from machine_learning.classifier.core.optuna import Suggestable
-from machine_learning.config import YAMLConfig
-
-DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
-
+from machine_learning.config import DEVICE, YAMLConfig
 
 logger = logging.getLogger(__name__)
 
@@ -299,12 +296,6 @@ def cross_validation(
 
     model.head.load_state_dict(initial_head)
     return states, result
-
-
-def best_epochs(results: dict[int, list[AccumulatedMetrics]]) -> int:
-    """Takes the epoch with the highest validation MPR in each cross-validation fold and returns the median."""
-    best = [max(range(1, len(metrics)), key=lambda i: metrics[i].mrp) for metrics in results.values()]
-    return int(np.median(best))
 
 
 def final_training(

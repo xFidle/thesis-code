@@ -4,14 +4,14 @@ import pandas as pd
 import torch
 
 from machine_learning.classifier.core.augmentations import eval_tf
-from machine_learning.classifier.core.backbone import build_backbone
+from machine_learning.classifier.core.backbone import TimingsMS
 from machine_learning.classifier.core.config import Config
 from machine_learning.classifier.core.dataset import load_rgb
+from machine_learning.classifier.core.model import EmbeddingModel
+from machine_learning.config import DEVICE
 
-DEVICE = torch.device("cuda") if torch.cuda.is_available() else torch.device("cpu")
 
-
-def benchmark_backbone(
+def benchmark(
     image: Path,
     config_path: Path,
     output: Path,
@@ -20,16 +20,16 @@ def benchmark_backbone(
 ) -> None:
     cfg = Config.load(config_path)
     transform = eval_tf(cfg.augmentations.transformation)
-    backbone = build_backbone(cfg.model.backbone).to(DEVICE).eval()
+    model = EmbeddingModel(cfg.model).to(DEVICE).eval()
     pixels = transform(image=load_rgb(image))["image"].unsqueeze(0).to(DEVICE)
 
     with torch.inference_mode():
         df = pd.DataFrame.from_dict(
             {
-                "backbone": backbone.timings(pixels, warmup, iterations),
+                "backbone": TimingsMS.measure(model.backbone, pixels, warmup, iterations),
+                "model": TimingsMS.measure(model, pixels, warmup, iterations),
             },
             orient="index",
         )
 
-    output.mkdir(exist_ok=True, parents=True)
     df.rename_axis("stage").reset_index().to_csv(output / "timings.csv", index=False)

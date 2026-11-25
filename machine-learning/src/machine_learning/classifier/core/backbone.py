@@ -23,26 +23,27 @@ class TimingsMS:
     std: float
     p95: float
 
+    @classmethod
+    def measure(cls, module: nn.Module, pixels: torch.Tensor, warmup: int, iterations: int) -> TimingsMS:
+        for _ in range(warmup):
+            _ = module(pixels)
+
+        times: list[float] = []
+        for _ in range(iterations):
+            torch.cuda.synchronize()
+            start = time.perf_counter()
+            _ = module(pixels)
+            torch.cuda.synchronize()
+            times.append((time.perf_counter() - start) * 1000)
+        ms = np.asarray(times)
+        return cls(mean=ms.mean(), std=ms.std(ddof=1), median=np.median(ms), p95=np.percentile(ms, 95))
+
 
 class Backbone(nn.Module, ABC):
     out_dim: int
 
     @abstractmethod
     def forward(self, pixels: torch.Tensor) -> torch.Tensor: ...
-
-    def timings(self, pixels: torch.Tensor, warmup: int, iterations: int) -> TimingsMS:
-        for _ in range(warmup):
-            _ = self.forward(pixels)
-
-        times: list[float] = []
-        for _ in range(iterations):
-            torch.cuda.synchronize()
-            start = time.perf_counter()
-            self.forward(pixels)
-            torch.cuda.synchronize()
-            times.append((time.perf_counter() - start) * 1000)
-        ms = np.asarray(times)
-        return TimingsMS(mean=ms.mean(), std=ms.std(ddof=1), median=np.median(ms), p95=np.percentile(ms, 95))
 
 
 type DINOv3Pooling = Literal["cls", "cls_patch_mean"]
