@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-configs=${1:-configs/experiments}
+configs=${1:-configs/selection-experiments}
 output=${2:-results}
 overwrite=${3:-}
 
