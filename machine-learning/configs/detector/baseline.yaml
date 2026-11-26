@@ -1,5 +1,6 @@
+dataset_root: dataset/yolo
 model: yolov8x-worldv2.pt
-data: dataset/yolo/data.yaml
+seed: 67
 imgsz: 640
 prompts:
   - A photo of a fully built LEGO Star Wars set

@@ -1,29 +1,32 @@
+from __future__ import annotations
+
 import shutil
 from pathlib import Path
 
+import numpy as np
 from ultralytics import YOLO
 
 from machine_learning.detector.core.config import Config
-from machine_learning.detector.core.dataset import YOLODataset
-from machine_learning.detector.core.metrics import AggregatedMetrics
+from machine_learning.detector.core.dataset import Splits, YOLODataset
 
 
 def test(run_dir: Path, output: Path) -> None:
     config_file = run_dir / "config.yaml"
     cfg = Config.load(config_file)
-    epochs = round(AggregatedMetrics.load(run_dir / "aggregated.csv").median.epoch)
+    rng = np.random.default_rng(seed=cfg.seed)
 
-    YOLODataset.load(cfg.data).create_final(output)
-    data = str(output / "data.yaml")
+    splits = Splits.random(len(cfg.images), rng, extract_test=True)
+    data = YOLODataset.from_split(cfg.dataset_root, cfg.images, splits, cfg.classes, output)
+
     model = YOLO(cfg.model)
     model.train(  # pyright: ignore[reportUnknownMemberType]
         data=data,
-        epochs=epochs,
+        epochs=cfg.epochs,
         imgsz=cfg.imgsz,
         batch=cfg.batch,
+        patience=cfg.patience,
         seed=cfg.seed,
         project=str(output.resolve()),
-        val=False,
         exist_ok=True,
     )
     model.val(  # pyright: ignore[reportUnknownMemberType]

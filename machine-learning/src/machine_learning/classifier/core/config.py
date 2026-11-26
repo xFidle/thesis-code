@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 from machine_learning.classifier.core.augmentations import AugmentationsConfig
 from machine_learning.classifier.core.dataset import DatasetConfig
 from machine_learning.classifier.core.loop import LearningConfig
