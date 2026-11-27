@@ -37,24 +37,33 @@ dataset:
   real_frac: 0.25
 
 learning:
-  epochs: 10
+  epochs: 20
   batch_size: 256
-  lr: 0.001
+  lr:
+    suggest: {kind: float, name: learning.lr, low: 1.0e-5, high: 3.0e-3, log: true}
+  weight_decay:
+    suggest: {kind: float, name: learning.weight_decay, low: 1.0e-4, high: 1.0e-1, log: true}
   n_workers: 8
   early_stopping_threshold: 3
   loss:
     name: cosface
-    margin: 0.35
-    scale: 64
-    lr: 0.01
+    margin:
+      suggest: {kind: float, name: loss.margin, low: 0.2, high: 0.5}
+    scale:
+      suggest: {kind: float, name: loss.scale, low: 16, high: 64}
+    lr:
+      suggest: {kind: float, name: loss.lr, low: 1.0e-3, high: 1.0e-1, log: true}
 
 model:
   backbone:
     name: dinov3
     checkpoint: facebook/dinov3-vits16-pretrain-lvd1689m
-    pooling: cls_patch_mean
+    pooling:
+      suggest: {kind: categorical, name: backbone.pooling, choices: [cls, cls_patch_mean]}
   head:
     hidden_dims: [1024]
     embedding_dim: 512
-    dropout: 0.1
-    loss_func: ReLU
+    dropout:
+      suggest: {kind: float, name: head.dropout, low: 0.0, high: 0.3}
+    loss_func:
+      suggest: {kind: categorical, name: head.loss_func, choices: [ReLU, GELU]}
