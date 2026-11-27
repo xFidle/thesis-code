@@ -51,9 +51,7 @@ class StandardizationPlan:
     keep_orientation: bool
 
     @classmethod
-    def build(
-        cls, cfg: StandardizeConfig, set_id: str, mpd: LEGOModel, keep_orientation: bool
-    ) -> StandardizationPlan:
+    def build(cls, cfg: StandardizeConfig, set_id: str, mpd: LEGOModel, keep_orientation: bool) -> StandardizationPlan:
         """Build standarization plan by dividing into submodels and calculating necessary properties."""
         to_keep, to_remove = mpd.divide(cfg.touch_margin, cfg.keep_ratio)
         to_keep_: list[StandardizationPlan.ModelToKeep] = []
