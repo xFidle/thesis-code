@@ -1,5 +1,1 @@
-intro/*
-!intro/main.tex
-!intro/refs.bib
-!intro/images/
-indent.log
+intro/build/
