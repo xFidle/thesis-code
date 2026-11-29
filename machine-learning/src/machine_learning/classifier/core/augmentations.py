@@ -7,8 +7,6 @@ import numpy as np
 import torch
 from pydantic import BaseModel
 
-from machine_learning.config import YAMLConfig
-
 type FloatPair = tuple[float, float]
 type IntPair = tuple[int, int]
 
@@ -95,7 +93,7 @@ def rendered_tf(transformation_cfg: TransformationConfig, augmentation_cfg: Rend
     )
 
 
-class AugmentationsConfig(YAMLConfig, frozen=True):
+class AugmentationsConfig(BaseModel, frozen=True):
     transformation: TransformationConfig
     real: RealAugmentationConfig
     rendered: RenderedAugmentationConfig

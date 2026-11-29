@@ -10,9 +10,9 @@ import optuna.artifacts
 import torch
 
 from machine_learning.classifier.core.config import Config
-from machine_learning.classifier.core.dataset import DatasetsBundle, DatasetTransforms
+from machine_learning.classifier.core.dataset import CrossValidationDataset, DatasetTransforms
 from machine_learning.classifier.core.loop import cross_validation
-from machine_learning.classifier.core.metrics import save_cv_results
+from machine_learning.classifier.core.metrics import AccumulatedMetrics, save_cv_results
 from machine_learning.classifier.core.model import EmbeddingModel
 
 
@@ -33,9 +33,21 @@ def tune(
         rng = np.random.default_rng(seed=cfg.seed)
         _ = torch.manual_seed(cfg.seed)  # pyright: ignore[reportUnknownMemberType]
         transforms = DatasetTransforms.from_config(cfg.augmentations)
-        bundle = DatasetsBundle.create(cfg.dataset, transforms, rng)
+
+        assert cfg.cv is not None, "In `tune` mode `cv_dataset` must be set."
+        bundle = CrossValidationDataset.holdout(cfg.cv, transforms, rng)
         model = EmbeddingModel(cfg.model)
-        _, cv_metrics = cross_validation(model, cfg.learning, bundle.cv, bundle.classes, rng)
+
+        best_mrp = float("-inf")
+
+        def report(fold: int, epoch: int, metric: AccumulatedMetrics) -> None:
+            nonlocal best_mrp
+            best_mrp = max(best_mrp, metric.mrp)
+            trial.report(best_mrp, epoch)
+            if trial.should_prune():
+                raise optuna.TrialPruned()
+
+        _, cv_metrics = cross_validation(model, cfg.learning, bundle, rng, report)
         with tempfile.TemporaryDirectory() as tmp:
             save_cv_results(Path(tmp), cv_metrics, bundle.classes)
             artifacts = {
@@ -49,6 +61,7 @@ def tune(
         study_name=config_path.stem,
         storage=f"sqlite:///{storage}" if storage else None,
         direction="maximize",
+        pruner=optuna.pruners.MedianPruner(n_startup_trials=5, n_warmup_steps=3),
         load_if_exists=True,
     )
     study.optimize(eval_function, n_trials=n_trials)

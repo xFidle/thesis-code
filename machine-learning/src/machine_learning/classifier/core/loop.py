@@ -4,8 +4,8 @@ import copy
 import logging
 import time
 from collections import defaultdict
-from collections.abc import Generator, Sequence
-from typing import Self, cast
+from collections.abc import Generator
+from typing import Protocol, Self, cast
 
 import numpy as np
 import torch
@@ -22,12 +22,17 @@ from rich.progress import (
 )
 from torch.utils.data import DataLoader, Sampler, get_worker_info
 
-from machine_learning.classifier.core.dataset import DatasetFinal, DatasetFold, ImageDataset, Sample
+from machine_learning.classifier.core.dataset import (
+    CrossValidationDataset,
+    EvaluationDataset,
+    ImageDataset,
+    Sample,
+)
 from machine_learning.classifier.core.loss import LossConfig, build_loss_fn
 from machine_learning.classifier.core.metrics import AccumulatedMetrics, similarity_matrix
 from machine_learning.classifier.core.model import EmbeddingModel, ModelState
 from machine_learning.classifier.core.optuna import Suggestable
-from machine_learning.config import DEVICE, YAMLConfig
+from machine_learning.config import DEVICE
 
 logger = logging.getLogger(__name__)
 
@@ -50,7 +55,7 @@ class SamplerConfig(BaseModel, frozen=True):
     n_neighbors: Suggestable[int] = 10
 
 
-class LearningConfig(YAMLConfig, frozen=True):
+class LearningConfig(BaseModel, frozen=True):
     epochs: int
     batch_size: int
     n_workers: int
@@ -200,8 +205,16 @@ class _Trainer:
         return float(np.mean(training_losses))
 
 
+class EpochCallback(Protocol):
+    def __call__(self, fold: int, epoch: int, metric: AccumulatedMetrics) -> None: ...
+
+
 def cross_validation(
-    model: EmbeddingModel, learning_cfg: LearningConfig, cv: Sequence[DatasetFold], classes: list[str], rng: np.random.Generator
+    model: EmbeddingModel,
+    learning_cfg: LearningConfig,
+    cv: CrossValidationDataset,
+    rng: np.random.Generator,
+    on_epoch: EpochCallback | None = None,
 ) -> tuple[dict[int, ModelState], dict[int, list[AccumulatedMetrics]]]:
     """
     Runs cross-validation loop on previously prepared dataset.
@@ -214,7 +227,7 @@ def cross_validation(
     result: dict[int, list[AccumulatedMetrics]] = {}
     states: dict[int, ModelState] = {}
 
-    for i, fold in enumerate(cv, start=1):
+    for i, fold in enumerate(cv.folds(), start=1):
         model.head.load_state_dict(initial_head)
         model.eval()
 
@@ -240,7 +253,7 @@ def cross_validation(
         metrics: list[AccumulatedMetrics] = []
         sim = similarity_matrix(gallery_features, val_features)
         baseline = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels)
-        logger.info(f"F{i}: Backbone score:\n\t{baseline.as_string(classes)}")
+        logger.info(f"F{i}: Backbone score:\n\t{baseline.as_string(cv.classes)}")
         metrics.append(baseline)
 
         if learning_cfg.loss.requires_positive_pairs and (sampler_cfg := learning_cfg.sampler) is not None:
@@ -279,9 +292,12 @@ def cross_validation(
                 sim = similarity_matrix(gallery_embeddings, val_embeddings)
                 metric = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, val_labels)
                 logger.info(
-                    f"F{i}: epoch {epoch}/{epochs + 1}:\n\ttime={elapsed:.2f}s loss={loss:.4f}\n\t{metric.as_string(classes)}"
+                    f"F{i}: epoch {epoch}/{epochs + 1}:\n\ttime={elapsed:.2f}s loss={loss:.4f}\n\t{metric.as_string(cv.classes)}"
                 )
                 metrics.append(metric)
+
+                if on_epoch is not None:
+                    on_epoch(i, epoch, metric)
 
                 if metric.mrp > best_mrp:
                     best_mrp = metric.mrp
@@ -301,12 +317,7 @@ def cross_validation(
 
 
 def final_training(
-    model: EmbeddingModel,
-    learning_cfg: LearningConfig,
-    final: DatasetFinal,
-    classes: list[str],
-    rng: np.random.Generator,
-    epochs: int,
+    model: EmbeddingModel, learning_cfg: LearningConfig, eval: EvaluationDataset, rng: np.random.Generator, epochs: int
 ) -> tuple[ModelState, AccumulatedMetrics]:
     """
     Train on the full training set for a fixed number of epochs, then evaluate on the test set.
@@ -316,25 +327,25 @@ def final_training(
     initial_head = copy.deepcopy(model.head.state_dict())
 
     gallery_loader = DataLoader(
-        final.gallery,
+        eval.dataset.gallery,
         batch_size=learning_cfg.batch_size,
         num_workers=learning_cfg.n_workers,
         worker_init_fn=_seed_worker,
     )
 
     if learning_cfg.loss.requires_positive_pairs and (sampler_cfg := learning_cfg.sampler) is not None:
-        sampler = PKSampler(final.train.targets, sampler_cfg, rng)
+        sampler = PKSampler(eval.dataset.train.targets, sampler_cfg, rng)
         if sampler_cfg.hard_frac > 0:
             sampler.set_neighbors(*model.extract_features(gallery_loader, DEVICE))
         train_loader = DataLoader(
-            final.train,
+            eval.dataset.train,
             batch_sampler=sampler,
             num_workers=learning_cfg.n_workers,
             worker_init_fn=_seed_worker,
         )
     else:
         train_loader = DataLoader(
-            final.train,
+            eval.dataset.train,
             shuffle=True,
             batch_size=learning_cfg.batch_size,
             num_workers=learning_cfg.n_workers,
@@ -354,7 +365,7 @@ def final_training(
     final_state = copy.deepcopy(model.head.state_dict())
 
     test_loader = DataLoader(
-        final.test,
+        eval.dataset.test,
         batch_size=learning_cfg.batch_size,
         num_workers=learning_cfg.n_workers,
         worker_init_fn=_seed_worker,
@@ -365,7 +376,7 @@ def final_training(
 
     sim = similarity_matrix(gallery_embeddings, test_embeddings)
     metrics = AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, test_labels)
-    logger.info(f"Final test:\n\t{metrics.as_string(classes)}")
+    logger.info(f"Final test:\n\t{metrics.as_string(eval.classes)}")
 
     model.head.load_state_dict(initial_head)
     return final_state, metrics

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from pydantic import Field
+from pydantic import BaseModel, Field
 
 from machine_learning.config import YAMLConfig
 
 
-class DatasetConfig(YAMLConfig, frozen=True):
+class DatasetConfig(BaseModel, frozen=True):
     dataset_root: Path
     classes: dict[int, str] = Field(default_factory=lambda: {0: "lego_set"})
 
@@ -20,7 +20,7 @@ class DatasetConfig(YAMLConfig, frozen=True):
         return [p for p in (self.dataset_root / "labels").iterdir() if p.is_file()]
 
 
-class Config(DatasetConfig, frozen=True):
+class Config(DatasetConfig, YAMLConfig, frozen=True):
     model: str
     seed: int
     epochs: int
@@ -30,7 +30,7 @@ class Config(DatasetConfig, frozen=True):
     n_folds: int
 
 
-class BaselineConfig(DatasetConfig, frozen=True):
+class BaselineConfig(DatasetConfig, YAMLConfig, frozen=True):
     model: str
     seed: int
     imgsz: int

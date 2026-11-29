@@ -13,7 +13,6 @@ from torch.utils.data import DataLoader
 from machine_learning.classifier.core.backbone import BackboneConfig, build_backbone
 from machine_learning.classifier.core.dataset import Sample
 from machine_learning.classifier.core.optuna import Suggestable
-from machine_learning.config import YAMLConfig
 
 type ModelState = dict[str, Any]
 
@@ -29,7 +28,7 @@ class HeadConfig(BaseModel, frozen=True):
         return mappings[self.loss_func]
 
 
-class ModelConfig(YAMLConfig, frozen=True):
+class ModelConfig(BaseModel, frozen=True):
     backbone: BackboneConfig
     head: HeadConfig
 

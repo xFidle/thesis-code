@@ -3,6 +3,7 @@ from __future__ import annotations
 import random
 from collections.abc import Generator, Sequence
 from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
 from typing import Self
 
@@ -10,21 +11,13 @@ import albumentations as A  # pyright: ignore[reportMissingTypeStubs]
 import cv2
 import numpy as np
 import torch
+from pydantic import BaseModel, field_validator
 from sklearn.model_selection import StratifiedGroupKFold
 from torch.utils.data import Dataset
 
 from machine_learning.classifier.core.augmentations import Augmentations, AugmentationsConfig, eval_tf, real_tf, rendered_tf
-from machine_learning.config import YAMLConfig
 
 type Sample = tuple[torch.Tensor, int]
-
-
-class DatasetConfig(YAMLConfig, frozen=True):
-    n_folds: int
-    real_frac: float
-    real_dataset: Path
-    rendered_dataset: Path
-    test_dataset: Path
 
 
 @dataclass(frozen=True)
@@ -93,6 +86,12 @@ class ImageDataset(Dataset[Sample]):
             transform.reseed(rng, rnd)
 
 
+def mix_datasets(train_idx: list[int], n_real: int, n_rendered: int, rng: np.random.Generator) -> tuple[list[int], list[int]]:
+    real_idx = rng.choice(train_idx, n_real, replace=False).tolist()
+    rendered_idx = rng.choice(np.arange(n_rendered), len(train_idx) - n_real, replace=False).tolist()
+    return real_idx, rendered_idx
+
+
 @dataclass(frozen=True)
 class LabeledFiles:
     """Index of one dataset root, kept apart from transforms so the same files can become train and eval entries."""
@@ -124,6 +123,37 @@ class LabeledFiles:
         return [Entry(self.files[i], self.targets[i], transform) for i in indices]
 
 
+class DatasetConfig(BaseModel):
+    real_frac: float
+    real_dataset: Path
+    rendered_dataset: Path
+
+    @cached_property
+    def real(self) -> LabeledFiles:
+        return LabeledFiles.scan(self.real_dataset)
+
+    @cached_property
+    def rendered(self) -> LabeledFiles:
+        rendered = LabeledFiles.scan(self.rendered_dataset)
+        if self.real.classes != rendered.classes:
+            raise ValueError(
+                f"Number of classes in real and rendered datasets are not equal: {self.real.classes} != {rendered.classes}"
+            )
+        return rendered
+
+
+class CrossValidationConfig(DatasetConfig):
+    n_folds: int
+
+    @field_validator("n_folds")
+    @classmethod
+    def check_n_folds(cls, value: int) -> int:
+        l, h = 3, 10
+        if value not in range(l, h + 1):
+            raise ValueError(f"Number of folds should be in range [{l}, {h}]")
+        return value
+
+
 @dataclass(frozen=True)
 class DatasetFold:
     train: ImageDataset
@@ -132,32 +162,32 @@ class DatasetFold:
 
 
 @dataclass(frozen=True)
-class DatasetFinal:
-    train: ImageDataset
-    gallery: ImageDataset
-    test: ImageDataset
-
-
-@dataclass(frozen=True)
-class DatasetsBundle:
-    """Dataset index, used in training process. Contains all information needed to perform both cross-validation and final training on full dataset."""
+class CrossValidationDataset:
+    """Dataset index, used in training process. Contains all information needed to perform k-fold cross-validation."""
 
     classes: list[str]
     cv: list[DatasetFold]
-    final: DatasetFinal
 
     @classmethod
-    def create(cls, cfg: DatasetConfig, tf: DatasetTransforms, rng: np.random.Generator) -> DatasetsBundle:
+    def create(cls, cfg: CrossValidationConfig, tf: DatasetTransforms, rng: np.random.Generator) -> Self:
         """
         Groups by source and keeps photos from the same page on one side of a split, since near-duplicates would inflate scores.
-        One of the n_folds + 1 groups is the test set, unused by both cross-validation and final training.
-        Validation and test are real-only because real photos are the deployment input.
+        Validation is real-only because real photos are the deployment input.
         """
-        real = LabeledFiles.scan(cfg.real_dataset)
-        rendered = LabeledFiles.scan(cfg.rendered_dataset)
-        test = LabeledFiles.scan(cfg.test_dataset)
-        assert real.classes == rendered.classes, f"{len(real.classes)} [real] != {len(rendered.classes)} [rendered]"
-        assert real.classes == test.classes, f"{len(real.classes)} [real] != {len(test.classes)} [test]"
+        return cls._split(cfg, tf, rng, cfg.n_folds)
+
+    @classmethod
+    def holdout(cls, cfg: CrossValidationConfig, tf: DatasetTransforms, rng: np.random.Generator) -> Self:
+        """
+        Keeps only the first of n_folds folds, giving a single train/validation split for hyperparameter tuning,
+        where running every fold per trial is too expensive. Splitting follows the same grouping rules as create.
+        """
+        return cls._split(cfg, tf, rng, 1)
+
+    @classmethod
+    def _split(cls, cfg: CrossValidationConfig, tf: DatasetTransforms, rng: np.random.Generator, n_kept: int) -> Self:
+        real = cfg.real
+        rendered = cfg.rendered
 
         real_tf = Augmentations(tf.real)
         rendered_tf = Augmentations(tf.rendered)
@@ -167,24 +197,64 @@ class DatasetsBundle:
         sgkf = StratifiedGroupKFold(n_splits=cfg.n_folds, shuffle=True, random_state=int(rng.integers(0, 2**32 - 1)))
         folds = [idx.tolist() for _, idx in sgkf.split(sources, real.targets, groups=sources)]  # pyright: ignore[reportUnknownMemberType]
 
-        def mixed(train_idx: list[int]) -> tuple[ImageDataset, ImageDataset]:
-            n_real = round(len(train_idx) * cfg.real_frac)
-            real_idx = rng.choice(train_idx, n_real, replace=False).tolist()
-            rendered_idx = rng.choice(len(rendered), len(train_idx) - n_real, replace=False).tolist()
-            train = ImageDataset(real.entries(real_idx, real_tf) + rendered.entries(rendered_idx, rendered_tf))
-            gallery = ImageDataset(real.entries(real_idx, eval_tf) + rendered.entries(rendered_idx, eval_tf))
-            return train, gallery
-
         cv: list[DatasetFold] = []
-        for k, val_idx in enumerate(folds):
-            fold_train, fold_gallery = mixed([i for j, fold in enumerate(folds) if j != k for i in fold])
+        for k, val_idx in enumerate(folds[:n_kept]):
+            train_idx = [i for j, fold in enumerate(folds) if j != k for i in fold]
+            real_idx, rendered_idx = mix_datasets(train_idx, round(len(train_idx) * cfg.real_frac), len(rendered), rng)
+            fold_train = ImageDataset(real.entries(real_idx, real_tf) + rendered.entries(rendered_idx, rendered_tf))
+            fold_gallery = ImageDataset(real.entries(real_idx, eval_tf) + rendered.entries(rendered_idx, eval_tf))
             fold_val = ImageDataset(real.entries(val_idx, eval_tf))
             cv.append(DatasetFold(fold_train, fold_gallery, fold_val))
 
-        full_train, full_gallery = mixed([i for fold in folds for i in fold])
-        full_test = ImageDataset(test.entries(np.arange(0, len(test)).tolist(), eval_tf))
-        final = DatasetFinal(full_train, full_gallery, full_test)
-        return cls(classes=real.classes, cv=cv, final=final)
+        return cls(classes=real.classes, cv=cv)
 
     def folds(self) -> Generator[DatasetFold]:
         yield from self.cv
+
+
+class EvaluationConfig(DatasetConfig):
+    test_dataset: Path
+
+    @cached_property
+    def test(self) -> LabeledFiles:
+        test = LabeledFiles.scan(self.test_dataset)
+        if self.real.classes != test.classes:
+            raise ValueError(
+                f"Number of classes in real and test datasets are not equal: {self.real.classes} != {test.classes}"
+            )
+        return test
+
+
+@dataclass(frozen=True)
+class FinalDataset:
+    train: ImageDataset
+    gallery: ImageDataset
+    test: ImageDataset
+
+
+@dataclass(frozen=True)
+class EvaluationDataset:
+    """Dataset index, used for final evaluation. Contains all training data, with no validation split, and test dataset for final evaluation."""
+
+    classes: list[str]
+    dataset: FinalDataset
+
+    @classmethod
+    def create(cls, cfg: EvaluationConfig, tf: DatasetTransforms, rng: np.random.Generator) -> Self:
+        """Create one final dataset used for ultimate evaluation."""
+        real = cfg.real
+        rendered = cfg.rendered
+        test = cfg.test
+
+        real_tf = Augmentations(tf.real)
+        rendered_tf = Augmentations(tf.rendered)
+        eval_tf = Augmentations(tf.eval)
+
+        train_idx = np.arange(0, len(real)).tolist()
+        real_idx, rendered_idx = mix_datasets(train_idx, round(len(train_idx) * cfg.real_frac), len(rendered), rng)
+        train = ImageDataset(real.entries(real_idx, real_tf) + rendered.entries(rendered_idx, rendered_tf))
+        gallery = ImageDataset(real.entries(real_idx, eval_tf) + rendered.entries(rendered_idx, eval_tf))
+        test = ImageDataset(test.entries(np.arange(0, len(test)).tolist(), eval_tf))
+        dataset = FinalDataset(train=train, gallery=gallery, test=test)
+
+        return cls(classes=real.classes, dataset=dataset)
