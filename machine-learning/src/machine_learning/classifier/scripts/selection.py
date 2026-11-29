@@ -13,7 +13,7 @@ from machine_learning.classifier.core.metrics import save_cv_results
 from machine_learning.classifier.core.model import EmbeddingModel
 
 
-def train(
+def selection(
     config_path: Path,
     output: Path,
     log_level: str = "INFO",
@@ -25,7 +25,7 @@ def train(
 
     transforms = DatasetTransforms.from_config(cfg.augmentations)
 
-    assert cfg.cv is not None, "In `train` mode `cv_dataset` must be set."
+    assert cfg.cv is not None, "In `selection` mode `cv_dataset` must be set."
     cv = CrossValidationDataset.create(cfg.cv, transforms, rng)
 
     model = EmbeddingModel(cfg.model)

@@ -20,7 +20,7 @@ class Config(YAMLConfig, frozen=True):
     evaluation: EvaluationConfig | None = Field(default=None, alias="evaluation_dataset")
 
     @model_validator(mode="after")
-    def check_single_dataset(self) -> Self:
-        if (self.cv is None) == (self.evaluation is None):
-            raise ValueError("Exactly one of 'cv_dataset' and 'evaluation_dataset' must be set.")
+    def check_any_dataset(self) -> Self:
+        if self.cv is None and self.evaluation is None:
+            raise ValueError("At least one of 'cv_dataset' and 'evaluation_dataset' must be set.")
         return self

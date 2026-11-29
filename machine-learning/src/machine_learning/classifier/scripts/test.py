@@ -1,39 +1,44 @@
 from __future__ import annotations
 
-import logging
 import shutil
 from pathlib import Path
 
 import numpy as np
-import pandas as pd
 import torch
 
 from machine_learning.classifier.core.config import Config
-from machine_learning.classifier.core.dataset import DatasetTransforms
-from machine_learning.classifier.core.loop import EvaluationDataset, final_training
-from machine_learning.classifier.core.metrics import best_epochs, save_test_results
+from machine_learning.classifier.core.dataset import CrossValidationDataset, DatasetTransforms, EvaluationDataset
+from machine_learning.classifier.core.loop import cross_validation, final_training
+from machine_learning.classifier.core.metrics import best_epochs, raw_metrics_df, save_cv_results, save_test_results
 from machine_learning.classifier.core.model import EmbeddingModel
 
-logger = logging.getLogger(__name__)
 
-
-def test(run_dir: Path, output: Path) -> None:
-    config_file = run_dir / "config.yaml"
-    metrics_file = run_dir / "raw.csv"
-
-    cfg = Config.load(config_file)
-    epochs = best_epochs(pd.read_csv(metrics_file))
-
+def test(
+    config_path: Path,
+    output: Path,
+    log_level: str = "INFO",
+    log_file_outputs: list[Path] | None = None,
+) -> None:
+    cfg = Config.load(config_path)
     rng = np.random.default_rng(seed=cfg.seed)
     _ = torch.manual_seed(cfg.seed)  # pyright: ignore[reportUnknownMemberType]
+
     transforms = DatasetTransforms.from_config(cfg.augmentations)
 
-    assert cfg.evaluation is not None, "In `eval` mode `evalutaion_dataset` must be set."
-    eval = EvaluationDataset.create(cfg.evaluation, transforms, rng)
+    assert cfg.cv is not None, "In `test` mode `cv_dataset` must be set."
+    assert cfg.evaluation is not None, "In `test` mode `evaluation_dataset` must be set."
+    cv = CrossValidationDataset.create(cfg.cv, transforms, rng)
+    evaluation = EvaluationDataset.create(cfg.evaluation, transforms, rng)
 
     model = EmbeddingModel(cfg.model)
-    state, metrics = final_training(model, cfg.learning, eval, rng, epochs)
+    _, cv_metrics = cross_validation(model, cfg.learning, cv, rng)
+    epochs = best_epochs(raw_metrics_df(cv_metrics))
+    state, test_metrics = final_training(model, cfg.learning, evaluation, rng, epochs)
 
+    output.mkdir(exist_ok=True, parents=True)
+    shutil.copy(config_path, output / "config.yaml")
     torch.save(state, output / "model.pt")
-    shutil.copy(config_file, output / "config.yaml")
-    save_test_results(output, metrics, eval.classes, epochs)
+    (output / "cv").mkdir(exist_ok=True)
+    (output / "test").mkdir(exist_ok=True)
+    save_cv_results(output / "cv", cv_metrics, cv.classes)
+    save_test_results(output / "test", test_metrics, evaluation.classes, epochs)

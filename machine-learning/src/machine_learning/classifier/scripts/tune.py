@@ -19,7 +19,7 @@ from machine_learning.classifier.core.model import EmbeddingModel
 def tune(
     config_path: Path,
     output: Path,
-    n_trials: int = 15,
+    n_trials: int = 25,
     storage: Path | None = None,
     log_level: str = "INFO",
     log_file_outputs: list[Path] | None = None,

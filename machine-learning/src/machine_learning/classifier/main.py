@@ -8,7 +8,7 @@ import optuna
 import typer
 from transformers.utils.logging import disable_progress_bar
 
-from machine_learning.classifier.scripts import benchmark, test, train, tune
+from machine_learning.classifier.scripts import benchmark, selection, test, tune
 from machine_learning.config import setup_root_logger
 
 
@@ -19,7 +19,7 @@ def _setup() -> None:
 
 app = typer.Typer(
     name="Classifier",
-    help="Interact with classifier - train, tune and perform evaluations.",
+    help="Interact with classifier - select, tune and perform evaluations.",
 )
 
 
@@ -58,10 +58,10 @@ def benchmark_cmd(
 
 
 @app.command(
-    "train",
+    "selection",
     help="Run training loop in cv manner over classifier model, use parameters defined in config file and report collected metrics.",
 )
-def train_cmd(
+def selection_cmd(
     config_path: Annotated[
         Path,
         typer.Argument(
@@ -96,12 +96,12 @@ def train_cmd(
 ) -> None:
     _setup()
     setup_root_logger(log_level, log_file_outputs)
-    train(config_path, output, log_level, log_file_outputs)
+    selection(config_path, output, log_level, log_file_outputs)
 
 
 @app.command(
     "tune",
-    help="Tune hyperparameters marked with 'suggest' using Optuna, cross-validating each trial, and report the best config with its metrics.",
+    help="Tune hyperparameters marked with 'suggest' using Optuna, evaluating each trial on a single holdout split, and report the best config with its metrics.",
 )
 def tune_cmd(
     config_path: Annotated[
@@ -161,22 +161,22 @@ def tune_cmd(
 
 @app.command(
     "test",
-    help="Train on all data for the median best epoch from cross-validation, evaluate on the test split and save the model.",
+    help="Run full cross-validation to pick the epoch count, then train on all data for the median best epoch, evaluate on the test split and save the model.",
 )
 def test_cmd(
-    run_dir: Annotated[
+    config_path: Annotated[
         Path,
         typer.Argument(
-            help="Train output directory holding config.yaml and raw.csv.",
+            help="File holding the YAML config with both 'cv_dataset' and 'evaluation_dataset' set.",
             exists=True,
-            dir_okay=True,
-            file_okay=False,
+            dir_okay=False,
+            file_okay=True,
         ),
     ],
     output: Annotated[
         Path,
         typer.Argument(
-            help="Path where model, config and test metrics should be stored.",
+            help="Path where model, config, cross-validation and test metrics should be stored.",
         ),
     ],
     log_level: Annotated[
@@ -198,7 +198,7 @@ def test_cmd(
 ) -> None:
     _setup()
     setup_root_logger(log_level, log_file_outputs)
-    test(run_dir, output)
+    test(config_path, output, log_level, log_file_outputs)
 
 
 if __name__ == "__main__":
