@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en">
     <head>
         <meta charset="utf-8" />
         <meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -11,45 +11,7 @@
         <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
         <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap" />
         <style type="text/tailwindcss">
-            @custom-variant dark (&:is(.dark *));
-
             :root {
-              --background: oklch(1 0 0);
-              --foreground: oklch(0.1450 0 0);
-              --card: oklch(0.9950 0 0);
-              --card-foreground: oklch(0.1450 0 0);
-              --popover: oklch(1 0 0);
-              --popover-foreground: oklch(0.1450 0 0);
-              --primary: oklch(0.2050 0 0);
-              --primary-foreground: oklch(0.9850 0 0);
-              --secondary: oklch(0.8700 0 0);
-              --secondary-foreground: oklch(0.1450 0 0);
-              --muted: oklch(0.9500 0 0);
-              --muted-foreground: oklch(0.5560 0 0);
-              --accent: oklch(0.9500 0 0);
-              --accent-foreground: oklch(0.2050 0 0);
-              --destructive: oklch(0.5770 0.2450 27.3250);
-              --destructive-foreground: oklch(1 0 0);
-              --border: oklch(0.9500 0 0);
-              --input: oklch(0.9700 0 0);
-              --ring: oklch(0.7080 0 0);
-              --font-sans: DM Sans, ui-sans-serif, sans-serif, system-ui;
-              --font-serif: ui-serif, Georgia, Cambria, "Times New Roman", Times, serif;
-              --font-mono: Geist Mono, ui-monospace, monospace;
-              --radius: 1rem;
-              --shadow-2xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-              --shadow-xs: 0 1px 3px 0px hsl(0 0% 0% / 0.05);
-              --shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
-              --shadow: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
-              --shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 2px 4px -1px hsl(0 0% 0% / 0.10);
-              --shadow-lg: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 4px 6px -1px hsl(0 0% 0% / 0.10);
-              --shadow-xl: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 8px 10px -1px hsl(0 0% 0% / 0.10);
-              --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
-              --tracking-normal: 0em;
-              --spacing: 0.25rem;
-            }
-
-            .dark {
               --background: oklch(0.2050 0 0);
               --foreground: oklch(0.9850 0 0);
               --card: oklch(0.1650 0 0);
@@ -65,10 +27,15 @@
               --accent: oklch(0.3710 0 0);
               --accent-foreground: oklch(0.9850 0 0);
               --destructive: oklch(0.7040 0.1910 22.2160);
-              --destructive-foreground: oklch(0.9850 0 0);
               --border: oklch(0.2690 0 0);
               --input: oklch(0.2690 0 0);
               --ring: oklch(0.5560 0 0);
+              --font-sans: DM Sans, ui-sans-serif, sans-serif, system-ui;
+              --font-mono: Geist Mono, ui-monospace, monospace;
+              --radius: 0.5rem;
+              --shadow-sm: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 1px 2px -1px hsl(0 0% 0% / 0.10);
+              --shadow-md: 0 1px 3px 0px hsl(0 0% 0% / 0.10), 0 2px 4px -1px hsl(0 0% 0% / 0.10);
+              --shadow-2xl: 0 1px 3px 0px hsl(0 0% 0% / 0.25);
             }
 
             @theme inline {
@@ -87,27 +54,19 @@
               --color-accent: var(--accent);
               --color-accent-foreground: var(--accent-foreground);
               --color-destructive: var(--destructive);
-              --color-destructive-foreground: var(--destructive-foreground);
               --color-border: var(--border);
               --color-input: var(--input);
               --color-ring: var(--ring);
 
               --font-sans: var(--font-sans);
               --font-mono: var(--font-mono);
-              --font-serif: var(--font-serif);
 
               --radius-sm: calc(var(--radius) - 4px);
               --radius-md: calc(var(--radius) - 2px);
-              --radius-lg: var(--radius);
               --radius-xl: calc(var(--radius) + 4px);
 
-              --shadow-2xs: var(--shadow-2xs);
-              --shadow-xs: var(--shadow-xs);
               --shadow-sm: var(--shadow-sm);
-              --shadow: var(--shadow);
               --shadow-md: var(--shadow-md);
-              --shadow-lg: var(--shadow-lg);
-              --shadow-xl: var(--shadow-xl);
               --shadow-2xl: var(--shadow-2xl);
             }
 
@@ -120,7 +79,6 @@
               }
             }
 
-            /* One green tone per submodel, shared by the card border and its corner badge. */
             article[data-submodel="0"] { --submodel: var(--color-green-500); }
             article[data-submodel="1"] { --submodel: var(--color-emerald-300); }
             article[data-submodel="2"] { --submodel: var(--color-lime-400); }
@@ -152,27 +110,30 @@
         <script src="/static/app.js"></script>
     </head>
     <body hx-boost="true"
-          class="min-h-screen bg-background pb-12 font-sans text-foreground">
+          class="min-h-screen pb-12 font-sans">
         <div class="sticky top-0 z-10 shadow-md">
-            <nav class="flex items-center gap-3 border-b border-border bg-card px-4 py-2 text-card-foreground">
+            <nav class="flex items-center gap-3 border-b bg-card px-4 py-2 text-card-foreground">
                 <span class="text-lg font-semibold tracking-wide">COLLECTOR</span>
                 <span id="set-timer"
-                      title="Time spent on this set (red after 2 min)"
+                      title="Time on this set, limit 2:00"
                       class="ml-auto font-mono text-sm text-muted-foreground tabular-nums [&.overtime]:font-semibold [&.overtime]:text-red-500">0:00</span>
-                <span class="text-sm text-muted-foreground">Set <b id="current-set" data-set-id="{{ set_id }}" data-submodels="{{ submodels }}" class="text-foreground">{{ set_id }}</b> · {{ page }}/{{ total }} · <b class="text-foreground">{{ submodels }}</b> submodel{{ "s" if submodels > 1 }}</span>
+                <span class="text-sm text-muted-foreground">{{ page }}/{{ total }} · <b id="current-set" data-set-id="{{ set_id }}" data-submodels="{{ submodels }}" class="text-foreground">{{ submodels }}</b> submodel{{ "s" if submodels > 1 }}</span>
                 <button id="reference"
                         type="button"
                         title="Reference image (p)"
+                        aria-label="Reference image"
                         onclick="openPreview('/reference/{{ set_id }}')"
-                        class="grid size-5 cursor-pointer place-items-center rounded-sm bg-primary/90 text-xs font-bold text-primary-foreground shadow-sm transition hover:bg-primary">?</button>
+                        class="grid size-5 cursor-pointer place-items-center rounded-sm bg-primary/90 text-primary-foreground shadow-sm transition hover:bg-primary"><svg viewBox="0 0 16 16" class="size-3.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" aria-hidden="true"><rect x="1.75" y="2.75" width="12.5" height="10.5" rx="1.5"/><circle cx="5.5" cy="6.25" r="1.25"/><path d="M2 12l4-4 3 3 2-2 3 3"/></svg></button>
             </nav>
-            <header class="flex flex-wrap items-center gap-2 border-b border-border bg-background px-4 py-3">
+            <header class="flex flex-wrap items-center gap-2 border-b bg-background px-4 py-3">
+                <label for="set-id" class="text-sm text-muted-foreground">Set</label>
                 <a id="prev-set"
                    {% if prev %}href="/sets/{{ prev }}"{% else %}aria-disabled="true"{% endif %}
                    title="Previous set (Ctrl+P)"
                    class="rounded-md bg-secondary px-3 py-1 text-secondary-foreground transition hover:bg-accent hover:text-accent-foreground aria-disabled:pointer-events-none aria-disabled:opacity-40">◀</a>
                 <form action="{{ url_for('goto_set') }}">
-                    <input name="set_id"
+                    <input id="set-id"
+                           name="set_id"
                            value="{{ set_id }}"
                            class="w-24 rounded-md border border-input bg-input/50 px-2 py-1 text-foreground focus:border-ring focus:outline-none" />
                 </form>
@@ -185,8 +146,7 @@
                 {% for vendor in vendors %}
                     <label id="filter-{{ vendor }}"
                            hx-preserve="true"
-                           title="Show/hide {{ vendor }} photos"
-                           class="flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-sm text-muted-foreground line-through opacity-50 transition select-none hover:border-ring has-checked:border-ring has-checked:bg-secondary has-checked:text-secondary-foreground has-checked:no-underline has-checked:opacity-100">
+                           class="flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm text-muted-foreground line-through opacity-50 transition select-none hover:border-ring has-checked:border-ring has-checked:bg-secondary has-checked:text-secondary-foreground has-checked:no-underline has-checked:opacity-100">
                         <input id="show-{{ vendor }}" type="checkbox" checked class="sr-only" />
                         {% include "icons/" ~ vendor.lower().split("_") | first ~ ".svg" %}
 
@@ -196,16 +156,14 @@
 
                 <label id="filter-accepted"
                        hx-preserve="true"
-                       title="Show accepted photos only"
-                       class="flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-sm text-muted-foreground opacity-50 transition select-none hover:border-ring has-checked:border-green-500 has-checked:bg-secondary has-checked:text-secondary-foreground has-checked:opacity-100">
+                       class="flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm text-muted-foreground opacity-50 transition select-none hover:border-ring has-checked:border-green-500 has-checked:bg-secondary has-checked:text-secondary-foreground has-checked:opacity-100">
                     <input id="accepted-only" type="checkbox" class="sr-only" />
                     Accepted only
                 </label>
 
                 <label id="filter-yolo"
                        hx-preserve="true"
-                       title="Show YOLO photos only"
-                       class="flex cursor-pointer items-center gap-1.5 rounded-full border border-border px-2.5 py-0.5 text-sm text-muted-foreground opacity-50 transition select-none hover:border-ring has-checked:border-orange-500 has-checked:bg-secondary has-checked:text-secondary-foreground has-checked:opacity-100">
+                       class="flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm text-muted-foreground opacity-50 transition select-none hover:border-ring has-checked:border-orange-500 has-checked:bg-secondary has-checked:text-secondary-foreground has-checked:opacity-100">
                     <input id="yolo-only" type="checkbox" class="sr-only" />
                     YOLO only
                 </label>
@@ -216,12 +174,11 @@
                     <div class="fetch-group group">
                         <button type="button"
                                 popovertarget="fetch-{{ vendor }}"
-                                title="Fetch more photos from {{ vendor }}"
                                 class="[anchor-name:--fetch-{{ vendor }}] flex cursor-pointer items-center gap-1.5 rounded-md bg-secondary px-3 py-1 font-medium text-secondary-foreground transition select-none hover:bg-accent hover:text-accent-foreground"><span class="rounded-sm bg-white p-0.5 group-[.is-running]:hidden">{% include "icons/" ~ vendor.lower().split("_") | first ~ ".svg" %}</span><span class="hidden size-5 animate-spin rounded-full border-2 border-current border-t-transparent group-[.is-running]:inline-block"
-      aria-hidden="true"></span>+ {{ vendor }} <span class="queued-badge hidden rounded-full bg-amber-500/20 px-1.5 text-xs text-amber-400 tabular-nums"></span><span aria-hidden="true">▾</span></button>
+      aria-hidden="true"></span>{{ vendor }} <span class="queued-badge hidden rounded-full bg-amber-500/20 px-1.5 text-xs text-amber-400 tabular-nums"></span><span aria-hidden="true">▾</span></button>
                         <div id="fetch-{{ vendor }}"
                              popover
-                             class="[position-anchor:--fetch-{{ vendor }}] [top:anchor(bottom)] [right:anchor(right)] bottom-auto left-auto m-0 mt-1 flex-col gap-0.5 rounded-md border border-border bg-popover p-1 text-popover-foreground shadow-md open:flex">
+                             class="[position-anchor:--fetch-{{ vendor }}] [top:anchor(bottom)] [right:anchor(right)] bottom-auto left-auto m-0 mt-1 flex-col gap-0.5 rounded-md border bg-popover p-1 text-popover-foreground shadow-md open:flex">
                             {% for fetcher in vendor_fetchers %}
                                 {% with name = fetcher.name, is_exhausted = fetcher.name in exhausted, fetcher_calls = calls[fetcher.name], calls_per_set = fetcher.calls_per_set %}
                                     {% include "templates/fetch_button.html" %}
@@ -238,13 +195,11 @@
                 <a href="/download"
                    hx-boost="false"
                    download
-                   title="Download all accepted photos"
-                   class="rounded-md bg-primary px-3 py-1 text-primary-foreground transition hover:bg-primary/90">⤓ Download All</a>
+                   class="rounded-md bg-primary px-3 py-1 text-primary-foreground transition hover:bg-primary/90">Download accepted</a>
                 <a href="/yolo"
                    hx-boost="false"
                    download
-                   title="Download YOLO dataset"
-                   class="rounded-md bg-orange-500 px-3 py-1 text-white transition hover:bg-orange-500/90">⤓ Download YOLO</a>
+                   class="rounded-md bg-orange-500 px-3 py-1 text-white transition hover:bg-orange-500/90">Download YOLO dataset</a>
             </header>
         </div>
         <main id="grid"
@@ -255,8 +210,8 @@
                 {% endwith %}
             {% endfor %}
         </main>
-        <details class="group border-t border-border [&:not(:has(article))]:hidden">
-            <summary class="flex cursor-pointer list-none items-center gap-1.5 px-4 pt-3 text-sm font-semibold tracking-wide text-muted-foreground uppercase select-none hover:text-foreground">
+        <details class="group border-t [&:not(:has(article))]:hidden">
+            <summary class="flex cursor-pointer list-none items-center gap-1.5 px-4 pt-3 text-sm font-semibold text-muted-foreground select-none hover:text-foreground">
                 <span class="transition group-open:rotate-90">▶</span>Discarded
             </summary>
             <div id="discarded"
@@ -266,16 +221,16 @@
                 {% endfor %}
             </div>
         </details>
-        <footer class="fixed inset-x-0 bottom-0 flex items-center justify-center border-t border-border bg-card px-4 py-2 text-sm text-muted-foreground">
+        <footer class="fixed inset-x-0 bottom-0 flex items-center justify-center border-t bg-card px-4 py-2 text-sm text-muted-foreground">
             <button type="button"
                     commandfor="instructions"
                     command="show-modal"
-                    class="px-3 py-1 transition rounded-md hover:bg-accent hover:text-accent-foreground">Instructions</button>
+                    class="rounded-md px-3 py-1 transition hover:bg-accent hover:text-accent-foreground">Instructions</button>
         </footer>
         <dialog id="instructions"
                 closedby="any"
-                class="m-auto w-full max-w-md rounded-xl border border-border bg-popover p-0 text-popover-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm">
-            <div class="flex items-center justify-between border-b border-border bg-card px-5 py-3 text-card-foreground">
+                class="m-auto w-full max-w-md rounded-xl border bg-popover p-0 text-popover-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+            <div class="flex items-center justify-between border-b bg-card px-5 py-3 text-card-foreground">
                 <h2 class="text-lg font-semibold">Instructions</h2>
                 <button type="button"
                         commandfor="instructions"
@@ -283,61 +238,35 @@
                         aria-label="Close"
                         class="rounded px-2 text-muted-foreground transition hover:text-foreground">✕</button>
             </div>
-            <dl class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 px-5 py-4 [&_dd]:text-muted-foreground [&_kbd]:rounded [&_kbd]:border [&_kbd]:border-border [&_kbd]:bg-muted [&_kbd]:px-1.5 [&_kbd]:py-0.5 [&_kbd]:font-mono [&_kbd]:text-sm [&_kbd]:text-foreground [&_kbd]:shadow-sm">
-                <dt><kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd></dt>
-                <dd>
-                    Navigate
-                </dd>
-                <dt><kbd>←</kbd> <kbd>↓</kbd> <kbd>↑</kbd> <kbd>→</kbd></dt>
-                <dd>
-                    Navigate
-                </dd>
+            <dl class="grid grid-cols-[auto_1fr] items-center gap-x-6 gap-y-3 px-5 py-4 [&_dd]:text-muted-foreground [&_kbd]:rounded [&_kbd]:border [&_kbd]:bg-muted [&_kbd]:px-1.5 [&_kbd]:py-0.5 [&_kbd]:font-mono [&_kbd]:text-sm [&_kbd]:text-foreground [&_kbd]:shadow-sm">
+                <dt class="leading-8"><kbd>h</kbd> <kbd>j</kbd> <kbd>k</kbd> <kbd>l</kbd><br /><kbd>←</kbd> <kbd>↓</kbd> <kbd>↑</kbd> <kbd>→</kbd></dt>
+                <dd>Navigate</dd>
                 <dt><kbd>1</kbd> … <kbd>9</kbd></dt>
-                <dd>
-                    Accept photo as submodel 0 … 8
-                </dd>
+                <dd>Accept photo as submodel 0 … 8</dd>
                 <dt><kbd>r</kbd></dt>
-                <dd>
-                    Reject photo
-                </dd>
+                <dd>Reject photo</dd>
                 <dt><kbd>y</kbd></dt>
-                <dd>
-                    Mark photo for YOLO
-                </dd>
+                <dd>Mark photo for YOLO</dd>
                 <dt><kbd>Esc</kbd></dt>
-                <dd>
-                    Undo decision
-                </dd>
+                <dd>Undo decision</dd>
                 <dt><kbd>p</kbd></dt>
-                <dd>
-                    Reference image
-                </dd>
+                <dd>Reference image</dd>
                 <dt><kbd>f</kbd></dt>
-                <dd>
-                    Queue eBay US, GB, DE fetches for next set
-                </dd>
+                <dd>Queue eBay US, GB, DE fetches for next set</dd>
                 <dt><kbd>Space</kbd></dt>
-                <dd>
-                    Preview full photo
-                </dd>
+                <dd>Preview full photo</dd>
                 <dt><kbd>Ctrl</kbd> + <kbd>P</kbd></dt>
-                <dd>
-                    Previous set
-                </dd>
+                <dd>Previous set</dd>
                 <dt><kbd>Ctrl</kbd> + <kbd>N</kbd></dt>
-                <dd>
-                    Next set
-                </dd>
+                <dd>Next set</dd>
                 <dt><kbd>?</kbd></dt>
-                <dd>
-                    Show this window
-                </dd>
+                <dd>Show this window</dd>
             </dl>
         </dialog>
         <dialog id="preview"
                 closedby="any"
-                class="m-auto max-w-[90vw] overflow-hidden rounded-xl border border-border bg-popover p-0 text-popover-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm">
-            <div class="flex items-center justify-between border-b border-border bg-card px-5 py-3 text-card-foreground">
+                class="m-auto max-w-[90vw] overflow-hidden rounded-xl border bg-popover p-0 text-popover-foreground shadow-2xl backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+            <div class="flex items-center justify-between border-b bg-card px-5 py-3 text-card-foreground">
                 <h2 class="text-lg font-semibold">Preview</h2>
                 <button type="button"
                         commandfor="preview"

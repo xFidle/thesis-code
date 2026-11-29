@@ -1,12 +1,5 @@
-// Loaded once in <head>. hx-boost swaps only <body>, so state here survives navigation between sets;
-// anything that draws into the page re-renders after each swap (see "Re-render hooks" at the bottom).
-
 const currentSetId = () => document.getElementById("current-set")?.dataset.setId;
 
-// ----------------------------------------------------------------------------------------------------
-// Fetch queue: fetches run one at a time in click order, also for sets other than the current one.
-// ----------------------------------------------------------------------------------------------------
-const FETCH_NEXT_FETCHERS = ["EBAY_US", "EBAY_GB", "EBAY_DE"];
 const fetchQueue = { waiting: [], running: null };
 
 function enqueueFetch(setId, fetcher) {
@@ -93,10 +86,6 @@ document.addEventListener("click", (e) => {
   if (button) enqueueFetch(currentSetId(), button.dataset.fetcher);
 });
 
-// ----------------------------------------------------------------------------------------------------
-// Set timer: time spent on the current set, red past the limit.
-// ----------------------------------------------------------------------------------------------------
-const SET_TIMER_LIMIT_SECONDS = 120;
 const setTimer = { setId: null, start: 0 };
 
 function renderSetTimer() {
@@ -107,14 +96,11 @@ function renderSetTimer() {
     Object.assign(setTimer, { setId, start: Date.now() });
   const seconds = Math.floor((Date.now() - setTimer.start) / 1000);
   el.textContent = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-  el.classList.toggle("overtime", seconds > SET_TIMER_LIMIT_SECONDS);
+  el.classList.toggle("overtime", seconds > 120);
 }
 
 setInterval(renderSetTimer, 1000);
 
-// ----------------------------------------------------------------------------------------------------
-// Keyboard shortcuts
-// ----------------------------------------------------------------------------------------------------
 const CARDS = "#grid > article, #discarded > article";
 
 const DECISION_KEYS = {
@@ -194,7 +180,7 @@ document.addEventListener("keydown", (e) => {
     case "f": {
       const nextSetId = document.getElementById("next-set").dataset.setId;
       if (nextSetId)
-        FETCH_NEXT_FETCHERS.forEach((fetcher) =>
+        ["EBAY_US", "EBAY_GB", "EBAY_DE"].forEach((fetcher) =>
           enqueueFetch(nextSetId, fetcher),
         );
       break;
@@ -205,9 +191,6 @@ document.addEventListener("keydown", (e) => {
   e.preventDefault();
 });
 
-// ----------------------------------------------------------------------------------------------------
-// Re-render hooks: after the first load, every htmx swap and back/forward navigation.
-// ----------------------------------------------------------------------------------------------------
 for (const event of [
   "DOMContentLoaded",
   "htmx:afterSettle",
