@@ -29,11 +29,10 @@ augmentations:
     jpeg_p: 0.5
     jpeg_quality: [30, 90]
 
-dataset:
+cv_dataset:
   real_dataset: dataset/real
   rendered_dataset: dataset/render
-  test_dataset: dataset/test
-  n_folds: 4
+  n_folds: 5
   real_frac: 0.25
 
 learning:
@@ -47,10 +46,9 @@ learning:
   early_stopping_threshold: 3
   loss:
     name: cosface
+    scale: 64
     margin:
       suggest: {kind: float, name: loss.margin, low: 0.2, high: 0.5}
-    scale:
-      suggest: {kind: float, name: loss.scale, low: 16, high: 64}
     lr:
       suggest: {kind: float, name: loss.lr, low: 1.0e-3, high: 1.0e-1, log: true}
 
@@ -65,5 +63,4 @@ model:
     embedding_dim: 512
     dropout:
       suggest: {kind: float, name: head.dropout, low: 0.0, high: 0.3}
-    loss_func:
-      suggest: {kind: categorical, name: head.loss_func, choices: [ReLU, GELU]}
+    loss_func: ReLU

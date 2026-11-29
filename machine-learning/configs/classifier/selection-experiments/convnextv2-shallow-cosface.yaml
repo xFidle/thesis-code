@@ -29,10 +29,9 @@ augmentations:
     jpeg_p: 0.5
     jpeg_quality: [30, 90]
 
-dataset:
+cv_dataset:
   real_dataset: dataset/real
   rendered_dataset: dataset/render
-  test_dataset: dataset/test
   n_folds: 4
   real_frac: 0.25
 
