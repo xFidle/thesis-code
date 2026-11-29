@@ -44,7 +44,7 @@ learning:
   loss:
     name: triplet
     margin: 0.2
-    mining: semihard
+    mining: hard
   sampler:
     classes_per_batch: 64
     images_per_class: 4
