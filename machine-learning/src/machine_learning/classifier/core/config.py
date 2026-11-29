@@ -5,7 +5,7 @@ from typing import Self
 from pydantic import Field, model_validator
 
 from machine_learning.classifier.core.augmentations import AugmentationsConfig
-from machine_learning.classifier.core.dataset import CrossValidationDataset, EvaluationConfig
+from machine_learning.classifier.core.dataset import CrossValidationConfig, EvaluationConfig
 from machine_learning.classifier.core.loop import LearningConfig
 from machine_learning.classifier.core.model import ModelConfig
 from machine_learning.config import YAMLConfig
@@ -16,7 +16,7 @@ class Config(YAMLConfig, frozen=True):
     augmentations: AugmentationsConfig
     learning: LearningConfig
     model: ModelConfig
-    cv: CrossValidationDataset | None = Field(default=None, alias="cv_dataset")
+    cv: CrossValidationConfig | None = Field(default=None, alias="cv_dataset")
     evaluation: EvaluationConfig | None = Field(default=None, alias="evaluation_dataset")
 
     @model_validator(mode="after")
