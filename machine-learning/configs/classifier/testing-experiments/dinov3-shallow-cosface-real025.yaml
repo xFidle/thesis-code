@@ -1,0 +1,67 @@
+# Best Optuna trial #13 (study dinov3-shallow-cosface, holdout MRP 0.9438), real_frac=0.25
+seed: 67
+
+augmentations:
+  transformation:
+    size: 256
+    mean: [0.485, 0.456, 0.406]
+    std: [0.229, 0.224, 0.225]
+  real:
+    crop_scale: [0.8, 1.0]
+    crop_ratio: [0.9, 1.1]
+    flip_p: 0.5
+    brightness: [0.8, 1.2]
+    contrast: [0.8, 1.2]
+    saturation: [0.8, 1.2]
+    hue: [-0.02, 0.02]
+  rendered:
+    crop_scale: [0.6, 1.0]
+    crop_ratio: [0.75, 1.3333]
+    flip_p: 0.5
+    brightness: [0.6, 1.4]
+    contrast: [0.6, 1.4]
+    saturation: [0.6, 1.4]
+    hue: [-0.05, 0.05]
+    blur_p: 0.5
+    blur_limit: [3, 7]
+    defocus_radius: [3, 10]
+    noise_p: 0.5
+    noise_std: [0.01, 0.04]
+    jpeg_p: 0.5
+    jpeg_quality: [30, 90]
+
+cv_dataset:
+  real_dataset: dataset/real
+  rendered_dataset: dataset/render
+  n_folds: 5
+  real_frac: 0.25
+
+evaluation_dataset:
+  real_dataset: dataset/real
+  rendered_dataset: dataset/render
+  test_dataset: dataset/test
+  real_frac: 0.25
+
+learning:
+  epochs: 20
+  batch_size: 256
+  lr: 0.0011477544316095152
+  weight_decay: 0.0018705679973152493
+  n_workers: 8
+  early_stopping_threshold: 3
+  loss:
+    name: cosface
+    scale: 64
+    margin: 0.47112565093172526
+    lr: 0.034551413680791725
+
+model:
+  backbone:
+    name: dinov3
+    checkpoint: facebook/dinov3-vits16-pretrain-lvd1689m
+    pooling: cls
+  head:
+    hidden_dims: [1024]
+    embedding_dim: 512
+    dropout: 0.04147640628784723
+    loss_func: ReLU
