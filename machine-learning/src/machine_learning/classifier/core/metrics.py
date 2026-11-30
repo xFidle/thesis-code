@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Self, cast
+from typing import Any, Literal, Self, cast
 
 import pandas as pd
 import torch
@@ -92,6 +92,28 @@ class AccumulatedMetrics:
         )
 
 
+@dataclass(frozen=True)
+class GalleryResult:
+    name: Literal["real", "rendered", "all"]
+    size: int
+    metrics: AccumulatedMetrics
+
+    @classmethod
+    def from_embeddings(
+        cls,
+        name: Literal["real", "rendered", "all"],
+        gallery_embeddings: torch.Tensor,
+        gallery_labels: torch.Tensor,
+        query_embeddings: torch.Tensor,
+        query_labels: torch.Tensor,
+    ) -> Self:
+        sim = similarity_matrix(gallery_embeddings, query_embeddings)
+        return cls(name, len(gallery_labels), AccumulatedMetrics.from_sim_matrix(sim, gallery_labels, query_labels))
+
+    def as_dict(self) -> dict[str, Any]:
+        return {"gallery": self.name, "size": self.size, **self.metrics.scores()}
+
+
 def _runs(folds: dict[int, list[AccumulatedMetrics]]) -> list[tuple[str, int, AccumulatedMetrics]]:
     return [(str(fold), epoch, m) for fold, metrics in folds.items() for epoch, m in enumerate(metrics)]
 
@@ -136,6 +158,12 @@ def save_test_results(base: Path, metrics: AccumulatedMetrics, classes: list[str
     scores_df = pd.DataFrame([{"epochs": epochs, **metrics.scores()}])
     scores_df.to_csv(scores_file, index=False)
     details_file.write_text(json.dumps(metrics.details(classes), indent=2))
+
+
+def save_gallery_results(base: Path, results: list[GalleryResult], classes: list[str]) -> None:
+    scores_files = base / "scores.csv"
+    scores_df = pd.DataFrame([r.as_dict() for r in results])
+    scores_df.to_csv(scores_files, index=False)
 
 
 def similarity_matrix(gallery_embeddings: torch.Tensor, query_embeddings: torch.Tensor) -> torch.Tensor:

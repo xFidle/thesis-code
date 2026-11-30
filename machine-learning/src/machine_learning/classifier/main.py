@@ -8,7 +8,7 @@ import optuna
 import typer
 from transformers.utils.logging import disable_progress_bar
 
-from machine_learning.classifier.scripts import benchmark, selection, test, tune
+from machine_learning.classifier.scripts import benchmark, gallery, selection, test, tune
 from machine_learning.config import setup_root_logger
 
 
@@ -199,6 +199,31 @@ def test_cmd(
     _setup()
     setup_root_logger(log_level, log_file_outputs)
     test(config_path, output, log_level, log_file_outputs)
+
+
+@app.command(
+    "gallery",
+    help="Score the head saved by a `test` run on the test split against different galleries: real, rendered and all.",
+)
+def gallery_cmd(
+    run: Annotated[
+        Path,
+        typer.Argument(
+            help="Output directory of a `test` run, holding config.yaml and model.pt.",
+            exists=True,
+            dir_okay=True,
+            file_okay=False,
+        ),
+    ],
+    output: Annotated[
+        Path,
+        typer.Argument(
+            help="Path gallery scores should be stored.",
+        ),
+    ],
+) -> None:
+    _setup()
+    gallery(run, output)
 
 
 if __name__ == "__main__":
