@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 
 import optuna
 import typer
@@ -52,9 +52,17 @@ def benchmark_cmd(
             help="Path where generated benchmark metrics should be stored.",
         ),
     ],
+    device: Annotated[
+        Literal["cpu", "cuda"],
+        typer.Option(
+            "--device",
+            "-d",
+            help="Device the model runs on during the measurement.",
+        ),
+    ] = "cpu",
 ) -> None:
     _setup()
-    benchmark(image, config_path, output)
+    benchmark(image, config_path, output, device)
 
 
 @app.command(

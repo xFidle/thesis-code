@@ -167,7 +167,7 @@ def save_gallery_results(base: Path, results: list[GalleryResult], classes: list
 
 
 def similarity_matrix(gallery_embeddings: torch.Tensor, query_embeddings: torch.Tensor) -> torch.Tensor:
-    """Cosine similarity matrix with shape (n_query, n_gallery). Inputs are normalized."""
+    """Cosine similarity matrix with shape (n_query, n_gallery)."""
     gallery_embeddings = F.normalize(gallery_embeddings, dim=1)
     query_embeddings = F.normalize(query_embeddings, dim=1)
     sim = query_embeddings @ gallery_embeddings.T
