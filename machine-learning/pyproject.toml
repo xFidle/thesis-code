@@ -63,14 +63,6 @@ conflicts = [
     ],
 ]
 
-[project.scripts]
-classifier = "machine_learning.classifier.main:app"
-detector = "machine_learning.detector.main:app"
-
-[build-system]
-requires = ["hatchling"]
-
-build-backend = "hatchling.build"
 [[tool.uv.index]]
 name = "rocm"
 url = "https://stable.repo.amd.com/rocm/whl-next/"
@@ -84,11 +76,23 @@ explicit = true
 torch = [{ index = "rocm", group = "amd" }, { index = "pypi", group = "nvidia" }]
 torchvision = [{ index = "rocm", group = "amd" }, { index = "pypi", group = "nvidia" }]
 
+[project.scripts]
+classifier = "machine_learning.classifier.main:app"
+detector = "machine_learning.detector.main:app"
+
+[build-system]
+requires = ["hatchling"]
+
+build-backend = "hatchling.build"
+
 [tool.basedpyright]
 pythonVersion = "3.14"
 typeCheckingMode = "strict"
 reportUnusedImport = "none"
+venvPath = "."
+venv = ".venv"
 
 [tool.ruff]
 line-length = 128
 indent-width = 4
+target-version = "py314"

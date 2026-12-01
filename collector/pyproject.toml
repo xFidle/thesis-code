@@ -59,6 +59,15 @@ conflicts = [
 name = "rocm"
 url = "https://stable.repo.amd.com/rocm/whl-next/"
 
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "rocm", group = "amd" }, { index = "pypi", group = "nvidia" }]
+torchvision = [{ index = "rocm", group = "amd" }, { index = "pypi", group = "nvidia" }]
+
 [project.scripts]
 collector = "collector.main:main"
 
