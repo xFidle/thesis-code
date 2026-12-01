@@ -35,9 +35,21 @@ def test(
     epochs = best_epochs(raw_metrics_df(cv_metrics))
     state, test_metrics = final_training(model, cfg.learning, evaluation, rng, epochs)
 
-    output.mkdir(exist_ok=True, parents=True)
+    model.head.load_state_dict(state)
+    model.eval()
+
+    pixels, _ = evaluation.dataset.test[0]
+    pixels = pixels.unsqueeze(0).to(next(model.parameters()).device)
+    torch.onnx.export(  # pyright: ignore[reportUnknownMemberType]
+        model,
+        (pixels,),
+        output / "model.onnx",
+        input_names=["pixels"],
+        output_names=["embedding"],
+        dynamic_axes={"pixels": {0: "batch"}, "embedding": {0: "batch"}},
+    )
+
     shutil.copy(config_path, output / "config.yaml")
-    torch.save(state, output / "model.pt")
     (output / "cv").mkdir(exist_ok=True)
     (output / "test").mkdir(exist_ok=True)
     save_cv_results(output / "cv", cv_metrics, cv.classes)
