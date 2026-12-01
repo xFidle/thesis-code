@@ -1,0 +1,61 @@
+{
+  "worst@1": [
+    {
+      "class": "7262_0",
+      "recall": 0.0,
+      "count": 3
+    },
+    {
+      "class": "4482_1",
+      "recall": 0.0,
+      "count": 2
+    },
+    {
+      "class": "7139_1",
+      "recall": 0.0,
+      "count": 2
+    },
+    {
+      "class": "7142_0",
+      "recall": 0.0,
+      "count": 2
+    },
+    {
+      "class": "7283_0",
+      "recall": 0.0,
+      "count": 2
+    }
+  ],
+  "confused": [
+    {
+      "true": "8095_0",
+      "predicted": "7656",
+      "count": 8,
+      "rate": 0.4706
+    },
+    {
+      "true": "7656",
+      "predicted": "8095_0",
+      "count": 6,
+      "rate": 0.3
+    },
+    {
+      "true": "6212",
+      "predicted": "7140_0",
+      "count": 4,
+      "rate": 0.2105
+    },
+    {
+      "true": "7660_0",
+      "predicted": "7877_0",
+      "count": 3,
+      "rate": 0.5
+    },
+    {
+      "true": "7146",
+      "predicted": "7263",
+      "count": 3,
+      "rate": 0.3333
+    }
+  ]
+}
