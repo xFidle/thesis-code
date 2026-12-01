@@ -10,6 +10,9 @@ dependencies = [
     "albumentations>=2.0.8",
     "matplotlib>=3.11.2",
     "numpy>=2.4.6",
+    "onnx>=1.23.2",
+    "onnxruntime>=1.32.0",
+    "onnxscript>=0.7.2",
     "opencv-python>=5.0.0.93",
     "optuna>=5.1.0",
     "pandas>=3.1.1",
@@ -71,6 +74,15 @@ build-backend = "hatchling.build"
 [[tool.uv.index]]
 name = "rocm"
 url = "https://stable.repo.amd.com/rocm/whl-next/"
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
+explicit = true
+
+[tool.uv.sources]
+torch = [{ index = "rocm", group = "amd" }, { index = "pypi", group = "nvidia" }]
+torchvision = [{ index = "rocm", group = "amd" }, { index = "pypi", group = "nvidia" }]
 
 [tool.basedpyright]
 pythonVersion = "3.14"

@@ -8,5 +8,5 @@ for run in "$runs"/*/; do
     [[ "${dir##*/}" == "logs" ]] && continue
     [[ -d "$dir/gallery" && -z "$overwrite" ]] && continue
     mkdir -p "$dir/gallery"
-    uv run gallery "$dir" "$dir/gallery"
+    uv run classifier gallery "$dir" "$dir/gallery"
 done

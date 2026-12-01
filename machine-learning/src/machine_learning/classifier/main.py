@@ -62,7 +62,7 @@ def benchmark_cmd(
     ] = "cpu",
 ) -> None:
     _setup()
-    benchmark(image, config_path, output, device)
+    benchmark(image, config_path, output)
 
 
 @app.command(

@@ -2,8 +2,8 @@
 set -euo pipefail
 
 img=${1:-dataset/test/4475/0002.jpg}
-configs=${2:-configs/experiments}
-output=${3:-results}
+configs=${2:-configs/classifier/experiments}
+output=${3:-results/classifier}
 overwrite=${4:-}
 
 declare -A checkpoints

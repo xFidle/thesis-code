@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import time
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Annotated, Literal
+from typing import Annotated, Any, Literal
 
 import numpy as np
 import torch
@@ -24,19 +25,19 @@ class TimingsMS:
     p95: float
 
     @classmethod
-    def measure(cls, module: nn.Module, pixels: torch.Tensor, warmup: int, iterations: int) -> TimingsMS:
+    def measure(cls, inference: Callable[[torch.Tensor], Any], pixels: torch.Tensor, warmup: int, iterations: int) -> TimingsMS:
         def sync() -> None:
             if pixels.is_cuda:
                 torch.cuda.synchronize(pixels.device)
 
         for _ in range(warmup):
-            _ = module(pixels)
+            inference(pixels)
 
         times: list[float] = []
         for _ in range(iterations):
             sync()
             start = time.perf_counter()
-            _ = module(pixels)
+            inference(pixels)
             sync()
             times.append((time.perf_counter() - start) * 1000)
         ms = np.asarray(times)
