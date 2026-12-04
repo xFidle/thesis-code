@@ -1,0 +1,14 @@
+__pycache__
+.venv
+.vscode
+.ruff_cache
+.pytest_cache
+.mypy_cache
+.env
+
+uploads/
+dataset/
+
+*.pt
+*.onnx
+*.onnx.data
