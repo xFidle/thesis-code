@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import uuid
 from dataclasses import dataclass
 
 import numpy as np
@@ -56,4 +57,4 @@ class PredictionService:
 
     async def save_upload(self, session: AsyncSession, image: bytes, ext: str, embedding: Embedding) -> None:
         key = await self.storage.put(image, ext)
-        session.add(ImageEmbedding(label=None, source=Source.UPLOADED, uri=key, embedding=embedding))
+        session.add(ImageEmbedding(id=uuid.uuid4(), label=None, source=Source.UPLOADED, uri=key, embedding=embedding))

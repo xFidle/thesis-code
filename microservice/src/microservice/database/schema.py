@@ -7,7 +7,7 @@ from enum import StrEnum
 import numpy as np
 import numpy.typing as npt
 from pgvector.sqlalchemy import Vector  # pyright: ignore[reportMissingTypeStubs]
-from sqlalchemy import DateTime, Enum, ForeignKey, Identity, String, Uuid
+from sqlalchemy import DateTime, Enum, ForeignKey, String, Uuid
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
@@ -24,7 +24,7 @@ class Base(DeclarativeBase):
 class ImageEmbedding(Base):
     __tablename__ = "images"
 
-    id: Mapped[int] = mapped_column(Identity(), primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     label: Mapped[str | None]
     source: Mapped[Source] = mapped_column(Enum(Source))
     uri: Mapped[str] = mapped_column(unique=True)
@@ -34,7 +34,7 @@ class ImageEmbedding(Base):
 class Installation(Base):
     __tablename__ = "installations"
 
-    id: Mapped[uuid.UUID] = mapped_column(primary_key=True)
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
