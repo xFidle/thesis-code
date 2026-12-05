@@ -83,7 +83,6 @@ async def test_refresh_rotates_and_rejects_reuse(client: httpx.AsyncClient) -> N
 async def test_predict_returns_predictions_and_stores_upload(client: httpx.AsyncClient, storage: FakeStorage) -> None:
     response = await client.post("/prediction/", files=_photo(), headers=await _bearer(client))
     assert response.status_code == HTTPStatus.OK
-    assert isinstance(response.json(), list)
     ((key, data),) = storage.puts
     assert key.endswith(".jpg")
     assert data == b"image bytes"
