@@ -7,10 +7,11 @@ from typing import Annotated, Literal
 
 import numpy as np
 import numpy.typing as npt
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
+from microservice.auth import current_installation
 from microservice.db import ImageEmbedding, Source, nearest_set
 from microservice.model import InvalidImageError
 from microservice.storage import Storage
@@ -33,7 +34,7 @@ async def health() -> Health:
     return Health(status="ok")
 
 
-@router.post("/predict")
+@router.post("/predict", dependencies=[Depends(current_installation)])
 async def predict(
     request: Request, photo: UploadFile, background: BackgroundTasks, k: Annotated[int, Query(ge=1)] = 5
 ) -> list[Prediction]:

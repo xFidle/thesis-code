@@ -35,7 +35,7 @@ def scan(root: Path) -> list[DatasetImage]:
 
 
 async def ingest(root: Path, source: Source, batch_size: int) -> None:
-    settings = Settings()
+    settings = Settings()  # pyright: ignore[reportCallIssue]
     engine = create_async_engine(settings.postgres_url)
     await init_db(engine)
     model = EmbeddingModel.load(settings.onnx_model_uri, TransformationConfig())
