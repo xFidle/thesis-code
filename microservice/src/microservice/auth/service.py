@@ -10,7 +10,7 @@ from typing import Self
 import jwt
 from pydantic import SecretStr
 from sqlalchemy import select, update
-from sqlalchemy.ext.asyncio import AsyncSession
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from microservice.database import Installation, RefreshToken
 from microservice.settings import Settings
@@ -66,44 +66,47 @@ class TokenIssuer:
 @dataclass(frozen=True)
 class JWTAuthService:
     issuer: TokenIssuer
+    sessions: async_sessionmaker[AsyncSession]
 
     @classmethod
-    def from_settings(cls, s: Settings) -> Self:
-        return cls(TokenIssuer.from_settings(s))
+    def from_settings(cls, s: Settings, sessions: async_sessionmaker[AsyncSession]) -> Self:
+        return cls(TokenIssuer.from_settings(s), sessions)
 
-    async def register(self, session: AsyncSession, timestamp: datetime) -> TokenBundle:
+    async def register(self, timestamp: datetime) -> TokenBundle:
         installation = Installation(id=uuid.uuid4(), created_at=timestamp)
         bundle = self.issuer.issue(installation.id, timestamp)
-        session.add_all([installation, bundle.refresh_token])
+        async with self.sessions() as session, session.begin():
+            session.add_all([installation, bundle.refresh_token])
         return bundle
 
-    async def refresh(self, session: AsyncSession, refresh_token: str, timestamp: datetime) -> TokenBundle | None:
-        stmt = (
-            select(RefreshToken)
-            .where(RefreshToken.token_hash == _sha256(refresh_token), RefreshToken.revoked_at.is_(None))
-            .with_for_update()
-        )
-        token = await session.scalar(stmt)
-        if token is None:
-            return None
-
-        if token.rotated_at is not None:
-            # Revoke all tokens assigned to given `installation_id` if rotated token is used.
-            revoke_stmt = (
-                update(RefreshToken)
-                .where(RefreshToken.installation_id == token.installation_id, RefreshToken.revoked_at.is_(None))
-                .values(revoked_at=timestamp)
+    async def refresh(self, refresh_token: str, timestamp: datetime) -> TokenBundle | None:
+        async with self.sessions() as session, session.begin():
+            stmt = (
+                select(RefreshToken)
+                .where(RefreshToken.token_hash == _sha256(refresh_token), RefreshToken.revoked_at.is_(None))
+                .with_for_update()
             )
-            await session.execute(revoke_stmt)
-            return None
+            token = await session.scalar(stmt)
+            if token is None:
+                return None
 
-        if token.expires_at <= timestamp:
-            return None
+            if token.rotated_at is not None:
+                # Revoke all tokens assigned to given `installation_id` if rotated token is used.
+                revoke_stmt = (
+                    update(RefreshToken)
+                    .where(RefreshToken.installation_id == token.installation_id, RefreshToken.revoked_at.is_(None))
+                    .values(revoked_at=timestamp)
+                )
+                await session.execute(revoke_stmt)
+                return None
 
-        token.rotated_at = timestamp
-        bundle = self.issuer.issue(token.installation_id, timestamp)
-        session.add(bundle.refresh_token)
-        return bundle
+            if token.expires_at <= timestamp:
+                return None
+
+            token.rotated_at = timestamp
+            bundle = self.issuer.issue(token.installation_id, timestamp)
+            session.add(bundle.refresh_token)
+            return bundle
 
     def verify(self, access_token: str) -> uuid.UUID | None:
         return self.issuer.verify(access_token)

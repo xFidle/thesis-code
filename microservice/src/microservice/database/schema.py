@@ -21,16 +21,6 @@ class Base(DeclarativeBase):
     pass
 
 
-class ImageEmbedding(Base):
-    __tablename__ = "images"
-
-    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
-    label: Mapped[str | None]
-    source: Mapped[Source] = mapped_column(Enum(Source))
-    uri: Mapped[str] = mapped_column(unique=True)
-    embedding: Mapped[npt.NDArray[np.float32]] = mapped_column(Vector(512))
-
-
 class Installation(Base):
     __tablename__ = "installations"
 
@@ -48,3 +38,14 @@ class RefreshToken(Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     rotated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class ImageEmbedding(Base):
+    __tablename__ = "images"
+
+    id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
+    installation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(Installation.id), index=True)
+    label: Mapped[str | None]
+    source: Mapped[Source] = mapped_column(Enum(Source))
+    uri: Mapped[str] = mapped_column(unique=True)
+    embedding: Mapped[npt.NDArray[np.float32]] = mapped_column(Vector(512))

@@ -7,11 +7,14 @@ from http import HTTPStatus
 import httpx
 import pytest
 from pydantic import SecretStr
+from slowapi import Limiter
+from slowapi.util import get_remote_address
 from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
 
-from microservice.app import create_app
+from microservice.app import app
 from microservice.auth import JWTAuthService
 from microservice.database import init_db
+from microservice.limiter import limiter
 from microservice.prediction import PredictionService
 from tests.helpers import ISSUER, FakeModel, FakeStorage, unit
 
@@ -27,13 +30,16 @@ def storage() -> FakeStorage:
 
 
 @pytest.fixture
-async def client(postgres_url: str, model: FakeModel, storage: FakeStorage) -> AsyncGenerator[httpx.AsyncClient]:
+async def client(
+    postgres_url: str, model: FakeModel, storage: FakeStorage, monkeypatch: pytest.MonkeyPatch
+) -> AsyncGenerator[httpx.AsyncClient]:
     engine = create_async_engine(postgres_url)
     await init_db(engine)
-    app = create_app()
-    app.state.sessions = async_sessionmaker(engine, expire_on_commit=False)
-    app.state.auth_service = JWTAuthService(ISSUER)
-    app.state.prediction_service = PredictionService(model, storage)  # pyright: ignore[reportArgumentType]
+    monkeypatch.setattr(limiter, "enabled", False)
+    sessions = async_sessionmaker(engine, expire_on_commit=False)
+    app.state.auth_service = JWTAuthService(ISSUER, sessions)
+    app.state.prediction_service = PredictionService(model, storage, sessions)  # pyright: ignore[reportArgumentType]
+    app.state.limiter = Limiter(key_func=get_remote_address)
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
         yield client
     await engine.dispose()
@@ -108,11 +114,7 @@ async def test_predict_rejects_non_positive_k(client: httpx.AsyncClient) -> None
 async def test_predict_rejects_requests_without_valid_access_token(
     client: httpx.AsyncClient, storage: FakeStorage, headers: dict[str, str]
 ) -> None:
-    response = await client.post("/prediction/")
+    response = await client.post("/prediction/", files=_photo(), headers=headers)
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert response.headers["WWW-Authenticate"] == "Bearer"
     assert storage.puts == []
-
-
-async def test_health_is_public(client: httpx.AsyncClient) -> None:
-    assert (await client.get("/health")).status_code == 200

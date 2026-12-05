@@ -46,7 +46,7 @@ async def ingest(root: Path, source: Source, batch_size: int) -> None:
             batch = todo[i : i + batch_size]
             embeddings = model.embed([img.path.read_bytes() for img in batch])
             session.add_all(
-                ImageEmbedding(label=img.label, source=source, uri=img.key, embedding=emb)
+                ImageEmbedding(installation_id=None, label=img.label, source=source, uri=img.key, embedding=emb)
                 for img, emb in zip(batch, embeddings, strict=True)
             )
             await session.commit()
