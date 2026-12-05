@@ -68,3 +68,8 @@ jobs:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: machine-learning
+
+  check-microservice:
+    uses: ./.github/workflows/python-checks.yml
+    with:
+      working-directory: microservice
