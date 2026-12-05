@@ -6,7 +6,7 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 
-from microservice.model import EmbeddingModel, InvalidImageError, TransformationConfig
+from microservice.prediction.model import EmbeddingModel, InvalidImageError, TransformationConfig
 
 
 class FakeSession:
@@ -37,7 +37,6 @@ def model(session: FakeSession) -> EmbeddingModel:
 
 def test_embed_batches_square_chw_input_and_normalises(model: EmbeddingModel, session: FakeSession) -> None:
     embeddings = model.embed([_png(10, 40), _png(64, 16)])
-
     assert session.batch is not None and session.batch.shape == (2, 3, 32, 32)
     np.testing.assert_allclose(np.linalg.norm(embeddings, axis=1), 1.0, rtol=1e-6)
 
@@ -46,7 +45,6 @@ def test_embed_batches_square_chw_input_and_normalises(model: EmbeddingModel, se
 def test_embed_reports_index_of_undecodable_image(model: EmbeddingModel, bad_index: int) -> None:
     images = [_png(8, 8), _png(8, 8)]
     images[bad_index] = b"not an image"
-
     with pytest.raises(InvalidImageError) as exc:
         model.embed(images)
     assert exc.value.index == bad_index

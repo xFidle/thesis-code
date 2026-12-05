@@ -15,5 +15,6 @@ class Settings(BaseSettings):
     onnx_model_uri: str = ""
 
     jwt_secret: SecretStr = Field(default=SecretStr(""), min_length=32)
-    access_token_ttl: timedelta = timedelta(minutes=15)
-    refresh_token_ttl: timedelta = timedelta(days=30)
+    access_ttl: timedelta = timedelta(minutes=15)
+    refresh_ttl: timedelta = timedelta(days=30)
+    algorithm: str = "HS256"

@@ -13,8 +13,8 @@ from pathlib import Path
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from microservice.db import ImageEmbedding, Source, init_db
-from microservice.model import EmbeddingModel, TransformationConfig
+from microservice.database import ImageEmbedding, Source, init_db
+from microservice.prediction import EmbeddingModel, TransformationConfig
 from microservice.settings import Settings
 
 

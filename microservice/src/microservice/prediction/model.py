@@ -16,13 +16,6 @@ class InvalidImageError(ValueError):
         self.index = index
 
 
-def _decode(data: bytes, index: int) -> npt.NDArray[np.uint8]:
-    bgr = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
-    if bgr is None:
-        raise InvalidImageError(index)
-    return np.asarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), dtype=np.uint8)
-
-
 @dataclass(frozen=True)
 class TransformationConfig:
     size: int = 256
@@ -56,7 +49,7 @@ class EmbeddingModel:
         return self._to_model_input(transformed)
 
     def embed(self, images: Sequence[bytes]) -> npt.NDArray[np.float32]:
-        batch = np.stack([self.preprocess(_decode(data, i)) for i, data in enumerate(images)])
+        batch = np.stack([self.preprocess(self._decode(data, i)) for i, data in enumerate(images)])
         outputs = self.session.run(None, {self.input_name: batch})  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
         embeddings = np.asarray(outputs[0], dtype=np.float32)  # pyright: ignore[reportUnknownArgumentType]
         return embeddings / np.linalg.norm(embeddings, axis=1, keepdims=True)
@@ -64,3 +57,10 @@ class EmbeddingModel:
     @staticmethod
     def _to_model_input(image: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
         return np.ascontiguousarray(image.transpose(2, 0, 1), dtype=np.float32)
+
+    @staticmethod
+    def _decode(data: bytes, index: int) -> npt.NDArray[np.uint8]:
+        bgr = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
+        if bgr is None:
+            raise InvalidImageError(index)
+        return np.asarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), dtype=np.uint8)
