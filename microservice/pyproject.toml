@@ -23,6 +23,7 @@ dependencies = [
     "pgvector>=0.5.1",
     "pydantic-settings>=2.16.4",
     "pyjwt>=2.10",
+    "slowapi>=0.1.10",
 ]
 
 [dependency-groups]

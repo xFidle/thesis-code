@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from microservice.auth import current_installation
+from microservice.limiter import rate_limit
 from microservice.prediction.model import InvalidImageError
 from microservice.prediction.service import Embedding, Prediction, PredictionService
 
@@ -39,7 +40,9 @@ router = APIRouter(prefix="/prediction", tags=["prediction"])
 
 
 @router.post("/", dependencies=[Depends(current_installation)])
+@rate_limit("10/minute")
 async def predict(
+    request: Request,
     photo: UploadFile,
     svc: PredictionSvc,
     maker: SessionMaker,

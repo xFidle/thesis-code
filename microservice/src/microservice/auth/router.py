@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from microservice.auth.service import JWTAuthService, TokenBundle
+from microservice.limiter import rate_limit
 
 
 class AuthorizationError(HTTPException):
@@ -62,14 +63,18 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.get("/anonymous")
-async def anonymous(svc: AuthService, maker: SessionMaker, now: Timestamp) -> TokenResponse:
+@rate_limit("3/minute")
+async def anonymous(request: Request, svc: AuthService, maker: SessionMaker, now: Timestamp) -> TokenResponse:
     async with maker() as session, session.begin():
         bundle = await svc.register(session, now)
     return TokenResponse.from_bundle(bundle)
 
 
 @router.post("/refresh")
-async def refresh(body: RefreshRequest, svc: AuthService, maker: SessionMaker, now: Timestamp) -> TokenResponse:
+@rate_limit("10/minute")
+async def refresh(
+    request: Request, body: RefreshRequest, svc: AuthService, maker: SessionMaker, now: Timestamp
+) -> TokenResponse:
     async with maker() as session, session.begin():
         bundle = await svc.refresh(session, body.refresh_token, now)
         if bundle is None:
