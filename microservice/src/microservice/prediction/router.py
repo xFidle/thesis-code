@@ -56,7 +56,7 @@ async def predict(
     installation_id: CurrentInstallation,
     prediction_service: PredictionSvc,
     background: BackgroundTasks,
-    k: Annotated[int, Query(ge=1)] = 5,
+    k: Annotated[int, Query(ge=1, le=20)] = 5,
 ) -> PredictionResponse:
     image = await photo.read()
     try:
