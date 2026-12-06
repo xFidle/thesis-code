@@ -2,18 +2,25 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from typing import cast
 
 import albumentations as A  # pyright: ignore[reportMissingTypeStubs]
 import cv2
 import numpy as np
 import numpy.typing as npt
 import onnxruntime as ort  # pyright: ignore[reportMissingTypeStubs]
+from onnxruntime.capi.onnxruntime_pybind11_state import EPFail, Fail, InvalidArgument, RuntimeException  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+
+ONNX_ERRORS = cast(tuple[type[Exception], ...], (EPFail, Fail, InvalidArgument, RuntimeException))
 
 
-class InvalidImageError(ValueError):
-    def __init__(self, index: int) -> None:
-        super().__init__(f"Cannot decode image at index {index}")
-        self.index = index
+class InferenceError(Exception):
+    pass
+
+
+class InvalidImageError(RuntimeError):
+    def __init__(self) -> None:
+        super().__init__("Cannot decode provided image")
 
 
 @dataclass(frozen=True)
@@ -50,7 +57,10 @@ class EmbeddingModel:
 
     def embed(self, images: Sequence[bytes]) -> npt.NDArray[np.float32]:
         batch = np.stack([self.preprocess(self._decode(data, i)) for i, data in enumerate(images)])
-        outputs = self.session.run(None, {self.input_name: batch})  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        try:
+            outputs = self.session.run(None, {self.input_name: batch})  # pyright: ignore[reportUnknownMemberType, reportUnknownVariableType]
+        except ONNX_ERRORS as e:
+            raise InferenceError from e
         embeddings = np.asarray(outputs[0], dtype=np.float32)  # pyright: ignore[reportUnknownArgumentType]
         return embeddings / np.linalg.norm(embeddings, axis=1, keepdims=True)
 
@@ -62,5 +72,5 @@ class EmbeddingModel:
     def _decode(data: bytes, index: int) -> npt.NDArray[np.uint8]:
         bgr = cv2.imdecode(np.frombuffer(data, dtype=np.uint8), cv2.IMREAD_COLOR)
         if bgr is None:
-            raise InvalidImageError(index)
+            raise InvalidImageError
         return np.asarray(cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB), dtype=np.uint8)

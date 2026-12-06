@@ -3,7 +3,7 @@ from __future__ import annotations
 from abc import ABC, abstractmethod
 from uuid import uuid4
 
-import httpx
+import httpx2 as httpx
 
 
 class Storage(ABC):

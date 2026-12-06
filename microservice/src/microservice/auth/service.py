@@ -13,7 +13,7 @@ from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from microservice.database import Installation, RefreshToken
-from microservice.settings import Settings
+from microservice.settings import AuthSettings
 
 
 @dataclass(frozen=True)
@@ -35,7 +35,7 @@ class TokenIssuer:
     refresh_ttl: timedelta
 
     @classmethod
-    def from_settings(cls, s: Settings) -> Self:
+    def from_settings(cls, s: AuthSettings) -> Self:
         return cls(s.jwt_secret, s.algorithm, s.access_ttl, s.refresh_ttl)
 
     def issue(self, installation_id: uuid.UUID, timestamp: datetime) -> TokenBundle:
@@ -69,7 +69,7 @@ class JWTAuthService:
     sessions: async_sessionmaker[AsyncSession]
 
     @classmethod
-    def from_settings(cls, s: Settings, sessions: async_sessionmaker[AsyncSession]) -> Self:
+    def from_settings(cls, s: AuthSettings, sessions: async_sessionmaker[AsyncSession]) -> Self:
         return cls(TokenIssuer.from_settings(s), sessions)
 
     async def register(self, timestamp: datetime) -> TokenBundle:

@@ -10,6 +10,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from pydantic import BaseModel, field_validator
 
 from microservice.auth import CurrentInstallation
+from microservice.bricklink import SetInfo
 from microservice.database import ImageEmbedding, Source
 from microservice.limiter import rate_limit
 from microservice.prediction.model import InvalidImageError
@@ -35,13 +36,8 @@ class ImageResponse(BaseModel):
 
 
 class SinglePredictionResponse(BaseModel):
-    label: str
-    similarity: float
-    probability: float
-
-    @classmethod
-    def from_prediction(cls, prediction: Prediction) -> Self:
-        return cls(label=prediction.label, similarity=prediction.similarity, probability=prediction.probability)
+    prediction: Prediction
+    bricklink: SetInfo | None
 
 
 class PredictionResponse(BaseModel):
@@ -58,22 +54,28 @@ async def predict(
     request: Request,
     photo: UploadFile,
     installation_id: CurrentInstallation,
-    svc: PredictionSvc,
+    prediction_service: PredictionSvc,
     background: BackgroundTasks,
     k: Annotated[int, Query(ge=1)] = 5,
 ) -> PredictionResponse:
     image = await photo.read()
     try:
-        embedding = await svc.embed(image)
+        embedding = await prediction_service.embed(image)
     except InvalidImageError as e:
         raise HTTPException(HTTPStatus.BAD_REQUEST, "Cannot decode image") from e
-    predictions = await svc.predict(embedding, k)
+
+    predictions = await prediction_service.predict(embedding, k)
+    infos = await prediction_service.enrich([p.label for p in predictions])
+
     assert photo.filename is not None
     _, ext = os.path.splitext(photo.filename)
-    img = await svc.save_upload(installation_id, image, ext, embedding)
+    img = await prediction_service.save_upload(installation_id, image, ext, embedding)
     return PredictionResponse(
         image=ImageResponse.from_image_embedding(img),
-        predictions=[SinglePredictionResponse.from_prediction(p) for p in predictions],
+        predictions=[
+            SinglePredictionResponse(prediction=prediction, bricklink=info)
+            for prediction, info in zip(predictions, infos, strict=True)
+        ],
     )
 
 

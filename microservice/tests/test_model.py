@@ -42,9 +42,8 @@ def test_embed_batches_square_chw_input_and_normalises(model: EmbeddingModel, se
 
 
 @pytest.mark.parametrize("bad_index", [0, 1])
-def test_embed_reports_index_of_undecodable_image(model: EmbeddingModel, bad_index: int) -> None:
+def test_embed_rejects_undecodable_image(model: EmbeddingModel, bad_index: int) -> None:
     images = [_png(8, 8), _png(8, 8)]
     images[bad_index] = b"not an image"
-    with pytest.raises(InvalidImageError) as exc:
+    with pytest.raises(InvalidImageError):
         model.embed(images)
-    assert exc.value.index == bad_index

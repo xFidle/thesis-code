@@ -36,9 +36,9 @@ def scan(root: Path) -> list[DatasetImage]:
 
 async def ingest(root: Path, source: Source, batch_size: int) -> None:
     settings = Settings()
-    engine = create_async_engine(settings.postgres_url)
+    engine = create_async_engine(settings.database.url)
     await init_db(engine)
-    model = EmbeddingModel.load(settings.onnx_model_uri, TransformationConfig())
+    model = EmbeddingModel.load(settings.model.uri, TransformationConfig())
     async with AsyncSession(engine) as session:
         existing = set(await session.scalars(select(ImageEmbedding.uri)))
         todo = [img for img in scan(root) if img.key not in existing]

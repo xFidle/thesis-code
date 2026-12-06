@@ -1,0 +1,126 @@
+from __future__ import annotations
+
+import asyncio
+from collections.abc import Callable
+from dataclasses import dataclass
+from datetime import timedelta
+from types import TracebackType
+from typing import Any, Self, cast
+
+import httpx2 as httpx
+from authlib.integrations.httpx_client import OAuth1Auth
+from pydantic import ValidationError
+
+from microservice.bricklink.models import Envelope, Item, PriceGuide
+from microservice.cache import PydanticCache
+from microservice.settings import BricklinkSettings
+
+
+class BricklinkError(Exception):
+    def __init__(self, code: int, message: str, description: str = "") -> None:
+        super().__init__(f"BrickLink error {code} {message}: {description}")
+        self.code = code
+        self.message = message
+        self.description = description
+
+
+def _key[**P](prefix: str) -> Callable[P, str]:
+    def key(*args: P.args, **kwargs: P.kwargs) -> str:
+        named = (f"{k}={v}" for k, v in sorted(kwargs.items()) if v is not None)
+        return ":".join([prefix, *map(str, args), *named])
+
+    return key
+
+
+@dataclass(frozen=True)
+class BricklinkCache:
+    inner: PydanticCache
+    item_ttl: timedelta
+    price_guide_ttl: timedelta
+
+
+@dataclass(frozen=True)
+class SetInfo:
+    item: Item
+    price: PriceGuide
+
+
+@dataclass
+class BricklinkClient:
+    client: httpx.AsyncClient
+    cache: BricklinkCache | None = None
+
+    @classmethod
+    def from_settings(cls, s: BricklinkSettings, cache: PydanticCache | None) -> Self:
+        auth = OAuth1Auth(
+            client_id=s.consumer_key.get_secret_value(),
+            client_secret=s.consumer_secret.get_secret_value(),
+            token=s.token_value.get_secret_value(),
+            token_secret=s.token_secret.get_secret_value(),
+        )
+        client = httpx.AsyncClient(base_url=s.base_url, auth=cast(httpx.Auth, auth), timeout=5)
+        return cls(client, BricklinkCache(cache, s.item_ttl, s.price_guide_ttl) if cache is not None else None)
+
+    def __post_init__(self) -> None:
+        if self.cache is not None:
+            cache = self.cache.inner
+            self.get_set = cache.wrap(
+                self.get_set,
+                _key("bricklink:item"),
+                Item,
+                self.cache.item_ttl,
+            )
+            self.get_price_guide = cache.wrap(
+                self.get_price_guide,
+                _key("bricklink:price"),
+                PriceGuide,
+                self.cache.price_guide_ttl,
+            )
+
+    async def __aenter__(self) -> Self:
+        return self
+
+    async def __aexit__(
+        self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
+    ) -> None:
+        await self.client.aclose()
+
+    async def check(self) -> bool:
+        try:
+            _ = await self.get_set("420")
+            return True
+        except httpx.HTTPError:
+            return False
+
+    async def get_info(self, no: str) -> SetInfo | None:
+        try:
+            item, guide = await asyncio.gather(self.get_set(no), self.get_price_guide(no))
+            return SetInfo(item=item, price=guide)
+        except httpx.HTTPError, BricklinkError:
+            return None
+
+    async def get_set(self, no: str) -> Item:
+        response = await self._fetch(f"/items/SET/{no}", {})
+        return Item.model_validate(response)
+
+    async def get_price_guide(self, no: str) -> PriceGuide:
+        response = await self._fetch(
+            f"/items/SET/{no}/price",
+            {"guide_type": "sold", "new_or_used": "U", "currency_code": "USD"},
+        )
+        return PriceGuide.model_validate(response)
+
+    async def _fetch(self, path: str, params: dict[str, Any]) -> object:
+        response = await self.client.get(path, params=params)
+        try:
+            envelope = Envelope.model_validate_json(response.content)
+        except ValidationError:
+            if response.is_success:
+                raise
+            raise BricklinkError(response.status_code, response.reason_phrase) from None
+
+        meta = envelope.meta
+        code = response.status_code if httpx.codes.is_success(meta.code) else meta.code
+        if not httpx.codes.is_success(code):
+            raise BricklinkError(code, meta.message, meta.description)
+        return envelope.data

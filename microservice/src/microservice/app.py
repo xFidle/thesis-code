@@ -2,10 +2,10 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import AsyncGenerator
-from contextlib import asynccontextmanager
+from contextlib import AsyncExitStack, asynccontextmanager
 from typing import Literal
 
-import httpx
+import httpx2 as httpx
 from fastapi import FastAPI
 from pydantic import BaseModel
 from slowapi import _rate_limit_exceeded_handler
@@ -14,6 +14,8 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 
 from microservice.auth import JWTAuthService
 from microservice.auth import router as auth_router
+from microservice.bricklink import BricklinkClient
+from microservice.cache import PydanticCache, cache_from_settings
 from microservice.database import check_db, init_db
 from microservice.limiter import limiter
 from microservice.prediction import EmbeddingModel, PredictionService, TransformationConfig
@@ -25,15 +27,27 @@ from microservice.storage import HttpStorage
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
     settings = Settings()
-    model = await asyncio.to_thread(EmbeddingModel.load, settings.onnx_model_uri, TransformationConfig())
-    engine = create_async_engine(settings.postgres_url)
+    model = await asyncio.to_thread(EmbeddingModel.load, settings.model.uri, TransformationConfig())
+    engine = create_async_engine(settings.database.url)
     await init_db(engine)
 
-    async with httpx.AsyncClient(base_url=settings.storage_url) as client:
+    async with AsyncExitStack() as stack:
+        storage_client = await stack.enter_async_context(httpx.AsyncClient(base_url=settings.storage.url))
+
+        cache: PydanticCache | None = None
+        if settings.cache.enabled:
+            cache = await stack.enter_async_context(cache_from_settings(settings.cache))
+
+        bricklink: BricklinkClient | None = None
+        if settings.bricklink.enabled:
+            bricklink = await stack.enter_async_context(BricklinkClient.from_settings(settings.bricklink, cache))
+
         sessions = async_sessionmaker(engine, expire_on_commit=False)
         app.state.engine = engine
-        app.state.prediction_service = PredictionService(model, HttpStorage(client), sessions)
-        app.state.auth_service = JWTAuthService.from_settings(settings, sessions)
+        app.state.cache = cache
+        app.state.bricklink = bricklink
+        app.state.prediction_service = PredictionService(model, HttpStorage(storage_client), sessions, bricklink=bricklink)
+        app.state.auth_service = JWTAuthService.from_settings(settings.auth, sessions)
         app.state.limiter = limiter
         yield
     await engine.dispose()
@@ -42,6 +56,8 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 class HealthStatus(BaseModel):
     model: Literal["ok", "degraded"]
     database: Literal["ok", "degraded"]
+    cache: Literal["ok", "degraded", "disabled"]
+    bricklink: Literal["ok", "degraded", "disabled"]
 
 
 def create_app() -> FastAPI:
@@ -51,11 +67,24 @@ def create_app() -> FastAPI:
     async def health() -> HealthStatus:
         engine: AsyncEngine = app.state.engine
         prediction_svc: PredictionService = app.state.prediction_service
+        cache: PydanticCache | None = app.state.cache
+        bricklink: BricklinkClient | None = app.state.bricklink
+
         is_model_healthy = await prediction_svc.check()
-        is_db_healthy = await check_db(engine)
+        is_postgres_healthy = await check_db(engine)
+        is_cache_healthy = True
+        is_bricklink_healthy = True
+
+        if cache is not None:
+            is_cache_healthy = await cache.check()
+        if bricklink is not None:
+            is_bricklink_healthy = await bricklink.check()
+
         return HealthStatus(
             model="ok" if is_model_healthy else "degraded",
-            database="ok" if is_db_healthy else "degraded",
+            database="ok" if is_postgres_healthy else "degraded",
+            cache="disabled" if cache is None else ("ok" if is_cache_healthy else "degraded"),
+            bricklink="disabled" if bricklink is None else ("ok" if is_bricklink_healthy else "degraded"),
         )
 
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # pyright: ignore[reportArgumentType]

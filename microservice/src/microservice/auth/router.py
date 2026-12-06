@@ -27,7 +27,8 @@ def get_current_timestamp(request: Request) -> datetime:
 
 
 def current_installation(
-    svc: AuthService, credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))]
+    svc: AuthService,
+    credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
 ) -> uuid.UUID:
     installation_id = svc.verify(credentials.credentials) if credentials is not None else None
     if installation_id is None:

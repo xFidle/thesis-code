@@ -15,6 +15,18 @@ services:
       timeout: 5s
       retries: 10
 
+  redis:
+    image: redis:8-alpine
+    volumes:
+      - redisdata:/data:z
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
   fileserver:
     image: nginxinc/nginx-unprivileged:alpine
     user: "1000:1000"
@@ -28,11 +40,17 @@ services:
   app:
     build: .
     environment:
-      ONNX_MODEL_URI: models/model.onnx
-      POSTGRES_URL: postgresql+psycopg://microservice:microservice-password@db:5432/embeddings
-      REDIS_URL: redis://redis:6379/0
-      STORAGE_URL: http://fileserver:8080
-      JWT_SECRET: ${JWT_SECRET:?set JWT_SECRET in .env}
+      MODEL__URI: models/model.onnx
+      DATABASE__URL: postgresql+psycopg://microservice:microservice-password@db:5432/embeddings
+      STORAGE__URL: http://fileserver:8080
+      CACHE__ENABLED: ${CACHE__ENABLED}
+      CACHE__URL: redis://redis:6379/0
+      AUTH__JWT_SECRET: ${AUTH__JWT_SECRET}
+      BRICKLINK__ENABLED: ${BRICKLINK__ENABLED}
+      BRICKLINK__CONSUMER_KEY: ${BRICKLINK__CONSUMER_KEY}
+      BRICKLINK__CONSUMER_SECRET: ${BRICKLINK__CONSUMER_SECRET}
+      BRICKLINK__TOKEN_VALUE: ${BRICKLINK__TOKEN_VALUE}
+      BRICKLINK__TOKEN_SECRET: ${BRICKLINK__TOKEN_SECRET}
     volumes:
       - ./models:/app/models:ro,z
     ports:

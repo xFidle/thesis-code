@@ -25,7 +25,7 @@ class FakeModel:
 
     def embed(self, images: Sequence[bytes]) -> npt.NDArray[np.float32]:
         if self.embedding is None:
-            raise InvalidImageError(0)
+            raise InvalidImageError
         return np.stack([self.embedding] * len(images))
 
 
