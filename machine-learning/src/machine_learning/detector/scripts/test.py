@@ -7,7 +7,7 @@ import numpy as np
 from ultralytics import YOLO
 
 from machine_learning.detector.core.config import Config
-from machine_learning.detector.core.dataset import Splits, YOLODataset
+from machine_learning.detector.core.dataset import Holdout, YOLODataset
 
 
 def test(run_dir: Path, output: Path) -> None:
@@ -15,8 +15,9 @@ def test(run_dir: Path, output: Path) -> None:
     cfg = Config.load(config_file)
     rng = np.random.default_rng(seed=cfg.seed)
 
-    splits = Splits.random(len(cfg.images), rng, extract_test=True)
-    data = YOLODataset.from_split(cfg.dataset_root, cfg.images, splits, cfg.classes, output)
+    holdout = Holdout.load(cfg.holdout, cfg.dataset_root, cfg.images)
+    train, val = holdout.split_train_val(rng)
+    data = YOLODataset.create(cfg.dataset_root, cfg.classes, output, train=train, val=val, test=holdout.test)
 
     model = YOLO(cfg.model)
     model.train(  # pyright: ignore[reportUnknownMemberType]
@@ -35,4 +36,13 @@ def test(run_dir: Path, output: Path) -> None:
         project=str(output.resolve()),
         exist_ok=True,
     )
+    exported = model.export(
+        format="onnx",
+        imgsz=cfg.imgsz,
+        batch=1,
+        simplify=True,
+        dynamic=False,
+        nms=False,
+    )
     shutil.copy(config_file, output / "config.yaml")
+    shutil.move(exported, output / "model.onnx")

@@ -12,12 +12,16 @@ class DatasetConfig(BaseModel, frozen=True):
     classes: dict[int, str] = Field(default_factory=lambda: {0: "lego_set"})
 
     @property
+    def holdout(self) -> Path:
+        return self.dataset_root / "test.txt"
+
+    @property
     def images(self) -> list[Path]:
-        return [p for p in (self.dataset_root / "images").iterdir() if p.is_file()]
+        return sorted(p for p in (self.dataset_root / "images").iterdir() if p.is_file())
 
     @property
     def labels(self) -> list[Path]:
-        return [p for p in (self.dataset_root / "labels").iterdir() if p.is_file()]
+        return sorted(p for p in (self.dataset_root / "labels").iterdir() if p.is_file())
 
 
 class Config(DatasetConfig, YAMLConfig, frozen=True):

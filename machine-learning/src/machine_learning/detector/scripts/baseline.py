@@ -3,19 +3,16 @@ from __future__ import annotations
 import shutil
 from pathlib import Path
 
-import numpy as np
 from ultralytics import YOLOWorld
 
 from machine_learning.detector.core.config import BaselineConfig
-from machine_learning.detector.core.dataset import Splits, YOLODataset
+from machine_learning.detector.core.dataset import Holdout, YOLODataset
 
 
 def baseline(config_path: Path, output: Path) -> None:
     cfg = BaselineConfig.load(config_path)
-    rng = np.random.default_rng(seed=cfg.seed)
-
-    splits = Splits.random(len(cfg.images), rng, extract_test=True)
-    data = YOLODataset.from_split(cfg.dataset_root, cfg.images, splits, cfg.classes, output)
+    holdout = Holdout.load(cfg.holdout, cfg.dataset_root, cfg.images)
+    data = YOLODataset.create(cfg.dataset_root, cfg.classes, output, test=holdout.test)
 
     model = YOLOWorld(cfg.model)
     model.set_classes(cfg.prompts)

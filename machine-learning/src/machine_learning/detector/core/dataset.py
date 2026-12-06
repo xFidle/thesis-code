@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Self
@@ -11,47 +10,52 @@ from machine_learning.config import YAMLConfig
 
 
 @dataclass(frozen=True)
-class Splits:
-    train_idx: Sequence[int]
-    val_idx: Sequence[int]
-    test_idx: Sequence[int] | None
+class Holdout:
+    dev: list[Path]
+    test: list[Path]
 
     @classmethod
-    def random(cls, n: int, rng: np.random.Generator, share: float = 0.15, extract_test: bool = True) -> Self:
-        indices = rng.permutation(n)
-        if extract_test:
-            train_end = int((1 - 2 * share) * n)
-            val_end = int((1 - share) * n)
-            return cls(
-                train_idx=indices[:train_end].tolist(),
-                val_idx=indices[train_end:val_end].tolist(),
-                test_idx=indices[val_end:].tolist(),
-            )
-        else:
-            train_end = int((1 - share) * n)
-            return cls(
-                train_idx=indices[:train_end].tolist(),
-                val_idx=indices[train_end:].tolist(),
-                test_idx=None,
-            )
+    def load(cls, file: Path, root: Path, images: list[Path]) -> Self:
+        test = sorted(root / line for line in file.read_text(encoding="utf-8").split())
+        assert not (set(test) - set(images)), "Test images should refer only to exisiting images."
+        dev = [p for p in images if p not in test]
+        return cls(dev=dev, test=test)
+
+    def split_train_val(self, rng: np.random.Generator, share: float = 0.15) -> tuple[list[Path], list[Path]]:
+        indices: list[int] = rng.permutation(len(self.dev)).tolist()
+        n_val = round(share * len(self.dev))
+        return sorted(self.dev[i] for i in indices[n_val:]), sorted(self.dev[i] for i in indices[:n_val])
 
 
 class YOLODataset(YAMLConfig, frozen=True):
     path: Path
-    train: list[str]
-    val: list[str]
-    test: list[str] | None = None
     names: dict[int, str]
+    train: list[str] | None = None
+    val: list[str] | None = None
+    test: list[str] | None = None
 
     @staticmethod
-    def from_split(root: Path, images: list[Path], splits: Splits, names: dict[int, str], output: Path) -> Path:
+    def create(
+        root: Path,
+        names: dict[int, str],
+        output: Path,
+        train: list[Path] | None = None,
+        val: list[Path] | None = None,
+        test: list[Path] | None = None,
+    ) -> Path:
+        train_set, val_set, test_set = set(train or []), set(val or []), set(test or [])
+        assert not ((train_set | val_set) & test_set), "Test images should not leak into train or val split."
+        assert not (train_set & val_set), "Val images should not leak into train split"
+
+        def _rel(images: list[Path] | None) -> list[str] | None:
+            return [str(p.relative_to(root)) for p in images] if images is not None else None
+
         dataset_path = output / "data.yaml"
-        dataset = YOLODataset(
-            path=root.resolve(),
-            train=[str(images[i].relative_to(root)) for i in splits.train_idx],
-            val=[str(images[i].relative_to(root)) for i in splits.val_idx],
-            test=[str(images[i].relative_to(root)) for i in splits.test_idx] if splits.test_idx is not None else None,
+        YOLODataset(
+            path=root.resolve().relative_to(Path.cwd()),
             names=names,
-        )
-        dataset.save(dataset_path)
+            train=_rel(train),
+            val=_rel(val),
+            test=_rel(test),
+        ).save(dataset_path)
         return dataset_path
