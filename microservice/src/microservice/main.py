@@ -40,12 +40,9 @@ LOGGING_CONFIG = {
 }
 
 
-def configure_logging() -> None:
-    logging.config.dictConfig(LOGGING_CONFIG)
-
-
 def main() -> None:
-    uvicorn.run("microservice.app:app", host="0.0.0.0", port=8000)
+    logging.config.dictConfig(LOGGING_CONFIG)
+    uvicorn.run("microservice.app:app", host="0.0.0.0", port=8000, log_config=LOGGING_CONFIG)
 
 
 if __name__ == "__main__":

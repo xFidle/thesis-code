@@ -7,7 +7,7 @@ from pydantic import BaseModel, ConfigDict
 
 
 class BricklinkModel(BaseModel):
-    model_config = ConfigDict(extra="allow")
+    model_config = ConfigDict(extra="ignore")
 
 
 class Meta(BricklinkModel):

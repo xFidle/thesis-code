@@ -63,7 +63,7 @@ class PydanticCache(ABC):
         async def wrapper(*args: P.args, **kwargs: P.kwargs) -> T:
             key = key_fn(*args, **kwargs)
             cached_result = await self.get(key, model)
-            logger.debug("Cache %s for %s", cached_result.status.name, key)
+            logger.info("Cache %s for %s", cached_result.status.name, key)
             if cached_result.status is CacheStatus.HIT:
                 assert cached_result.value is not None
                 return cached_result.value

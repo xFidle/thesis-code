@@ -10,7 +10,7 @@ import numpy.typing as npt
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from microservice.bricklink import BricklinkClient, SetInfo
+from microservice.bricklink import BricklinkClient, ItemInfo
 from microservice.database import ImageEmbedding, Source
 from microservice.prediction.model import EmbeddingModel, InferenceError
 from microservice.storage import Storage
@@ -48,7 +48,7 @@ class PredictionService:
             result = await session.execute(stmt)
         return [Prediction(label=label, similarity=sim) for label, sim in result if label is not None]
 
-    async def enrich(self, labels: list[str]) -> list[SetInfo | None]:
+    async def enrich(self, labels: list[str]) -> list[ItemInfo | None]:
         if self.bricklink is None:
             return [None] * len(labels)
         return await asyncio.gather(*(self.bricklink.get_info(f"{label.partition('_')[0]}-1") for label in labels))

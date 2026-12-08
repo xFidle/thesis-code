@@ -10,7 +10,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from pydantic import BaseModel, field_validator
 
 from microservice.auth import CurrentInstallation
-from microservice.bricklink import SetInfo
+from microservice.bricklink import ItemInfo
 from microservice.database import ImageEmbedding, Source
 from microservice.limiter import rate_limit
 from microservice.prediction.model import InvalidImageError
@@ -37,7 +37,7 @@ class ImageResponse(BaseModel):
 
 class SinglePredictionResponse(BaseModel):
     prediction: Prediction
-    bricklink: SetInfo | None
+    bricklink: ItemInfo | None
 
 
 class PredictionResponse(BaseModel):

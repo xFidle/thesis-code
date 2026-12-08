@@ -1,7 +1,7 @@
-from microservice.bricklink.client import BricklinkClient, BricklinkError, SetInfo
+from microservice.bricklink.client import BricklinkClient, BricklinkError, ItemInfo
 
 __all__ = [
     "BricklinkClient",
     "BricklinkError",
-    "SetInfo",
+    "ItemInfo",
 ]

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
@@ -14,6 +15,8 @@ from pydantic import ValidationError
 from microservice.bricklink.models import Envelope, Item, PriceGuide
 from microservice.cache import PydanticCache
 from microservice.settings import BricklinkSettings
+
+logger = logging.getLogger(__name__)
 
 
 class BricklinkError(Exception):
@@ -40,8 +43,9 @@ class BricklinkCache:
 
 
 @dataclass(frozen=True)
-class SetInfo:
-    item: Item
+class ItemInfo:
+    set: Item
+    box: Item
     price: PriceGuide
 
 
@@ -64,8 +68,8 @@ class BricklinkClient:
     def __post_init__(self) -> None:
         if self.cache is not None:
             cache = self.cache.inner
-            self.get_set = cache.wrap(
-                self.get_set,
+            self.get_item = cache.wrap(
+                self.get_item,
                 _key("bricklink:item"),
                 Item,
                 self.cache.item_ttl,
@@ -87,20 +91,22 @@ class BricklinkClient:
 
     async def check(self) -> bool:
         try:
-            _ = await self.get_set("420")
+            _ = await self.get_item("SET", "420")
             return True
         except httpx.HTTPError:
             return False
 
-    async def get_info(self, no: str) -> SetInfo | None:
+    async def get_info(self, no: str) -> ItemInfo | None:
         try:
-            item, guide = await asyncio.gather(self.get_set(no), self.get_price_guide(no))
-            return SetInfo(item=item, price=guide)
+            set, box, guide = await asyncio.gather(
+                self.get_item("SET", no), self.get_item("ORIGINAL_BOX", no), self.get_price_guide(no)
+            )
+            return ItemInfo(set=set, box=box, price=guide)
         except httpx.HTTPError, BricklinkError:
             return None
 
-    async def get_set(self, no: str) -> Item:
-        response = await self._fetch(f"/items/SET/{no}", {})
+    async def get_item(self, item_type: str, no: str) -> Item:
+        response = await self._fetch(f"/items/{item_type}/{no}", {})
         return Item.model_validate(response)
 
     async def get_price_guide(self, no: str) -> PriceGuide:
@@ -112,6 +118,7 @@ class BricklinkClient:
 
     async def _fetch(self, path: str, params: dict[str, Any]) -> object:
         response = await self.client.get(path, params=params)
+        logger.info("Bricklink response %s: %s", response.status_code, response.text)
         try:
             envelope = Envelope.model_validate_json(response.content)
         except ValidationError:
