@@ -5,25 +5,64 @@ from pathlib import Path
 from typing import Self
 
 import pandas as pd
+from ultralytics.utils.files import file_size
 
 
 @dataclass(frozen=True)
 class Metrics:
-    epoch: float
     precision: float
     recall: float
     map50: float
     map50_95: float
 
     @classmethod
-    def from_results(cls, results: dict[str, float], epoch: int) -> Self:
+    def from_results(cls, results: dict[str, float]) -> Self:
         return cls(
-            epoch=epoch,
             precision=results["metrics/precision(B)"],
             recall=results["metrics/recall(B)"],
             map50=results["metrics/mAP50(B)"],
             map50_95=results["metrics/mAP50-95(B)"],
         )
+
+
+@dataclass(frozen=True)
+class QualityMetrics:
+    model: str
+    precision: float
+    recall: float
+    map50: float
+    map50_95: float
+
+    @classmethod
+    def from_results(cls, model: Path, results: dict[str, float]) -> Self:
+        return cls(model=model.name, **asdict(Metrics.from_results(results)))
+
+    def save(self, file: Path) -> None:
+        pd.DataFrame([asdict(self)]).round(4).to_csv(file, index=False)
+
+
+@dataclass(frozen=True)
+class SpeedMetrics:
+    model: str
+    size_mb: float
+    preprocess_ms: float
+    inference_ms: float
+    postprocess_ms: float
+    fps: float
+
+    @classmethod
+    def from_results(cls, model: Path, speed: dict[str, float]) -> Self:
+        return cls(
+            model=model.name,
+            size_mb=file_size(model),
+            preprocess_ms=speed["preprocess"],
+            inference_ms=speed["inference"],
+            postprocess_ms=speed["postprocess"],
+            fps=1000 / speed["inference"],
+        )
+
+    def save(self, file: Path) -> None:
+        pd.DataFrame([asdict(self)]).round(4).to_csv(file, index=False)
 
 
 @dataclass(frozen=True)

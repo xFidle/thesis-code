@@ -240,7 +240,7 @@ def confused_pairs(sim: torch.Tensor, gallery_labels: torch.Tensor, val_labels: 
     n_classes = int(torch.maximum(gallery_labels.max(), val_labels.max()).item()) + 1
     pair_ids, counts = cast(
         tuple[torch.Tensor, torch.Tensor],
-        torch.unique(val_labels[wrong] * n_classes + predicted[wrong], return_counts=True),  # pyright: ignore[reportUnknownMemberType]
+        torch.unique(val_labels[wrong] * n_classes + predicted[wrong], return_counts=True),
     )
     totals = torch.bincount(val_labels, minlength=n_classes)
     true = pair_ids // n_classes

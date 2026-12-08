@@ -37,7 +37,7 @@ class _SuggestCategorical(BaseModel, frozen=True):
     choices: list[Any]
 
     def suggest(self, trial: optuna.trial.Trial) -> Any:
-        return trial.suggest_categorical(**self.model_dump(exclude={"kind"}))  # pyright: ignore[reportUnknownVariableType]
+        return trial.suggest_categorical(**self.model_dump(exclude={"kind"}))
 
 
 type _Suggest = Annotated[_SuggestInt | _SuggestFloat | _SuggestCategorical, Field(discriminator="kind")]

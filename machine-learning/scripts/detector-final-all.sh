@@ -1,16 +1,16 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-configs=${1:-configs/detector/experiments}
+configs=${1:-configs/detector/final-experiments}
 output=${2:-results/detector}
 overwrite=${3:-}
 
-base="$output/selection"
+base="$output/final"
 mkdir -p "$base/logs"
 
 for cfg in "$configs"/*.yaml; do
     name="$(basename "$cfg" .yaml)"
     [[ -d "$base/$name" && -z "$overwrite" ]] && continue
     mkdir -p "$base/$name"
-    uv run detector train "$cfg" "$base/$name" -lf "$base/logs/$name.log"
+    uv run detector test "$cfg" "$base/$name" -lf "$base/logs/$name.log"
 done

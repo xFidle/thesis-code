@@ -195,7 +195,7 @@ class CrossValidationDataset:
 
         sources = [p.parent.name for p in real.files]
         sgkf = StratifiedGroupKFold(n_splits=cfg.n_folds, shuffle=True, random_state=int(rng.integers(0, 2**32 - 1)))
-        folds = [idx.tolist() for _, idx in sgkf.split(sources, real.targets, groups=sources)]  # pyright: ignore[reportUnknownMemberType]
+        folds = [idx.tolist() for _, idx in sgkf.split(sources, real.targets, groups=sources)]
 
         cv: list[DatasetFold] = []
         for k, val_idx in enumerate(folds[:n_kept]):

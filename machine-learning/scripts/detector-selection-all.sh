@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-configs=${1:-configs/classifier/selection-experiments}
-output=${2:-results/classifier}
+configs=${1:-configs/detector/selection-experiments}
+output=${2:-results/detector}
 overwrite=${3:-}
 
 base="$output/selection"
@@ -12,5 +12,5 @@ for cfg in "$configs"/*.yaml; do
     name="$(basename "$cfg" .yaml)"
     [[ -d "$base/$name" && -z "$overwrite" ]] && continue
     mkdir -p "$base/$name"
-    uv run classifier selection "$cfg" "$base/$name" -lf "$base/logs/$name.log"
+    uv run detector train "$cfg" "$base/$name" -lf "$base/logs/$name.log"
 done

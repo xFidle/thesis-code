@@ -63,7 +63,7 @@ class DINOv3Config(BaseModel, frozen=True):
 class DINOv3Backbone(Backbone):
     def __init__(self, cfg: DINOv3Config) -> None:
         super().__init__()
-        self.model = DINOv3ViTModel.from_pretrained(cfg.checkpoint)  # pyright: ignore[reportUnknownMemberType]
+        self.model = DINOv3ViTModel.from_pretrained(cfg.checkpoint)
         self.pooling: DINOv3Pooling = cfg.pooling
         self.n_prefix_tokens = 1 + self.model.config.num_register_tokens
         hidden_size = self.model.config.hidden_size
@@ -87,7 +87,7 @@ class ConvNeXtV2Config(BaseModel, frozen=True):
 class ConvNeXtV2Backbone(Backbone):
     def __init__(self, cfg: ConvNeXtV2Config) -> None:
         super().__init__()
-        self.model = ConvNextV2Model.from_pretrained(cfg.checkpoint, ignore_mismatched_sizes=False)  # pyright: ignore[reportUnknownMemberType]
+        self.model = ConvNextV2Model.from_pretrained(cfg.checkpoint, ignore_mismatched_sizes=False)
         hidden_sizes = self.model.config.hidden_sizes
         assert hidden_sizes is not None
         self.out_dim = hidden_sizes[-1]
@@ -104,7 +104,7 @@ class ResNetConfig(BaseModel, frozen=True):
 class ResNetBackbone(Backbone):
     def __init__(self, cfg: ResNetConfig) -> None:
         super().__init__()
-        self.model = ResNetModel.from_pretrained(cfg.checkpoint)  # pyright: ignore[reportUnknownMemberType]
+        self.model = ResNetModel.from_pretrained(cfg.checkpoint)
         hidden_sizes = self.model.config.hidden_sizes
         assert hidden_sizes is not None
         self.out_dim = hidden_sizes[-1]

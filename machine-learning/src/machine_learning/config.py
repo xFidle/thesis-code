@@ -31,14 +31,19 @@ class _StderrHandler(logging.StreamHandler[TextIO]):
 
 
 def setup_root_logger(level: str, files: list[Path] | None = None) -> None:
-    handlers: list[logging.Handler] = [_StderrHandler()]
+    file_handlers: list[logging.Handler] = []
     for file in files or []:
         file.parent.mkdir(exist_ok=True, parents=True)
-        handlers.append(logging.FileHandler(file, encoding="utf-8"))
+        file_handlers.append(logging.FileHandler(file, encoding="utf-8"))
+
     logging.basicConfig(
         level=level,
         format="%(levelname)s [%(asctime)s]: %(message)s",
         datefmt="%Y-%m-%d %H:%M:%S",
-        handlers=handlers,
+        handlers=[_StderrHandler(), *file_handlers],
         force=True,
     )
+
+    ultralytics_logger = logging.getLogger("ultralytics")
+    for handler in file_handlers:
+        ultralytics_logger.addHandler(handler)

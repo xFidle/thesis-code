@@ -118,7 +118,7 @@ class PKSampler(Sampler[list[int]]):
         assert self.neighbors is not None
         all_classes = list(self.by_class)
         seed = int(self.rng.choice(all_classes))
-        pool = [c for c in cast(list[int], self.neighbors[seed].tolist()) if c in self.by_class]  # pyright: ignore[reportUnknownMemberType]
+        pool = [c for c in cast(list[int], self.neighbors[seed].tolist()) if c in self.by_class]
         hard = [int(c) for c in self.rng.choice(pool, min(n_hard, len(pool)), replace=False)]
         rest = [int(c) for c in self.rng.choice(all_classes, self.classes_per_batch - 1 - len(hard), replace=True)]
         return [seed, *hard, *rest]
@@ -197,7 +197,7 @@ class _Trainer:
             self.optimizer.zero_grad()
             loss = self.loss_fn(embeddings, labels)
             loss.backward()
-            self.optimizer.step()  # pyright: ignore[reportUnknownMemberType]
+            self.optimizer.step()
             training_losses.append(loss.item())
             self.progress.advance(self.batch_task, images.size(0))
 

@@ -21,7 +21,7 @@ def test(
 ) -> None:
     cfg = Config.load(config_path)
     rng = np.random.default_rng(seed=cfg.seed)
-    _ = torch.manual_seed(cfg.seed)  # pyright: ignore[reportUnknownMemberType]
+    _ = torch.manual_seed(cfg.seed)
 
     transforms = DatasetTransforms.from_config(cfg.augmentations)
 
@@ -40,7 +40,7 @@ def test(
 
     pixels, _ = evaluation.dataset.test[0]
     pixels = pixels.unsqueeze(0).to(next(model.parameters()).device)
-    torch.onnx.export(  # pyright: ignore[reportUnknownMemberType]
+    torch.onnx.export(
         model,
         (pixels,),
         output / "model.onnx",

@@ -20,11 +20,11 @@ from machine_learning.classifier.core.model import EmbeddingModel
 def _cpu(model: EmbeddingModel, pixels: torch.Tensor) -> Callable[[torch.Tensor], Any]:
     with TemporaryDirectory() as tmpdir:
         output = Path(tmpdir) / "model.onnx"
-        torch.onnx.export(model, (pixels,), output, input_names=["pixels"], output_names=["embedding"])  # pyright: ignore[reportUnknownMemberType]
+        torch.onnx.export(model, (pixels,), output, input_names=["pixels"], output_names=["embedding"])
         session = ort.InferenceSession(output, providers=["CPUExecutionProvider"])
 
     def run(x: torch.Tensor) -> Any:
-        return session.run(None, {"pixels": pixels.numpy()})  # pyright: ignore[reportUnknownVariableType, reportUnknownMemberType]
+        return session.run(None, {"pixels": pixels.numpy()})
 
     return run
 

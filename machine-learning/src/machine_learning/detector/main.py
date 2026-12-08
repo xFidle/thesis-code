@@ -7,7 +7,7 @@ from typing import Annotated
 import typer
 
 from machine_learning.config import setup_root_logger
-from machine_learning.detector.scripts import baseline, test, train
+from machine_learning.detector.scripts import baseline, evaluate, selection, test
 
 
 def _setup() -> None:
@@ -71,7 +71,7 @@ def baseline_cmd(
     "train",
     help="Run k-fold cross-validation of YOLO detector over train and val images, use parameters defined in config file and report collected metrics.",
 )
-def train_cmd(
+def selection_cmd(
     config_path: Annotated[
         Path,
         typer.Argument(
@@ -106,27 +106,27 @@ def train_cmd(
 ) -> None:
     _setup()
     setup_root_logger(log_level, log_file_outputs)
-    train(config_path, output)
+    selection(config_path, output)
 
 
 @app.command(
     "test",
-    help="Train on train and val images for the median best epoch from cross-validation, evaluate on the test split and save the model.",
+    help="Train on all train and val images for the epochs defined in config file and export the model in every configured format and quantization.",
 )
 def test_cmd(
-    run_dir: Annotated[
+    config_path: Annotated[
         Path,
         typer.Argument(
-            help="Train output directory holding config.yaml and raw.csv.",
+            help="File holding the YAML config providing model weights, dataset, training and export parameters.",
             exists=True,
-            dir_okay=True,
-            file_okay=False,
+            dir_okay=False,
+            file_okay=True,
         ),
     ],
     output: Annotated[
         Path,
         typer.Argument(
-            help="Path where model, config and test metrics should be stored.",
+            help="Path where trained model, exported models and config should be stored.",
         ),
     ],
     log_level: Annotated[
@@ -148,7 +148,65 @@ def test_cmd(
 ) -> None:
     _setup()
     setup_root_logger(log_level, log_file_outputs)
-    test(run_dir, output)
+    test(config_path, output)
+
+
+@app.command(
+    "evaluate",
+    help="Validate every exported model of a final run on the test split with batch of one image and report its metrics, file size and per-image latency.",
+)
+def evaluate_cmd(
+    run_dir: Annotated[
+        Path,
+        typer.Argument(
+            help="Output directory of a `test` run, holding config.yaml and exported models.",
+            exists=True,
+            dir_okay=True,
+            file_okay=False,
+        ),
+    ],
+    output: Annotated[
+        Path,
+        typer.Argument(
+            help="Path where validation results and metrics as csv of every model should be stored.",
+        ),
+    ],
+    suffixes: Annotated[
+        list[str],
+        typer.Option(
+            "--suffix",
+            "-s",
+            help="Suffix of model files to evaluate, e.g. .onnx. Can be passed multiple times.",
+        ),
+    ],
+    device: Annotated[
+        str,
+        typer.Option(
+            "--device",
+            "-d",
+            help="Device to run evaluation on, e.g. cpu or 0.",
+        ),
+    ] = "cpu",
+    log_level: Annotated[
+        str,
+        typer.Option(
+            "--log-level",
+            "-ll",
+            help="Logging level.",
+        ),
+    ] = "INFO",
+    log_file_outputs: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--log-file-handlers",
+            "-lf",
+            help="File logging handlers.",
+        ),
+    ] = None,
+) -> None:
+    _setup()
+    setup_root_logger(log_level, log_file_outputs)
+    evaluate(run_dir, output, suffixes, device)
 
 
 if __name__ == "__main__":

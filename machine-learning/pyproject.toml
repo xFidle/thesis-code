@@ -92,6 +92,9 @@ reportUnusedImport = "none"
 venvPath = "."
 venv = ".venv"
 
+reportUnknownMemberType = "none"
+reportUnknownVariableType ="none"
+
 [tool.ruff]
 line-length = 128
 indent-width = 4

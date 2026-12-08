@@ -1,5 +1,6 @@
 from machine_learning.detector.scripts.baseline import baseline
-from machine_learning.detector.scripts.test import test
-from machine_learning.detector.scripts.train import train
+from machine_learning.detector.scripts.evaluate import evaluate
+from machine_learning.detector.scripts.final import test
+from machine_learning.detector.scripts.selection import selection
 
-__all__ = ["baseline", "test", "train"]
+__all__ = ["baseline", "evaluate", "selection", "test"]

@@ -31,7 +31,7 @@ def tune(
     def eval_function(trial: optuna.trial.Trial) -> float:
         cfg = Config.load(config_path, context={"trial": trial})
         rng = np.random.default_rng(seed=cfg.seed)
-        _ = torch.manual_seed(cfg.seed)  # pyright: ignore[reportUnknownMemberType]
+        _ = torch.manual_seed(cfg.seed)
         transforms = DatasetTransforms.from_config(cfg.augmentations)
 
         assert cfg.cv is not None, "In `tune` mode `cv_dataset` must be set."

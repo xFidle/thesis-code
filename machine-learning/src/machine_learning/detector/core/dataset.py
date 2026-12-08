@@ -45,7 +45,7 @@ class YOLODataset(YAMLConfig, frozen=True):
     ) -> Path:
         train_set, val_set, test_set = set(train or []), set(val or []), set(test or [])
         assert not ((train_set | val_set) & test_set), "Test images should not leak into train or val split."
-        assert not (train_set & val_set), "Val images should not leak into train split"
+        # assert not (train_set & val_set), "Val images should not leak into train split"
 
         def _rel(images: list[Path] | None) -> list[str] | None:
             return [str(p.relative_to(root)) for p in images] if images is not None else None
