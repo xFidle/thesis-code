@@ -40,10 +40,6 @@ LOGGING_CONFIG = {
 }
 
 
-def configure_logging() -> None:
-    logging.config.dictConfig(LOGGING_CONFIG)
-
-
 def main() -> None:
     logging.config.dictConfig(LOGGING_CONFIG)
     uvicorn.run("collector.app:app", host="0.0.0.0", port=8000, log_config=LOGGING_CONFIG)
