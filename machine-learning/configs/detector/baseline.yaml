@@ -1,11 +1,19 @@
-dataset_root: dataset/yolo
-model: yolov8x-worldv2.pt
 seed: 67
-imgsz: 640
-prompts:
-  - A photo of a fully built LEGO Star Wars set
-  - A photo of an assembled LEGO Star Wars spaceship
-  - A photo of an assembled LEGO Star Wars vehicle or walker
-  - A photo of a built LEGO Star Wars building or playset
-  - A photo of a finished LEGO model standing on a table
-  - A close-up photo of a completed LEGO Star Wars model
+model:
+  name: yolov8x-worldv2.pt
+  imgsz: 640
+dataset:
+  root: dataset/yolo
+  classes:
+    0: lego_set
+baseline:
+  prompts:
+    - A photo of a fully built LEGO Star Wars set
+    - A photo of an assembled LEGO Star Wars spaceship
+    - A photo of an assembled LEGO Star Wars vehicle or walker
+    - A photo of a built LEGO Star Wars building or playset
+    - A photo of a finished LEGO model standing on a table
+    - A close-up photo of a completed LEGO Star Wars model
+export:
+  formats: ["onnx", "litert"]
+  quantizations: ["32", "16", "8"]

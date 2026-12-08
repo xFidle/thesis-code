@@ -1,0 +1,14 @@
+seed: 67
+model:
+  name: yolo26m.pt
+  imgsz: 640
+dataset:
+  root: dataset/yolo
+  classes:
+    0: lego_set
+train:
+  selection: results/detector/selection/yolo26m
+  batch: 32
+export:
+  formats: ["onnx", "litert"]
+  quantizations: ["32", "16", "8"]
