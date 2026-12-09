@@ -10,6 +10,7 @@ from ultralytics import YOLO
 
 from machine_learning.detector.core.config import ExperimentConfig
 from machine_learning.detector.core.dataset import Holdout, YOLODataset
+from machine_learning.detector.core.metrics import best_epoch
 
 logger = logging.getLogger(__name__)
 
@@ -20,8 +21,17 @@ class ExportSettings(BaseModel, frozen=True):
 
 
 class TrainSettings(BaseModel, frozen=True):
-    epochs: int
+    selection: Path
     batch: int
+
+
+def _selection_epochs(selection: Path) -> int:
+    results = sorted(selection.glob("fold_*/results.csv"))
+    assert results, f"No fold results found in selection run {selection}."
+    epochs = [best_epoch(r) for r in results]
+    mean = max(1, round(sum(epochs) / len(epochs)))
+    logger.info(f"Best epochs per fold in {selection}: {epochs}, training for {mean} epochs.")
+    return mean
 
 
 class FinalConfig(ExperimentConfig, frozen=True):
@@ -47,7 +57,7 @@ def test(config_path: Path, output: Path) -> None:
         data=data,
         seed=cfg.seed,
         imgsz=cfg.model.imgsz,
-        epochs=cfg.train.epochs,
+        epochs=_selection_epochs(cfg.train.selection),
         batch=cfg.train.batch,
         val=False,
         save_dir=output,

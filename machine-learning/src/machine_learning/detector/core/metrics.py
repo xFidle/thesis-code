@@ -25,6 +25,11 @@ class Metrics:
         )
 
 
+def best_epoch(results: Path) -> int:
+    df = pd.read_csv(results)
+    return int(df["epoch"].iloc[df["metrics/mAP50-95(B)"].argmax()])
+
+
 @dataclass(frozen=True)
 class QualityMetrics:
     model: str

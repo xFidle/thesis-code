@@ -111,7 +111,7 @@ def selection_cmd(
 
 @app.command(
     "test",
-    help="Train on all train and val images for the epochs defined in config file and export the model in every configured format and quantization.",
+    help="Train on all train and val images for the mean best epoch of the selection run named in config file and export the model in every configured format and quantization.",
 )
 def test_cmd(
     config_path: Annotated[
@@ -179,14 +179,6 @@ def evaluate_cmd(
             help="Suffix of model files to evaluate, e.g. .onnx. Can be passed multiple times.",
         ),
     ],
-    device: Annotated[
-        str,
-        typer.Option(
-            "--device",
-            "-d",
-            help="Device to run evaluation on, e.g. cpu or 0.",
-        ),
-    ] = "cpu",
     log_level: Annotated[
         str,
         typer.Option(
@@ -206,7 +198,7 @@ def evaluate_cmd(
 ) -> None:
     _setup()
     setup_root_logger(log_level, log_file_outputs)
-    evaluate(run_dir, output, suffixes, device)
+    evaluate(run_dir, output, suffixes)
 
 
 if __name__ == "__main__":
