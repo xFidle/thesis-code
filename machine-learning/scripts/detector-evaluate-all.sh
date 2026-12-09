@@ -1,8 +1,8 @@
 #!/usr/bin/bash
+set -euo pipefail
 
 runs=${1:-results/detector/final}
-device=${2:-cpu}
-overwrite=${3:-}
+overwrite=${2:-}
 suffixes=(.onnx .tflite)
 
 suffix_args=()
@@ -15,5 +15,5 @@ for run in "$runs"/*/; do
     [[ "${dir##*/}" == "logs" ]] && continue
     [[ -d "$dir/evaluation" && -z "$overwrite" ]] && continue
     mkdir -p "$dir/evaluation"
-    uv run detector evaluate "$dir" "$dir/evaluation" "${suffix_args[@]}" -d "$device"
+    uv run detector evaluate "$dir" "$dir/evaluation" "${suffix_args[@]}"
 done
