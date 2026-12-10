@@ -11,7 +11,7 @@ from machine_learning.detector.core.config import Quantization
 logger = logging.getLogger(__name__)
 
 # Static post-training quantization calibrates activation ranges on the val split of the dataset file.
-_CALIBRATED: frozenset[Quantization] = frozenset({"w8a16", "w8a8"})
+_CALIBRATED: frozenset[Quantization] = frozenset({"w8a32", "w8a16", "w8a8"})
 
 
 def export_litert(model: Model, name: str, imgsz: int, quantizations: list[Quantization], data: Path, output: Path) -> None:
