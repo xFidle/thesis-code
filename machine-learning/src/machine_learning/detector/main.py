@@ -7,7 +7,7 @@ from typing import Annotated
 import typer
 
 from machine_learning.config import setup_root_logger
-from machine_learning.detector.scripts import baseline, evaluate, selection, test
+from machine_learning.detector.scripts import baseline, evaluate, inspect, selection, test
 
 
 def _setup() -> None:
@@ -199,6 +199,56 @@ def evaluate_cmd(
     _setup()
     setup_root_logger(log_level, log_file_outputs)
     evaluate(run_dir, output, suffixes)
+
+
+@app.command(
+    "inspect",
+    help="Predict every fold's validation split of a selection run with its best weights and draw ground truth boxes in green and predicted boxes in red.",
+)
+def inspect_cmd(
+    selection_dir: Annotated[
+        Path,
+        typer.Argument(
+            help="Output directory of a `train` run, holding config.yaml and fold_<k> directories.",
+            exists=True,
+            dir_okay=True,
+            file_okay=False,
+        ),
+    ],
+    output: Annotated[
+        Path,
+        typer.Argument(
+            help="Path where drawn validation images should be stored, one directory per fold.",
+        ),
+    ],
+    conf: Annotated[
+        float,
+        typer.Option(
+            "--conf",
+            "-c",
+            help="Confidence threshold of drawn predictions.",
+        ),
+    ] = 0.25,
+    log_level: Annotated[
+        str,
+        typer.Option(
+            "--log-level",
+            "-ll",
+            help="Logging level.",
+        ),
+    ] = "INFO",
+    log_file_outputs: Annotated[
+        list[Path] | None,
+        typer.Option(
+            "--log-file-handlers",
+            "-lf",
+            help="File logging handlers.",
+        ),
+    ] = None,
+) -> None:
+    _setup()
+    setup_root_logger(log_level, log_file_outputs)
+    inspect(selection_dir, output, conf)
 
 
 if __name__ == "__main__":
