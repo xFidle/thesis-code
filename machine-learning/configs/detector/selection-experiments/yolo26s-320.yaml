@@ -1,0 +1,13 @@
+seed: 67
+model:
+  name: yolo26s.pt
+  imgsz: 320
+dataset:
+  root: dataset/yolo
+  classes:
+    0: lego_set
+train:
+  epochs: 300
+  patience: 50
+  batch: 32
+  n_folds: 5

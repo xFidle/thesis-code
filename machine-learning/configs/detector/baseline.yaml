@@ -1,6 +1,6 @@
 seed: 67
 model:
-  name: yolov8x-worldv2.pt
+  name: yolov8s-worldv2.pt
   imgsz: 640
 dataset:
   root: dataset/yolo
@@ -15,5 +15,4 @@ baseline:
     - A photo of a finished LEGO model standing on a table
     - A close-up photo of a completed LEGO Star Wars model
 export:
-  formats: ["onnx", "litert"]
-  quantizations: ["32", "16", "8"]
+  quantizations: ["w32a32", "w16a16", "w8a32", "w8a16", "w8a8"]

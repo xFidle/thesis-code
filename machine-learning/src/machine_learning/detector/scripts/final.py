@@ -1,23 +1,19 @@
 from __future__ import annotations
 
 import logging
-import os
 import shutil
 from pathlib import Path
+from statistics import median
 
 from pydantic import BaseModel
 from ultralytics import YOLO
 
-from machine_learning.detector.core.config import ExperimentConfig
+from machine_learning.detector.core.config import ExperimentConfig, ExportSettings
 from machine_learning.detector.core.dataset import Holdout, YOLODataset
+from machine_learning.detector.core.export import export_litert
 from machine_learning.detector.core.metrics import best_epoch
 
 logger = logging.getLogger(__name__)
-
-
-class ExportSettings(BaseModel, frozen=True):
-    formats: list[str]
-    quantizations: list[str]
 
 
 class TrainSettings(BaseModel, frozen=True):
@@ -29,9 +25,9 @@ def _selection_epochs(selection: Path) -> int:
     results = sorted(selection.glob("fold_*/results.csv"))
     assert results, f"No fold results found in selection run {selection}."
     epochs = [best_epoch(r) for r in results]
-    mean = max(1, round(sum(epochs) / len(epochs)))
-    logger.info(f"Best epochs per fold in {selection}: {epochs}, training for {mean} epochs.")
-    return mean
+    epochs_median = max(1, round(median(epochs)))
+    logger.info(f"Best epochs per fold in {selection}: {epochs}, training for {epochs_median} epochs.")
+    return epochs_median
 
 
 class FinalConfig(ExperimentConfig, frozen=True):
@@ -64,23 +60,5 @@ def test(config_path: Path, output: Path) -> None:
         exist_ok=True,
     )
 
-    models_dir = output / "models"
-    models_dir.mkdir(exist_ok=True, parents=True)
-    for format in cfg.export.formats:
-        for q in cfg.export.quantizations:
-            try:
-                exported = model.export(
-                    format=format,
-                    imgsz=cfg.model.imgsz,
-                    quantize=int(q),
-                    data=data if int(q) == 8 else None,
-                    batch=1,
-                    dynamic=False,
-                    nms=False,
-                )
-            except AssertionError as e:
-                logger.warning(f"Skipping export format={format} quantize={q}: {e}")
-                continue
-            _, ext = os.path.splitext(exported)
-            shutil.move(exported, models_dir / f"{cfg.model.name}_{q}{ext}")
+    export_litert(model, cfg.model.name, cfg.model.imgsz, cfg.export.quantizations, data, output / "models")
     shutil.copy(config_path, output / "config.yaml")

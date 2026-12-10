@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from pydantic import BaseModel
 
 from machine_learning.config import YAMLConfig
+
+type Quantization = Literal["w32a32", "w16a16", "w8a32", "w8a16", "w8a8"]
 
 
 class DatasetConfig(BaseModel, frozen=True):
@@ -27,6 +30,10 @@ class DatasetConfig(BaseModel, frozen=True):
 class ModelConfig(BaseModel, frozen=True):
     name: str
     imgsz: int
+
+
+class ExportSettings(BaseModel, frozen=True):
+    quantizations: list[Quantization]
 
 
 class ExperimentConfig(YAMLConfig, frozen=True):

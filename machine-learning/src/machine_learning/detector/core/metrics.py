@@ -53,6 +53,7 @@ class SpeedMetrics:
     preprocess_ms: float
     inference_ms: float
     postprocess_ms: float
+    latency_ms: float
     fps: float
 
     @classmethod
@@ -63,6 +64,7 @@ class SpeedMetrics:
             preprocess_ms=speed["preprocess"],
             inference_ms=speed["inference"],
             postprocess_ms=speed["postprocess"],
+            latency_ms=speed["preprocess"] + speed["inference"] + speed["postprocess"],
             fps=1000 / speed["inference"],
         )
 

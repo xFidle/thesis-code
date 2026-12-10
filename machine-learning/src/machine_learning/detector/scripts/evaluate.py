@@ -15,22 +15,23 @@ def evaluate(run_dir: Path, output: Path, suffixes: list[str]) -> None:
     data = run_dir / "data.yaml"
 
     models = sorted(p for p in (run_dir / "models").iterdir() if p.is_file() and p.suffix in suffixes)
-    for device in ("cpu", "cuda:0"):
-        for model_path in models:
-            model_output = output / f"{model_path.name}_{device.replace(':', '_')}"
-            model = YOLO(str(model_path), task="detect")
-            # Batch of one image gives per-image latency, same as in YOLO benchmark.
-            results = model.val(
-                data=data,
-                split="test",
-                imgsz=cfg.model.imgsz,
-                batch=1,
-                device=device,
-                save_dir=model_output,
-                name=model_path.name,
-                exist_ok=True,
-            )
-            quality = QualityMetrics.from_results(model_path, cast(dict[str, float], results.results_dict))
-            speed = SpeedMetrics.from_results(model_path, cast(dict[str, float], results.speed))
-            quality.save(model_output / "quality.csv")
-            speed.save(model_output / "speed.csv")
+    for model_path in models:
+        model_output = output / model_path.stem
+        model = YOLO(str(model_path), task="detect")
+        # Batch of one image gives per-image latency, same as in YOLO benchmark. Desktop CPU only serves as a speed
+        # proxy, as LiteRT runs on the same XNNPACK kernels as on Android CPUs.
+        results = model.val(
+            data=data,
+            split="test",
+            imgsz=cfg.model.imgsz,
+            batch=1,
+            device="cpu",
+            single_cls=True,
+            save_dir=model_output,
+            name=model_path.name,
+            exist_ok=True,
+        )
+        quality = QualityMetrics.from_results(model_path, cast(dict[str, float], results.results_dict))
+        speed = SpeedMetrics.from_results(model_path, cast(dict[str, float], results.speed))
+        quality.save(model_output / "quality.csv")
+        speed.save(model_output / "speed.csv")

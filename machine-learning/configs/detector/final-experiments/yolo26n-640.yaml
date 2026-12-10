@@ -1,0 +1,13 @@
+seed: 67
+model:
+  name: yolo26n.pt
+  imgsz: 640
+dataset:
+  root: dataset/yolo
+  classes:
+    0: lego_set
+train:
+  selection: results/detector/selection/yolo26n-640
+  batch: 32
+export:
+  quantizations: ["w32a32", "w16a16", "w8a32", "w8a16", "w8a8"]

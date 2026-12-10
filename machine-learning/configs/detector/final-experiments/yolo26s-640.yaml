@@ -7,7 +7,7 @@ dataset:
   classes:
     0: lego_set
 train:
-  epochs: 100
-  patience: 15
+  selection: results/detector/selection/yolo26s-640
   batch: 32
-  n_folds: 5
+export:
+  quantizations: ["w32a32", "w16a16", "w8a32", "w8a16", "w8a8"]
