@@ -11,6 +11,7 @@ __pycache__/
 *.pt
 *.onnx
 *.onnx.data
+*.tflite
 
 logs/
 artifacts/
