@@ -64,9 +64,7 @@ async def test_enrich_maps_labels_to_bricklink_sets_in_order() -> None:
     assert infos == [item_info("4501-1"), item_info("4483-1")]
 
 
-@pytest.mark.parametrize(
-    "failing_path", ["/items/SET/4501-1", "/items/ORIGINAL_BOX/4501-1", "/items/SET/4501-1/price"]
-)
+@pytest.mark.parametrize("failing_path", ["/items/SET/4501-1", "/items/ORIGINAL_BOX/4501-1", "/items/SET/4501-1/price"])
 async def test_enrich_gives_none_unless_all_lookups_succeed(failing_path: str) -> None:
     infos = await service(bricklink(["4501-1", "4483-1"], {failing_path: 500})).enrich(["4501_0", "4483"])
 
