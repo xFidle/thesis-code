@@ -8,7 +8,7 @@ from datetime import timedelta
 from types import TracebackType
 from typing import Any, Self, cast
 
-import httpx2 as httpx
+import httpx
 from authlib.integrations.httpx_client import OAuth1Auth
 from pydantic import ValidationError
 

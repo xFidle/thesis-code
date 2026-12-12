@@ -13,15 +13,21 @@ from microservice.auth import CurrentInstallation
 from microservice.bricklink import ItemInfo
 from microservice.database import ImageEmbedding, Source
 from microservice.limiter import rate_limit
+from microservice.prediction.index import ImageIndex, Prediction
 from microservice.prediction.model import InvalidImageError
-from microservice.prediction.service import Prediction, PredictionService
+from microservice.prediction.service import PredictionService
 
 
 def get_prediction_service(request: Request) -> PredictionService:
     return request.app.state.prediction_service
 
 
+def get_image_index(request: Request) -> ImageIndex:
+    return request.app.state.image_index
+
+
 type PredictionSvc = Annotated[PredictionService, Depends(get_prediction_service)]
+type Index = Annotated[ImageIndex, Depends(get_image_index)]
 
 
 class ImageResponse(BaseModel):
@@ -59,23 +65,16 @@ async def predict(
     k: Annotated[int, Query(ge=1, le=20)] = 5,
 ) -> PredictionResponse:
     image = await photo.read()
+    assert photo.filename is not None
+    _, ext = os.path.splitext(photo.filename)
     try:
-        embedding = await prediction_service.embed(image)
+        result = await prediction_service.predict(installation_id, image, ext, k)
     except InvalidImageError as e:
         raise HTTPException(HTTPStatus.BAD_REQUEST, "Cannot decode image") from e
 
-    predictions = await prediction_service.predict(embedding, k)
-    infos = await prediction_service.enrich([p.label for p in predictions])
-
-    assert photo.filename is not None
-    _, ext = os.path.splitext(photo.filename)
-    img = await prediction_service.save_upload(installation_id, image, ext, embedding)
     return PredictionResponse(
-        image=ImageResponse.from_image_embedding(img),
-        predictions=[
-            SinglePredictionResponse(prediction=prediction, bricklink=info)
-            for prediction, info in zip(predictions, infos, strict=True)
-        ],
+        image=ImageResponse.from_image_embedding(result.upload),
+        predictions=[SinglePredictionResponse(prediction=m.prediction, bricklink=m.bricklink) for m in result.matches],
     )
 
 
@@ -94,8 +93,6 @@ class LabelRequest(BaseModel):
 
 @router.patch("/label")
 @rate_limit("10/minute")
-async def add_label(
-    request: Request, body: LabelRequest, installation_id: CurrentInstallation, svc: PredictionSvc
-) -> ImageResponse:
-    img = await svc.add_label(body.id, body.label)
+async def add_label(request: Request, body: LabelRequest, installation_id: CurrentInstallation, index: Index) -> ImageResponse:
+    img = await index.set_label(body.id, body.label)
     return ImageResponse.from_image_embedding(img)

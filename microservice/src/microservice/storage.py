@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from abc import ABC, abstractmethod
+from typing import Protocol
 from uuid import uuid4
 
-import httpx2 as httpx
+import httpx
 
 
-class Storage(ABC):
-    @abstractmethod
+class Storage(Protocol):
     async def put(self, data: bytes, ext: str) -> str: ...
 
 

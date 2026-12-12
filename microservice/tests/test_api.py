@@ -1,102 +1,127 @@
 import uuid
-from collections.abc import AsyncGenerator
-from dataclasses import replace
-from datetime import UTC, datetime, timedelta
+from collections.abc import AsyncGenerator, Callable
 from http import HTTPStatus
+from unittest.mock import ANY
 
 import httpx
 import pytest
 from pydantic import SecretStr
-from slowapi import Limiter
-from slowapi.util import get_remote_address
-from sqlalchemy.ext.asyncio import async_sessionmaker, create_async_engine
+from pytest_mock import MockerFixture, MockType
 
-from microservice.app import app
+from microservice.app import create_app
 from microservice.auth import JWTAuthService
-from microservice.database import init_db
+from microservice.auth.router import get_auth_service
+from microservice.auth.service import TokenBundle
+from microservice.bricklink import ItemInfo
+from microservice.database import ImageEmbedding, RefreshToken, Source
 from microservice.limiter import limiter
 from microservice.prediction import PredictionService
-from tests.helpers import ISSUER, FakeModel, FakeStorage, unit
+from microservice.prediction.index import ImageIndex, Prediction
+from microservice.prediction.model import InvalidImageError
+from microservice.prediction.router import get_image_index, get_prediction_service
+from microservice.prediction.service import Match, PredictionResult
+
+INSTALLATION = uuid.uuid4()
+TOKEN = "valid-token"
+BEARER = {"Authorization": f"Bearer {TOKEN}"}
+BUNDLE = TokenBundle(access_token=SecretStr("access"), refresh_token=RefreshToken(), raw_refresh="refresh")
+
+
+def upload(label: str | None = None) -> ImageEmbedding:
+    return ImageEmbedding(id=uuid.uuid4(), installation_id=INSTALLATION, label=label, source=Source.UPLOADED, uri="u")
+
+
+def photo() -> dict[str, tuple[str, bytes]]:
+    return {"photo": ("x.jpg", b"image bytes")}
 
 
 @pytest.fixture
-def model() -> FakeModel:
-    return FakeModel(unit(1, 0))
+def auth(mocker: MockerFixture) -> MockType:
+    def verify(token: str) -> uuid.UUID | None:
+        return INSTALLATION if token == TOKEN else None
+
+    auth = mocker.create_autospec(JWTAuthService, instance=True)
+    auth.verify.side_effect = verify
+    return auth
 
 
 @pytest.fixture
-def storage() -> FakeStorage:
-    return FakeStorage()
+def predictions(mocker: MockerFixture) -> MockType:
+    return mocker.create_autospec(PredictionService, instance=True)
+
+
+@pytest.fixture
+def index(mocker: MockerFixture) -> MockType:
+    return mocker.create_autospec(ImageIndex, instance=True)
 
 
 @pytest.fixture
 async def client(
-    postgres_url: str, model: FakeModel, storage: FakeStorage, monkeypatch: pytest.MonkeyPatch
+    auth: MockType, predictions: MockType, index: MockType, monkeypatch: pytest.MonkeyPatch
 ) -> AsyncGenerator[httpx.AsyncClient]:
-    engine = create_async_engine(postgres_url)
-    await init_db(engine)
     monkeypatch.setattr(limiter, "enabled", False)
-    sessions = async_sessionmaker(engine, expire_on_commit=False)
-    app.state.auth_service = JWTAuthService(ISSUER, sessions)
-    app.state.prediction_service = PredictionService(model, storage, sessions)  # pyright: ignore[reportArgumentType]
-    app.state.limiter = Limiter(key_func=get_remote_address)
+    app = create_app()
+    app.state.limiter = limiter
+    app.dependency_overrides[get_auth_service] = lambda: auth
+    app.dependency_overrides[get_prediction_service] = lambda: predictions
+    app.dependency_overrides[get_image_index] = lambda: index
     async with httpx.AsyncClient(transport=httpx.ASGITransport(app), base_url="http://test") as client:
         yield client
-    await engine.dispose()
 
 
-def _access_token(secret: str = "s" * 64, issued: datetime | None = None) -> str:
-    issuer = replace(ISSUER, secret=SecretStr(secret))
-    return issuer.issue(uuid.uuid4(), issued or datetime.now(UTC)).access_token.get_secret_value()
-
-
-def _photo() -> dict[str, tuple[str, bytes]]:
-    return {"photo": ("x.jpg", b"image bytes")}
-
-
-async def _bearer(client: httpx.AsyncClient) -> dict[str, str]:
-    tokens = (await client.get("/auth/anonymous")).json()
-    return {"Authorization": f"Bearer {tokens['access_token']}"}
-
-
-async def test_anonymous_returns_token_pair(client: httpx.AsyncClient) -> None:
+async def test_anonymous_returns_token_pair(client: httpx.AsyncClient, auth: MockType) -> None:
+    auth.register.return_value = BUNDLE
     response = await client.get("/auth/anonymous")
     assert response.status_code == HTTPStatus.OK
-    body = response.json()
-    assert body.keys() == {"access_token", "refresh_token"}
-    assert ISSUER.verify(body["access_token"]) is not None
+    assert response.json() == {"access_token": "access", "refresh_token": "refresh"}
 
 
-async def test_refresh_rotates_and_rejects_reuse(client: httpx.AsyncClient) -> None:
-    anonymous = await client.get("/auth/anonymous")
-    json_anonymous = anonymous.json()
-    refresh = await client.post("/auth/refresh", json={"refresh_token": json_anonymous["refresh_token"]})
-    json_refresh = refresh.json()
-    assert refresh.status_code == HTTPStatus.OK
-    assert ISSUER.verify(json_anonymous["access_token"]) == ISSUER.verify(json_refresh["access_token"])
-
-    second_refresh = await client.post("/auth/refresh", json={"refresh_token": json_anonymous["refresh_token"]})
-    assert second_refresh.status_code == HTTPStatus.UNAUTHORIZED
-    assert second_refresh.headers["WWW-Authenticate"] == "Bearer"
-
-
-async def test_predict_returns_predictions_and_stores_upload(client: httpx.AsyncClient, storage: FakeStorage) -> None:
-    response = await client.post("/prediction/", files=_photo(), headers=await _bearer(client))
+async def test_refresh_returns_rotated_pair(client: httpx.AsyncClient, auth: MockType) -> None:
+    auth.refresh.return_value = BUNDLE
+    response = await client.post("/auth/refresh", json={"refresh_token": "old"})
     assert response.status_code == HTTPStatus.OK
-    ((key, data),) = storage.puts
-    assert key.endswith(".jpg")
-    assert data == b"image bytes"
+    assert response.json() == {"access_token": "access", "refresh_token": "refresh"}
+    auth.refresh.assert_awaited_once_with("old", ANY)
 
 
-async def test_predict_rejects_undecodable_image(client: httpx.AsyncClient, model: FakeModel) -> None:
-    model.embedding = None
-    response = await client.post("/prediction/", files=_photo(), headers=await _bearer(client))
+async def test_refresh_rejects_unknown_token(client: httpx.AsyncClient, auth: MockType) -> None:
+    auth.refresh.return_value = None
+    response = await client.post("/auth/refresh", json={"refresh_token": "old"})
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+async def test_predict_returns_upload_and_matches(
+    client: httpx.AsyncClient, predictions: MockType, item_info: Callable[[str], ItemInfo]
+) -> None:
+    image = upload()
+    predictions.predict.return_value = PredictionResult(
+        upload=image,
+        matches=[Match(Prediction("4483", 0.9), item_info("4483-1")), Match(Prediction("4501_2", 0.5), None)],
+    )
+    response = await client.post("/prediction/", params={"k": 2}, files=photo(), headers=BEARER)
+
+    assert response.status_code == HTTPStatus.OK
+    body = response.json()
+    assert body["image"] == {"id": str(image.id), "installation_id": str(INSTALLATION), "label": None, "source": "UPLOADED"}
+    assert [p["prediction"] for p in body["predictions"]] == [
+        {"label": "4483", "similarity": 0.9},
+        {"label": "4501_2", "similarity": 0.5},
+    ]
+    assert [p["bricklink"] and p["bricklink"]["set"]["no"] for p in body["predictions"]] == ["4483-1", None]
+    predictions.predict.assert_awaited_once_with(INSTALLATION, b"image bytes", ".jpg", 2)
+
+
+async def test_predict_rejects_undecodable_image(client: httpx.AsyncClient, predictions: MockType) -> None:
+    predictions.predict.side_effect = InvalidImageError
+    response = await client.post("/prediction/", files=photo(), headers=BEARER)
     assert response.status_code == HTTPStatus.BAD_REQUEST
 
 
-async def test_predict_rejects_non_positive_k(client: httpx.AsyncClient) -> None:
-    response = await client.post("/prediction/", params={"k": 0}, files=_photo(), headers=await _bearer(client))
+async def test_predict_rejects_non_positive_k(client: httpx.AsyncClient, predictions: MockType) -> None:
+    response = await client.post("/prediction/", params={"k": 0}, files=photo(), headers=BEARER)
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    predictions.predict.assert_not_awaited()
 
 
 @pytest.mark.parametrize(
@@ -104,16 +129,30 @@ async def test_predict_rejects_non_positive_k(client: httpx.AsyncClient) -> None
     [
         {},
         {"Authorization": "garbage"},
-        {"Authorization": "Bearer garbage"},
-        {"Authorization": f"Bearer {_access_token(secret='x' * 64)}"},
-        {"Authorization": f"Bearer {_access_token(issued=datetime.now(UTC) - timedelta(hours=1))}"},
+        {"Authorization": "Bearer wrong-token"},
     ],
-    ids=["missing", "not-bearer", "malformed", "foreign-secret", "expired"],
+    ids=["missing", "not-bearer", "invalid"],
 )
-async def test_predict_rejects_requests_without_valid_access_token(
-    client: httpx.AsyncClient, storage: FakeStorage, headers: dict[str, str]
+async def test_predict_requires_valid_access_token(
+    client: httpx.AsyncClient, predictions: MockType, headers: dict[str, str]
 ) -> None:
-    response = await client.post("/prediction/", files=_photo(), headers=headers)
+    response = await client.post("/prediction/", files=photo(), headers=headers)
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert response.headers["WWW-Authenticate"] == "Bearer"
-    assert storage.puts == []
+    predictions.predict.assert_not_awaited()
+
+
+async def test_label_sets_label_of_image(client: httpx.AsyncClient, index: MockType) -> None:
+    image = upload(label="4483")
+    index.set_label.return_value = image
+    response = await client.patch("/prediction/label", json={"id": str(image.id), "label": "4483"}, headers=BEARER)
+    assert response.status_code == HTTPStatus.OK
+    assert response.json()["label"] == "4483"
+    index.set_label.assert_awaited_once_with(image.id, "4483")
+
+
+@pytest.mark.parametrize("label", ["abc", "4483-1", "4483_"])
+async def test_label_rejects_malformed_label(client: httpx.AsyncClient, index: MockType, label: str) -> None:
+    response = await client.patch("/prediction/label", json={"id": str(uuid.uuid4()), "label": label}, headers=BEARER)
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    index.set_label.assert_not_awaited()

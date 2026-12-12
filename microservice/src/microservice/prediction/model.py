@@ -64,6 +64,14 @@ class EmbeddingModel:
         embeddings = np.asarray(outputs[0], dtype=np.float32)  # pyright: ignore[reportUnknownArgumentType]
         return embeddings / np.linalg.norm(embeddings, axis=1, keepdims=True)
 
+    def check(self) -> bool:
+        blank = cv2.imencode(".png", np.zeros((self.transformation.size, self.transformation.size, 3), dtype=np.uint8))
+        try:
+            _ = self.embed([blank[1].tobytes()])
+            return True
+        except InferenceError:
+            return False
+
     @staticmethod
     def _to_model_input(image: npt.NDArray[np.float32]) -> npt.NDArray[np.float32]:
         return np.ascontiguousarray(image.transpose(2, 0, 1), dtype=np.float32)
