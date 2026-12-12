@@ -132,6 +132,10 @@ class Photo(BaseModel, frozen=True):
     discarded: bool = False
     discarded_reason: DiscardedReason | None = None
 
+    @property
+    def source(self) -> Source:
+        return Source(self.fetcher.split("_")[0])
+
 
 @dataclass
 class FetchTransaction:

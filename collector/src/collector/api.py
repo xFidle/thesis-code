@@ -6,7 +6,7 @@ import io
 import tomllib
 import uuid
 import zipfile
-from collections import defaultdict
+from collections import Counter, defaultdict
 from dataclasses import dataclass
 from http import HTTPStatus
 from pathlib import Path, PurePosixPath
@@ -112,10 +112,8 @@ class IndexTemplateArguments(TemplateArguments):
     total: int
     photos: list[Photo]
     discarded: list[Photo]
-    vendors: list[Source]
     fetchers: dict[Source, list[Fetcher]]
-    calls: dict[str, int]
-    exhausted: set[str]
+    calls: Counter[str]
     accepted: int
 
 
@@ -123,13 +121,12 @@ class IndexTemplateArguments(TemplateArguments):
 class GridTemplateArgument(TemplateArguments):
     template: ClassVar[str] = "templates/grid.html"
 
-    set_id: str
     fetcher: Fetcher
     calls: int
     exhausted: bool
     photos: list[Photo]
     discarded: list[Photo]
-    status: str | None = None
+    status: str
 
 
 @dataclass(frozen=True)
@@ -160,10 +157,8 @@ async def set_page(request: Request, set_id: str, conn: Connection, sets: Sets, 
         total=len(sets),
         photos=[p for p in photos if not p.discarded],
         discarded=[p for p in photos if p.discarded],
-        vendors=list(Source),
         fetchers=dict(grouped),
-        calls={name: calls[name] for name in fetchers},
-        exhausted={name for name, fetcher in fetchers.items() if fetcher.is_exhausted(calls[name])},
+        calls=calls,
         accepted=sum(p.decision == Decision.ACCEPTED for p in photos),
     ).render(request)
 
@@ -182,7 +177,6 @@ async def fetch_more(
             candidates = await fetcher.fetch(set_id, fetch_id, calls)
         except ExhaustedError:
             return GridTemplateArgument(
-                set_id=set_id,
                 fetcher=fetcher,
                 calls=calls,
                 exhausted=True,
@@ -199,7 +193,6 @@ async def fetch_more(
         await db.record_fetch(conn, transaction)
 
         return GridTemplateArgument(
-            set_id=set_id,
             fetcher=fetcher,
             calls=calls + 1,
             exhausted=fetcher.is_exhausted(calls + 1),

@@ -1,2 +1,3 @@
-{% include "templates/photo.html" %}
-<b id="accepted" hx-swap-oob="true">{{ accepted }}</b>
+{% import "templates/ui.html" as ui %}
+{{ ui.photo(photo) }}
+<span id="accepted" hx-swap-oob="innerHTML">{{ accepted }}</span>

@@ -1,0 +1,75 @@
+@theme {
+  --font-sans: DM Sans, ui-sans-serif, sans-serif, system-ui;
+  --font-mono: Geist Mono, ui-monospace, monospace;
+
+  --color-background: oklch(0.205 0 0);
+  --color-foreground: oklch(0.985 0 0);
+  --color-card: oklch(0.165 0 0);
+  --color-muted: oklch(0.269 0 0);
+  --color-muted-foreground: oklch(0.708 0 0);
+  --color-accent: oklch(0.371 0 0);
+  --color-border: oklch(0.269 0 0);
+  --color-ring: oklch(0.556 0 0);
+  --color-primary: oklch(0.922 0 0);
+  --color-primary-foreground: oklch(0.205 0 0);
+  --color-focus: oklch(0.623 0.214 259.815);
+  --color-destructive: oklch(0.704 0.191 22.216);
+  --color-warning: oklch(0.769 0.188 70.08);
+  --color-warning-foreground: oklch(0.828 0.189 84.429);
+  --color-overlay: oklch(0 0 0);
+  --color-overlay-foreground: oklch(1 0 0);
+  --color-logo: oklch(1 0 0);
+
+  --color-accepted: oklch(0.723 0.219 149.579);
+  --color-rejected: oklch(0.577 0.245 27.325);
+  --color-yolo: oklch(0.705 0.213 47.604);
+
+  --color-submodel-0: oklch(0.723 0.219 149.579);
+  --color-submodel-1: oklch(0.845 0.143 164.978);
+  --color-submodel-2: oklch(0.841 0.238 128.85);
+  --color-submodel-3: oklch(0.777 0.152 181.912);
+  --color-submodel-4: oklch(0.789 0.154 211.53);
+  --color-submodel-5: oklch(0.746 0.16 232.661);
+  --color-submodel-6: oklch(0.702 0.183 293.541);
+  --color-submodel-7: oklch(0.74 0.238 322.16);
+  --color-submodel-8: oklch(0.905 0.182 98.111);
+}
+
+@utility btn {
+  @apply rounded-md bg-muted px-3 py-1 transition hover:bg-accent;
+}
+
+@utility tag {
+  @apply h-5 rounded-sm px-1.5 text-[10px] leading-5 font-semibold tracking-wide text-overlay-foreground shadow-sm;
+}
+
+@utility spinner {
+  @apply animate-spin rounded-full border-2 border-current border-t-transparent;
+}
+
+@layer base {
+  html {
+    font-size: 18px;
+    scroll-padding-top: 8rem;
+  }
+
+  * {
+    @apply border-border outline-ring/50;
+  }
+
+  body {
+    @apply bg-background text-foreground;
+  }
+}
+
+[data-queued]:not([data-queued=""])::after {
+  content: attr(data-queued) " queued";
+  @apply ml-auto rounded-full bg-warning/20 px-1.5 text-xs text-warning-foreground tabular-nums;
+}
+
+body:has(#show-EBAY:not(:checked)) article[data-source="EBAY"],
+body:has(#show-YOUTUBE:not(:checked)) article[data-source="YOUTUBE"],
+body:has(#accepted-only:checked) article:not([data-decision="ACCEPTED"]),
+body:has(#yolo-only:checked) article:not([data-decision="YOLO"]) {
+  display: none;
+}

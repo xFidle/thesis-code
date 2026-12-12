@@ -1,0 +1,76 @@
+{% macro icon(source) %}
+    {% include "icons/" ~ source.lower() ~ ".svg" %}
+{% endmacro %}
+{% macro chip(id, accent, checked=false) %}
+    <label id="{{ id }}-chip"
+           hx-preserve="true"
+           class="flex cursor-pointer items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-sm text-muted-foreground opacity-50 transition select-none hover:border-ring has-checked:bg-muted has-checked:text-foreground has-checked:opacity-100 {{ accent }}">
+        <input id="{{ id }}"
+               type="checkbox"
+               class="sr-only"
+               {{ "checked" if checked }} />
+        {{ caller() }}
+    </label>
+{% endmacro %}
+{% macro dialog(id, title, size) %}
+    <dialog id="{{ id }}"
+            closedby="any"
+            class="m-auto overflow-hidden rounded-xl border bg-background p-0 text-foreground shadow-2xl backdrop:bg-overlay/50 backdrop:backdrop-blur-sm {{ size }}">
+        <div class="flex items-center justify-between border-b bg-card px-5 py-3">
+            <h2 class="text-lg font-semibold">{{ title }}</h2>
+            <button type="button"
+                    commandfor="{{ id }}"
+                    command="close"
+                    aria-label="Close"
+                    class="rounded px-2 text-muted-foreground transition hover:text-foreground">✕</button>
+        </div>
+        {{ caller() }}
+    </dialog>
+{% endmacro %}
+{% macro fetch_button(fetcher, calls, exhausted, oob=false) %}
+    <button id="fetch-more-{{ fetcher.name }}"
+            type="button"
+            data-fetcher="{{ fetcher.name }}"
+            {% if exhausted %}disabled title="All photos from {{ fetcher.name }} already fetched"{% endif %}
+            {% if oob %}hx-swap-oob="true"{% endif %}
+            class="flex items-center gap-1.5 rounded-sm px-3 py-1 whitespace-nowrap transition hover:bg-accent disabled:pointer-events-none disabled:opacity-50 [&.is-fetching]:bg-muted">
+        {{ fetcher.name.removeprefix(fetcher.SOURCE ~ "_") }}
+        <span class="text-xs tabular-nums opacity-70">{{ calls }}/{{ fetcher.calls_per_set }}</span>
+        <span class="spinner hidden size-3 in-[.is-fetching]:inline-block"></span>
+    </button>
+{% endmacro %}
+{% macro photo(photo, focused=false) %}
+    {% set assigned = photo.submodel is not none %}
+    <article id="photo-{{ photo.id }}"
+             tabindex="0"
+             data-source="{{ photo.source }}"
+             data-decision="{{ photo.decision or '' }}"
+             {% if focused %}autofocus{% endif %}
+             hx-put="/photos/{{ photo.id }}/decision"
+             hx-trigger="keydown[!ctrlKey && !altKey && !metaKey && !!decisionFor(key)]"
+             hx-vals="js:{...decisionFor(event.key)}"
+             hx-swap="outerHTML"
+             class="relative overflow-hidden rounded-md border-4 bg-card shadow-sm transition hover:shadow-md focus:outline-4 focus:outline-offset-2 focus:outline-focus data-[decision=ACCEPTED]:border-(--submodel) data-[decision=REJECTED]:border-rejected data-[decision=YOLO]:border-yolo data-[decision=REJECTED]:[&>img]:opacity-40 [&.htmx-request]:opacity-60 [--submodel:var(--color-{{ 'submodel-' ~ photo.submodel if assigned else 'accepted' }})]">
+        <img src="{{ photo.photo_url }}"
+             alt=""
+             class="aspect-square w-full object-cover" />
+        <div class="absolute top-1 left-1 flex items-center gap-1">
+            <a href="{{ photo.source_url }}"
+               target="_blank"
+               rel="noopener noreferrer"
+               title="Open source listing"
+               class="grid size-5 place-items-center rounded-sm bg-logo/90 shadow-sm transition hover:bg-logo">{{ icon(photo.source) }}</a>
+            <span title="CLIP label" class="tag bg-overlay/70">{{ photo.clip_label.replace('_', ' ') }}</span>
+        </div>
+
+        {% if photo.decision == "ACCEPTED" %}
+            <span title="{{ 'Submodel' if assigned else 'Accepted without submodel, press its key to assign' }}"
+                  class="absolute top-1 right-1 grid size-6 place-items-center rounded-sm text-sm font-bold text-overlay shadow-sm {{ 'bg-(--submodel)' if assigned else 'bg-warning' }}">{{ photo.submodel if assigned else "?" }}</span>
+        {% endif %}
+
+        {% if photo.discarded_reason %}
+            <span title="Discarded reason"
+                  class="tag absolute bottom-1 left-1 bg-destructive">{{ photo.discarded_reason }}</span>
+        {% endif %}
+    </article>
+{% endmacro %}

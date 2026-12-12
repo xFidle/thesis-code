@@ -1,16 +1,13 @@
+{% import "templates/ui.html" as ui %}
+
 {% for photo in photos %}
-    {% include "templates/photo.html" %}
+    {{ ui.photo(photo) }}
 {% endfor %}
 
-{% if discarded %}
-    <div hx-swap-oob="beforeend:#discarded">
-        {% for photo in discarded %}
-            {% include "templates/photo.html" %}
-        {% endfor %}
-    </div>
-{% endif %}
-
-{% if status %}<span id="status" hx-swap-oob="true" class="text-muted-foreground">{{ status }}</span>{% endif %}
-{% with name = fetcher.name, vendor = fetcher.SOURCE, is_exhausted = exhausted, fetcher_calls = calls, calls_per_set = fetcher.calls_per_set, oob = true %}
-    {% include "templates/fetch_button.html" %}
-{% endwith %}
+<div hx-swap-oob="beforeend:#discarded">
+    {% for photo in discarded %}
+        {{ ui.photo(photo) }}
+    {% endfor %}
+</div>
+<span id="status" hx-swap-oob="innerHTML">{{ status }}</span>
+{{ ui.fetch_button(fetcher, calls, exhausted, oob=true) }}
