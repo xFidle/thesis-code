@@ -1,4 +1,3 @@
-import uuid
 from datetime import UTC, datetime, timedelta
 
 import pytest
@@ -68,29 +67,3 @@ async def test_expired_refresh_token_is_rejected_without_revoking(
     installation_id = bundle.refresh_token.installation_id
     revoked = await session.scalars(select(RefreshToken.revoked_at).where(RefreshToken.installation_id == installation_id))
     assert list(revoked) == [None]
-
-
-async def test_login_issues_tokens_for_existing_installation(service: JWTAuthService) -> None:
-    registered = await service.register(NOW)
-    logged_in = await service.login(registered.installation_id, NOW)
-    assert logged_in is not None
-    assert logged_in.installation_id == registered.installation_id
-    assert service.verify(logged_in.access_token.get_secret_value()) == registered.installation_id
-    assert await service.refresh(logged_in.raw_refresh, NOW) is not None
-
-
-async def test_login_rejects_unknown_installation(service: JWTAuthService) -> None:
-    assert await service.login(uuid.uuid4(), NOW) is None
-
-
-async def test_login_revokes_previous_refresh_tokens(service: JWTAuthService) -> None:
-    registered = await service.register(NOW)
-    await service.login(registered.installation_id, NOW)
-    assert await service.refresh(registered.raw_refresh, NOW) is None
-
-
-async def test_login_does_not_affect_other_installations(service: JWTAuthService) -> None:
-    target = await service.register(NOW)
-    bystander = await service.register(NOW)
-    await service.login(target.installation_id, NOW)
-    assert await service.refresh(bystander.raw_refresh, NOW) is not None

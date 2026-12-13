@@ -35,6 +35,12 @@ def _key[**P](prefix: str) -> Callable[P, str]:
     return key
 
 
+def _with_https(url: str | None) -> str | None:
+    if url is None or url.startswith(("http://", "https://")):
+        return url
+    return f"https://{url.removeprefix('//')}"
+
+
 @dataclass(frozen=True)
 class BricklinkCache:
     inner: PydanticCache
@@ -94,7 +100,7 @@ class BricklinkClient:
 
     async def check(self) -> bool:
         try:
-            _ = await self.get_item("SET", "420")
+            _ = await self.get_item("SET", "7110-1")
             return True
         except httpx.HTTPError:
             return False
@@ -111,7 +117,10 @@ class BricklinkClient:
 
     async def get_item(self, item_type: str, no: str) -> Item:
         response = await self._fetch(f"/items/{item_type}/{no}", {})
-        return Item.model_validate(response)
+        item = Item.model_validate(response)
+        return item.model_copy(
+            update={"image_url": _with_https(item.image_url), "thumbnail_url": _with_https(item.thumbnail_url)}
+        )
 
     async def get_price_guide(self, no: str) -> PriceGuide:
         response = await self._fetch(

@@ -86,24 +86,6 @@ class JWTAuthService:
             session.add_all([installation, bundle.refresh_token])
         return bundle
 
-    async def login(self, installation_id: uuid.UUID, timestamp: datetime) -> TokenBundle | None:
-        async with self.sessions() as session, session.begin():
-            stmt = select(Installation).where(Installation.id == installation_id)
-            installation = await session.scalar(stmt)
-            if installation is None:
-                return None
-
-            revoke_stmt = (
-                update(RefreshToken)
-                .where(RefreshToken.installation_id == installation_id, RefreshToken.revoked_at.is_(None))
-                .values(revoked_at=timestamp)
-            )
-            await session.execute(revoke_stmt)
-
-            bundle = self.issuer.issue(installation_id, timestamp)
-            session.add(bundle.refresh_token)
-            return bundle
-
     async def refresh(self, refresh_token: str, timestamp: datetime) -> TokenBundle | None:
         async with self.sessions() as session, session.begin():
             stmt = (

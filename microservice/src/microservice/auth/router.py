@@ -65,19 +65,6 @@ async def anonymous(request: Request, svc: AuthService, now: Timestamp) -> Token
     return TokenResponse.from_bundle(bundle)
 
 
-class LoginRequest(BaseModel):
-    installation_id: uuid.UUID
-
-
-@router.post("/login")
-@rate_limit("3/minute")
-async def login(request: Request, body: LoginRequest, svc: AuthService, now: Timestamp) -> TokenResponse:
-    bundle = await svc.login(body.installation_id, now)
-    if bundle is None:
-        raise AuthorizationError
-    return TokenResponse.from_bundle(bundle)
-
-
 class RefreshRequest(BaseModel):
     refresh_token: str
 
