@@ -27,7 +27,7 @@ def get_current_timestamp(request: Request) -> datetime:
 
 
 def current_installation(
-    svc: AuthService,
+    svc: AuthServiceDep,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(HTTPBearer(auto_error=False))],
 ) -> uuid.UUID:
     installation_id = svc.verify(credentials.credentials) if credentials is not None else None
@@ -36,9 +36,9 @@ def current_installation(
     return installation_id
 
 
-type AuthService = Annotated[JWTAuthService, Depends(get_auth_service)]
-type Timestamp = Annotated[datetime, Depends(get_current_timestamp)]
-type CurrentInstallation = Annotated[uuid.UUID, Depends(current_installation)]
+type AuthServiceDep = Annotated[JWTAuthService, Depends(get_auth_service)]
+type TimestampDep = Annotated[datetime, Depends(get_current_timestamp)]
+type CurrentInstallationDep = Annotated[uuid.UUID, Depends(current_installation)]
 
 
 class TokenResponse(BaseModel):
@@ -60,7 +60,7 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.get("/anonymous")
 @rate_limit("1/minute")
-async def anonymous(request: Request, svc: AuthService, now: Timestamp) -> TokenResponse:
+async def anonymous(request: Request, svc: AuthServiceDep, now: TimestampDep) -> TokenResponse:
     bundle = await svc.register(now)
     return TokenResponse.from_bundle(bundle)
 
@@ -71,7 +71,7 @@ class RefreshRequest(BaseModel):
 
 @router.post("/refresh")
 @rate_limit("10/minute")
-async def refresh(request: Request, body: RefreshRequest, svc: AuthService, now: Timestamp) -> TokenResponse:
+async def refresh(request: Request, body: RefreshRequest, svc: AuthServiceDep, now: TimestampDep) -> TokenResponse:
     bundle = await svc.refresh(body.refresh_token, now)
     if bundle is None:
         raise AuthorizationError

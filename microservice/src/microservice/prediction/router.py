@@ -9,8 +9,7 @@ from typing import Annotated, Self
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, field_validator
 
-from microservice.auth import CurrentInstallation
-from microservice.bricklink import ItemInfo
+from microservice.auth import CurrentInstallationDep
 from microservice.database import ImageEmbedding, Source
 from microservice.limiter import rate_limit
 from microservice.prediction.index import ImageIndex, Prediction
@@ -26,8 +25,8 @@ def get_image_index(request: Request) -> ImageIndex:
     return request.app.state.image_index
 
 
-type PredictionSvc = Annotated[PredictionService, Depends(get_prediction_service)]
-type Index = Annotated[ImageIndex, Depends(get_image_index)]
+type PredictionServiceDep = Annotated[PredictionService, Depends(get_prediction_service)]
+type IndexDep = Annotated[ImageIndex, Depends(get_image_index)]
 
 
 class ImageResponse(BaseModel):
@@ -43,7 +42,6 @@ class ImageResponse(BaseModel):
 
 class SinglePredictionResponse(BaseModel):
     prediction: Prediction
-    bricklink: ItemInfo | None
 
 
 class PredictionResponse(BaseModel):
@@ -59,8 +57,8 @@ router = APIRouter(prefix="/prediction", tags=["prediction"])
 async def predict(
     request: Request,
     photo: UploadFile,
-    installation_id: CurrentInstallation,
-    prediction_service: PredictionSvc,
+    installation_id: CurrentInstallationDep,
+    prediction_service: PredictionServiceDep,
     background: BackgroundTasks,
     k: Annotated[int, Query(ge=1, le=20)] = 5,
 ) -> PredictionResponse:
@@ -74,7 +72,7 @@ async def predict(
 
     return PredictionResponse(
         image=ImageResponse.from_image_embedding(result.upload),
-        predictions=[SinglePredictionResponse(prediction=m.prediction, bricklink=m.bricklink) for m in result.matches],
+        predictions=[SinglePredictionResponse(prediction=p) for p in result.predictions],
     )
 
 
@@ -93,6 +91,8 @@ class LabelRequest(BaseModel):
 
 @router.patch("/label")
 @rate_limit("10/minute")
-async def add_label(request: Request, body: LabelRequest, installation_id: CurrentInstallation, index: Index) -> ImageResponse:
+async def add_label(
+    request: Request, body: LabelRequest, installation_id: CurrentInstallationDep, index: IndexDep
+) -> ImageResponse:
     img = await index.set_label(body.id, body.label)
     return ImageResponse.from_image_embedding(img)

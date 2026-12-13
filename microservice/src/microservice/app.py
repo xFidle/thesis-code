@@ -15,6 +15,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker, create_async
 from microservice.auth import JWTAuthService
 from microservice.auth import router as auth_router
 from microservice.bricklink import BricklinkClient
+from microservice.bricklink import router as bricklink_router
 from microservice.cache import PydanticCache, cache_from_settings
 from microservice.database import check_db, init_db
 from microservice.limiter import limiter
@@ -43,15 +44,17 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             bricklink = await stack.enter_async_context(BricklinkClient.from_settings(settings.bricklink, cache))
 
         sessions = async_sessionmaker(engine, expire_on_commit=False)
+        index = PostgresImageIndex(sessions)
+
         app.state.engine = engine
         app.state.cache = cache
         app.state.bricklink = bricklink
-        index = PostgresImageIndex(sessions)
         app.state.model = model
         app.state.image_index = index
-        app.state.prediction_service = PredictionService(model, index, HttpStorage(storage_client), bricklink)
+        app.state.prediction_service = PredictionService(model, index, HttpStorage(storage_client))
         app.state.auth_service = JWTAuthService.from_settings(settings.auth, sessions)
         app.state.limiter = limiter
+
         yield
     await engine.dispose()
 
@@ -93,6 +96,7 @@ def create_app() -> FastAPI:
     app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)  # pyright: ignore[reportArgumentType]
     app.include_router(auth_router)
     app.include_router(prediction_router)
+    app.include_router(bricklink_router)
     return app
 
 

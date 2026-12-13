@@ -14,8 +14,13 @@ from microservice.database import ImageEmbedding, Source
 type Embedding = npt.NDArray[np.float32]
 
 
+def set_number(label: str) -> str:
+    return f"{label.partition('_')[0]}-1"
+
+
 @dataclass(frozen=True)
 class Prediction:
+    set_no: str
     label: str
     similarity: float
 
@@ -41,7 +46,7 @@ class PostgresImageIndex:
         )
         async with self.sessions() as session:
             result = await session.execute(stmt)
-        return [Prediction(label=label, similarity=sim) for label, sim in result if label is not None]
+        return [Prediction(set_no=set_number(label), label=label, similarity=sim) for label, sim in result if label is not None]
 
     async def add_upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding:
         async with self.sessions() as session, session.begin():

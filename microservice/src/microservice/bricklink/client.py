@@ -6,13 +6,13 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from types import TracebackType
-from typing import Any, Self, cast
+from typing import Any, Literal, Self, cast
 
 import httpx
 from authlib.integrations.httpx_client import OAuth1Auth
 from pydantic import ValidationError
 
-from microservice.bricklink.models import Envelope, Item, PriceGuide
+from microservice.bricklink.models import Envelope, Item, PriceGuide, SubsetsList
 from microservice.cache import PydanticCache
 from microservice.settings import BricklinkSettings
 
@@ -48,23 +48,29 @@ class BricklinkCache:
     price_guide_ttl: timedelta
 
 
+type GuideType = Literal["sold", "stock"]
+
+
 @dataclass(frozen=True)
-class ItemInfo:
-    url: str
+class SetInfo:
     set: Item
     instruction: Item
-    price: PriceGuide
+    sold: PriceGuide
+
+
+@dataclass(frozen=True)
+class SetDetails(SetInfo):
+    stock: PriceGuide
+    subsets: SubsetsList
 
 
 @dataclass
 class BricklinkClient:
-    catalog_url: str
     client: httpx.AsyncClient
     cache: BricklinkCache | None = None
 
     @classmethod
     def from_settings(cls, s: BricklinkSettings, cache: PydanticCache | None) -> Self:
-        catalog_url = s.catalog_url
         auth = OAuth1Auth(
             client_id=s.consumer_key.get_secret_value(),
             client_secret=s.consumer_secret.get_secret_value(),
@@ -72,19 +78,25 @@ class BricklinkClient:
             token_secret=s.token_secret.get_secret_value(),
         )
         client = httpx.AsyncClient(base_url=s.api_url, auth=cast(httpx.Auth, auth), timeout=5)
-        return cls(catalog_url, client, BricklinkCache(cache, s.item_ttl, s.price_guide_ttl) if cache is not None else None)
+        return cls(client, BricklinkCache(cache, s.item_ttl, s.price_guide_ttl) if cache is not None else None)
 
     def __post_init__(self) -> None:
         if self.cache is not None:
             cache = self.cache.inner
-            self.get_item = cache.wrap(
-                self.get_item,
+            self._get_item = cache.wrap(
+                self._get_item,
                 _key("bricklink:item"),
                 Item,
                 self.cache.item_ttl,
             )
-            self.get_price_guide = cache.wrap(
-                self.get_price_guide,
+            self._get_subsets = cache.wrap(
+                self._get_subsets,
+                _key("bricklink:subsets"),
+                SubsetsList,
+                self.cache.item_ttl,
+            )
+            self._get_price_guide = cache.wrap(
+                self._get_price_guide,
                 _key("bricklink:price"),
                 PriceGuide,
                 self.cache.price_guide_ttl,
@@ -100,32 +112,38 @@ class BricklinkClient:
 
     async def check(self) -> bool:
         try:
-            _ = await self.get_item("SET", "7110-1")
+            _ = await self._get_item("SET", "7110-1")
             return True
         except httpx.HTTPError:
             return False
 
-    async def get_info(self, no: str) -> ItemInfo | None:
-        try:
-            url = f"{self.catalog_url}/catalogitem.page?S={no}"
-            set, instruction, guide = await asyncio.gather(
-                self.get_item("SET", no), self.get_item("INSTRUCTION", no), self.get_price_guide(no)
-            )
-            return ItemInfo(url=url, set=set, instruction=instruction, price=guide)
-        except httpx.HTTPError, BricklinkError:
-            return None
+    async def get_info(self, no: str) -> SetInfo:
+        set, instruction, sold = await asyncio.gather(
+            self._get_item("SET", no), self._get_item("INSTRUCTION", no), self._get_price_guide(no, "sold")
+        )
+        return SetInfo(set=set, instruction=instruction, sold=sold)
 
-    async def get_item(self, item_type: str, no: str) -> Item:
+    async def get_details(self, no: str) -> SetDetails:
+        info, stock, subsets = await asyncio.gather(
+            self.get_info(no), self._get_price_guide(no, "stock"), self._get_subsets("SET", no)
+        )
+        return SetDetails(set=info.set, instruction=info.instruction, sold=info.sold, stock=stock, subsets=subsets)
+
+    async def _get_item(self, item_type: str, no: str) -> Item:
         response = await self._fetch(f"/items/{item_type}/{no}", {})
         item = Item.model_validate(response)
         return item.model_copy(
             update={"image_url": _with_https(item.image_url), "thumbnail_url": _with_https(item.thumbnail_url)}
         )
 
-    async def get_price_guide(self, no: str) -> PriceGuide:
+    async def _get_subsets(self, item_type: str, no: str) -> SubsetsList:
+        response = await self._fetch(f"/items/{item_type}/{no}/subsets", {})
+        return SubsetsList.model_validate(response)
+
+    async def _get_price_guide(self, no: str, guide_type: GuideType) -> PriceGuide:
         response = await self._fetch(
             f"/items/SET/{no}/price",
-            {"guide_type": "sold", "new_or_used": "U", "currency_code": "USD"},
+            {"guide_type": guide_type, "new_or_used": "U", "currency_code": "USD"},
         )
         return PriceGuide.model_validate(response)
 

@@ -1,21 +1,19 @@
 import uuid
-from collections.abc import Callable, Sequence
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 
 import numpy as np
 import pytest
 
-from microservice.bricklink import ItemInfo
 from microservice.database import ImageEmbedding, Source
 from microservice.prediction import PredictionService
 from microservice.prediction.index import Embedding, Prediction
 from microservice.prediction.model import InvalidImageError
-from microservice.prediction.service import Match, set_number
 from microservice.storage import Storage
 
 INSTALLATION = uuid.uuid4()
 EMBEDDING = np.array([1.0, 0.0], dtype=np.float32)
-PREDICTIONS = [Prediction("4501_2", 0.9), Prediction("4483", 0.8)]
+PREDICTIONS = [Prediction("4501-1", "4501_2", 0.9), Prediction("4483", "4483", 0.8)]
 
 
 class FakeModel:
@@ -57,14 +55,6 @@ class FakeStorage(Storage):
         return key
 
 
-@dataclass
-class FakeCatalog:
-    infos: dict[str, ItemInfo]
-
-    async def get_info(self, no: str) -> ItemInfo | None:
-        return self.infos.get(no)
-
-
 @pytest.fixture
 def model() -> FakeModel:
     return FakeModel()
@@ -81,34 +71,18 @@ def storage() -> FakeStorage:
 
 
 @pytest.fixture
-def catalog(item_info: Callable[[str], ItemInfo]) -> FakeCatalog:
-    return FakeCatalog({no: item_info(no) for no in ["4501-1", "4483-1"]})
+def service(model: FakeModel, index: FakeIndex, storage: FakeStorage) -> PredictionService:
+    return PredictionService(model, index, storage)
 
 
-@pytest.fixture
-def service(model: FakeModel, index: FakeIndex, storage: FakeStorage, catalog: FakeCatalog) -> PredictionService:
-    return PredictionService(model, index, storage, catalog)
-
-
-@pytest.mark.parametrize(("label", "no"), [("4501_2", "4501-1"), ("4483", "4483-1")])
-def test_set_number_drops_label_suffix(label: str, no: str) -> None:
-    assert set_number(label) == no
-
-
-async def test_predict_pairs_predictions_with_their_sets(service: PredictionService, catalog: FakeCatalog) -> None:
+async def test_predict_returns_nearest_predictions(service: PredictionService) -> None:
     result = await service.predict(INSTALLATION, b"image", ".jpg", k=5)
-    assert result.matches == [Match(PREDICTIONS[0], catalog.infos["4501-1"]), Match(PREDICTIONS[1], catalog.infos["4483-1"])]
+    assert result.predictions == PREDICTIONS
 
 
-async def test_predict_leaves_set_empty_when_catalog_has_no_info(service: PredictionService, catalog: FakeCatalog) -> None:
-    del catalog.infos["4501-1"]
-    result = await service.predict(INSTALLATION, b"image", ".jpg", k=5)
-    assert [m.bricklink for m in result.matches] == [None, catalog.infos["4483-1"]]
-
-
-async def test_predict_without_catalog_leaves_all_sets_empty(model: FakeModel, index: FakeIndex, storage: FakeStorage) -> None:
-    result = await PredictionService(model, index, storage).predict(INSTALLATION, b"image", ".jpg", k=5)
-    assert [m.bricklink for m in result.matches] == [None, None]
+async def test_predict_limits_predictions_to_k(service: PredictionService) -> None:
+    result = await service.predict(INSTALLATION, b"image", ".jpg", k=1)
+    assert result.predictions == PREDICTIONS[:1]
 
 
 async def test_predict_stores_image_and_indexes_its_embedding(

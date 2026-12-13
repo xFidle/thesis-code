@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_asyn
 from testcontainers.community.postgres import PostgresContainer
 from testcontainers.community.redis import RedisContainer
 
-from microservice.bricklink import ItemInfo
+from microservice.bricklink import SetInfo
 from microservice.bricklink.models import Item, ItemRef, PriceGuide
 from microservice.database import init_db
 
@@ -46,13 +46,12 @@ async def session(sessions: async_sessionmaker[AsyncSession]) -> AsyncGenerator[
 
 
 @pytest.fixture
-def item_info() -> Callable[[str], ItemInfo]:
-    def build(no: str) -> ItemInfo:
-        return ItemInfo(
-            url=f"https://www.bricklink.com/v2/catalog/catalogitem.page?S={no}",
-            set=Item(no=no, name=f"Set {no}", type="SET", category_id=473),
-            instruction=Item(no=no, name=f"Box {no}", type="ORIGINAL_BOX", category_id=473),
-            price=PriceGuide(
+def set_info() -> Callable[[str], SetInfo]:
+    def build(no: str) -> SetInfo:
+        return SetInfo(
+            set=Item(no=no, name=f"Set {no}", type="SET", year_released=2003),
+            instruction=Item(no=no, name=f"Instruction {no}", type="INSTRUCTION", year_released=2003),
+            sold=PriceGuide(
                 item=ItemRef(no=no, type="SET"),
                 new_or_used="U",
                 currency_code="USD",

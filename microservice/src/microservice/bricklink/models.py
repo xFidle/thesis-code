@@ -3,7 +3,7 @@ from __future__ import annotations
 from decimal import Decimal
 from typing import Any
 
-from pydantic import BaseModel, ConfigDict
+from pydantic import BaseModel, ConfigDict, RootModel
 
 
 class BricklinkModel(BaseModel):
@@ -18,20 +18,49 @@ class Meta(BricklinkModel):
 
 class Envelope(BricklinkModel):
     meta: Meta
-    data: dict[str, Any]
+    data: dict[str, Any] | list[Any]
 
 
 class Item(BricklinkModel):
     no: str
     name: str
     type: str
-    category_id: int
-    alternate_no: str | None = None
+    year_released: int
     image_url: str | None = None
     thumbnail_url: str | None = None
-    year_released: int | None = None
     description: str | None = None
-    language_code: str | None = None
+
+
+class EntryItem(BricklinkModel):
+    no: str
+    name: str
+    type: str
+
+
+class Entry(BricklinkModel):
+    item: EntryItem
+    quantity: int
+    extra_quantity: int
+    is_alternate: bool
+    is_counterpart: bool
+
+
+class Subsets(BricklinkModel):
+    entries: list[Entry]
+
+
+class SubsetsList(RootModel[list[Subsets]]):
+    @property
+    def entries(self) -> list[Entry]:
+        return [e for s in self.root for e in s.entries]
+
+    @property
+    def minifgures(self) -> list[Entry]:
+        return [e for e in self.entries if e.item.type == "MINIFIG"]
+
+    @property
+    def parts(self) -> list[Entry]:
+        return [e for e in self.entries if e.item.type == "PART"]
 
 
 class ItemRef(BricklinkModel):
@@ -49,3 +78,13 @@ class PriceGuide(BricklinkModel):
     qty_avg_price: Decimal
     unit_quantity: int
     total_quantity: int
+
+
+def image_url(item_type: str, no: str) -> str:
+    mapping = {"SET": "SN", "MINIFIG": "MN", "PART": "PN", "INSTRUCTION": "IN"}
+    return f"https://img.bricklink.com/ItemImage/{mapping[item_type]}/0/{no}.png"
+
+
+def catalog_url(item_type: str, no: str) -> str:
+    mapping = {"SET": "S", "MINIFIG": "M", "PART": "P"}
+    return f"https://www.bricklink.com/v2/catalog/catalogitem.page?{mapping[item_type]}={no}"

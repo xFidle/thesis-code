@@ -54,7 +54,6 @@ class CacheSettings(BaseModel):
 
 class BricklinkSettings(BaseModel):
     enabled: bool = True
-    catalog_url: str = "https://www.bricklink.com/v2/catalog"
     api_url: str = "https://api.bricklink.com/api/store/v1"
     consumer_key: SecretStr = SecretStr("")
     consumer_secret: SecretStr = SecretStr("")
