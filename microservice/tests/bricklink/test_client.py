@@ -13,7 +13,7 @@ from microservice.cache import InMemoryCache, RedisCache
 from microservice.settings import BricklinkSettings
 
 SETTINGS = BricklinkSettings(
-    base_url="https://bricklink.test",
+    api_url="https://bricklink.test",
     consumer_key=SecretStr("consumer-key"),
     consumer_secret=SecretStr("consumer-secret"),
     token_value=SecretStr("token-value"),

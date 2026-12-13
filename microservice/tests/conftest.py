@@ -49,6 +49,7 @@ async def session(sessions: async_sessionmaker[AsyncSession]) -> AsyncGenerator[
 def item_info() -> Callable[[str], ItemInfo]:
     def build(no: str) -> ItemInfo:
         return ItemInfo(
+            url=f"https://www.bricklink.com/v2/catalog/catalogitem.page?S={no}",
             set=Item(no=no, name=f"Set {no}", type="SET", category_id=473),
             instruction=Item(no=no, name=f"Box {no}", type="ORIGINAL_BOX", category_id=473),
             price=PriceGuide(

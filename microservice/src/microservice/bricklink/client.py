@@ -44,6 +44,7 @@ class BricklinkCache:
 
 @dataclass(frozen=True)
 class ItemInfo:
+    url: str
     set: Item
     instruction: Item
     price: PriceGuide
@@ -51,19 +52,21 @@ class ItemInfo:
 
 @dataclass
 class BricklinkClient:
+    catalog_url: str
     client: httpx.AsyncClient
     cache: BricklinkCache | None = None
 
     @classmethod
     def from_settings(cls, s: BricklinkSettings, cache: PydanticCache | None) -> Self:
+        catalog_url = s.catalog_url
         auth = OAuth1Auth(
             client_id=s.consumer_key.get_secret_value(),
             client_secret=s.consumer_secret.get_secret_value(),
             token=s.token_value.get_secret_value(),
             token_secret=s.token_secret.get_secret_value(),
         )
-        client = httpx.AsyncClient(base_url=s.base_url, auth=cast(httpx.Auth, auth), timeout=5)
-        return cls(client, BricklinkCache(cache, s.item_ttl, s.price_guide_ttl) if cache is not None else None)
+        client = httpx.AsyncClient(base_url=s.api_url, auth=cast(httpx.Auth, auth), timeout=5)
+        return cls(catalog_url, client, BricklinkCache(cache, s.item_ttl, s.price_guide_ttl) if cache is not None else None)
 
     def __post_init__(self) -> None:
         if self.cache is not None:
@@ -98,10 +101,11 @@ class BricklinkClient:
 
     async def get_info(self, no: str) -> ItemInfo | None:
         try:
+            url = f"{self.catalog_url}/catalogitem.page?S={no}"
             set, instruction, guide = await asyncio.gather(
                 self.get_item("SET", no), self.get_item("INSTRUCTION", no), self.get_price_guide(no)
             )
-            return ItemInfo(set=set, instruction=instruction, price=guide)
+            return ItemInfo(url=url, set=set, instruction=instruction, price=guide)
         except httpx.HTTPError, BricklinkError:
             return None
 
