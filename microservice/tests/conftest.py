@@ -50,7 +50,7 @@ def item_info() -> Callable[[str], ItemInfo]:
     def build(no: str) -> ItemInfo:
         return ItemInfo(
             set=Item(no=no, name=f"Set {no}", type="SET", category_id=473),
-            box=Item(no=no, name=f"Box {no}", type="ORIGINAL_BOX", category_id=473),
+            instruction=Item(no=no, name=f"Box {no}", type="ORIGINAL_BOX", category_id=473),
             price=PriceGuide(
                 item=ItemRef(no=no, type="SET"),
                 new_or_used="U",

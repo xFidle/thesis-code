@@ -45,7 +45,7 @@ class BricklinkCache:
 @dataclass(frozen=True)
 class ItemInfo:
     set: Item
-    box: Item
+    instruction: Item
     price: PriceGuide
 
 
@@ -98,10 +98,10 @@ class BricklinkClient:
 
     async def get_info(self, no: str) -> ItemInfo | None:
         try:
-            set, box, guide = await asyncio.gather(
-                self.get_item("SET", no), self.get_item("ORIGINAL_BOX", no), self.get_price_guide(no)
+            set, instruction, guide = await asyncio.gather(
+                self.get_item("SET", no), self.get_item("INSTRUCTION", no), self.get_price_guide(no)
             )
-            return ItemInfo(set=set, box=box, price=guide)
+            return ItemInfo(set=set, instruction=instruction, price=guide)
         except httpx.HTTPError, BricklinkError:
             return None
 

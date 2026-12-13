@@ -1,4 +1,5 @@
 from collections.abc import AsyncGenerator, Callable
+from http import HTTPStatus
 from typing import Any, Protocol
 
 import httpx
@@ -21,7 +22,7 @@ SETTINGS = BricklinkSettings(
 
 NO = "3305-1"
 SET_URL = f"https://bricklink.test/items/SET/{NO}"
-BOX_URL = f"https://bricklink.test/items/ORIGINAL_BOX/{NO}"
+INSTRUCTION_URL = f"https://bricklink.test/items/INSTRUCTION/{NO}"
 PRICE_URL = f"https://bricklink.test/items/SET/{NO}/price?guide_type=sold&new_or_used=U&currency_code=USD"
 
 
@@ -42,9 +43,9 @@ def info(item_info: Callable[[str], ItemInfo]) -> ItemInfo:
 @pytest.fixture
 def serve(httpx_mock: HTTPXMock, info: ItemInfo) -> Serve:
     def register(*, without: str | None = None) -> None:
-        for url, data in [(SET_URL, info.set), (BOX_URL, info.box), (PRICE_URL, info.price)]:
+        for url, data in [(SET_URL, info.set), (INSTRUCTION_URL, info.instruction), (PRICE_URL, info.price)]:
             if url != without:
-                httpx_mock.add_response(url=url, json=envelope(200, "OK", data))
+                httpx_mock.add_response(url=url, json=envelope(HTTPStatus.OK, "OK", data))
 
     return register
 
@@ -55,7 +56,9 @@ async def bricklink() -> AsyncGenerator[BricklinkClient]:
         yield client
 
 
-async def test_get_info_combines_set_box_and_price_guide(bricklink: BricklinkClient, serve: Serve, info: ItemInfo) -> None:
+async def test_get_info_combines_set_instruction_and_price_guide(
+    bricklink: BricklinkClient, serve: Serve, info: ItemInfo
+) -> None:
     serve()
     assert await bricklink.get_info(NO) == info
 
@@ -66,29 +69,31 @@ async def test_requests_are_oauth_signed(bricklink: BricklinkClient, serve: Serv
     assert all('oauth_consumer_key="consumer-key"' in r.headers["Authorization"] for r in httpx_mock.get_requests())
 
 
-@pytest.mark.parametrize("failing", [SET_URL, BOX_URL, PRICE_URL], ids=["set", "box", "price"])
+@pytest.mark.parametrize("failing", [SET_URL, INSTRUCTION_URL, PRICE_URL], ids=["set", "instruction", "price"])
 async def test_get_info_gives_none_when_any_lookup_fails(
     bricklink: BricklinkClient, serve: Serve, httpx_mock: HTTPXMock, failing: str
 ) -> None:
     serve(without=failing)
-    httpx_mock.add_response(url=failing, status_code=500, json=envelope(500, "ERROR"))
+    httpx_mock.add_response(
+        url=failing, status_code=HTTPStatus.INTERNAL_SERVER_ERROR, json=envelope(HTTPStatus.INTERNAL_SERVER_ERROR, "ERROR")
+    )
     assert await bricklink.get_info(NO) is None
 
 
 @pytest.mark.parametrize(
     "failure",
     [
-        {"status_code": 404, "json": envelope(404, "RESOURCE_NOT_FOUND")},
-        {"status_code": 200, "json": envelope(400, "INVALID_URI")},
-        {"status_code": 502, "text": "<html>Bad Gateway</html>"},
+        {"status_code": HTTPStatus.NOT_FOUND, "json": envelope(HTTPStatus.NOT_FOUND, "RESOURCE_NOT_FOUND")},
+        {"status_code": HTTPStatus.BAD_REQUEST, "json": envelope(HTTPStatus.BAD_REQUEST, "INVALID_URI")},
+        {"status_code": HTTPStatus.BAD_GATEWAY, "text": "<html>Bad Gateway</html>"},
     ],
     ids=["http-error", "meta-error", "non-json"],
 )
 async def test_get_info_gives_none_on_error_response(
     bricklink: BricklinkClient, serve: Serve, httpx_mock: HTTPXMock, failure: dict[str, Any]
 ) -> None:
-    serve(without=BOX_URL)
-    httpx_mock.add_response(url=BOX_URL, **failure)
+    serve(without=INSTRUCTION_URL)
+    httpx_mock.add_response(url=INSTRUCTION_URL, **failure)
     assert await bricklink.get_info(NO) is None
 
 
@@ -98,9 +103,11 @@ async def test_get_info_gives_none_when_bricklink_is_unreachable(bricklink: Bric
 
 
 async def test_get_info_is_cached_but_failures_are_not(serve: Serve, httpx_mock: HTTPXMock, info: ItemInfo) -> None:
-    serve(without=BOX_URL)
-    httpx_mock.add_response(url=BOX_URL, status_code=500, json=envelope(500, "ERROR"))
-    httpx_mock.add_response(url=BOX_URL, json=envelope(200, "OK", info.box))
+    serve(without=INSTRUCTION_URL)
+    httpx_mock.add_response(
+        url=INSTRUCTION_URL, status_code=HTTPStatus.BAD_REQUEST, json=envelope(HTTPStatus.BAD_REQUEST, "ERROR")
+    )
+    httpx_mock.add_response(url=INSTRUCTION_URL, json=envelope(HTTPStatus.OK, "OK", info.instruction))
 
     async with BricklinkClient.from_settings(SETTINGS, InMemoryCache()) as bricklink:
         assert await bricklink.get_info(NO) is None

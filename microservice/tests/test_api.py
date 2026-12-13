@@ -24,7 +24,10 @@ from microservice.prediction.service import Match, PredictionResult
 INSTALLATION = uuid.uuid4()
 TOKEN = "valid-token"
 BEARER = {"Authorization": f"Bearer {TOKEN}"}
-BUNDLE = TokenBundle(access_token=SecretStr("access"), refresh_token=RefreshToken(), raw_refresh="refresh")
+BUNDLE = TokenBundle(
+    installation_id=INSTALLATION, access_token=SecretStr("access"), refresh_token=RefreshToken(), raw_refresh="refresh"
+)
+TOKEN_PAIR = {"installation_id": str(INSTALLATION), "access_token": "access", "refresh_token": "refresh"}
 
 
 def upload(label: str | None = None) -> ImageEmbedding:
@@ -73,14 +76,35 @@ async def test_anonymous_returns_token_pair(client: httpx.AsyncClient, auth: Moc
     auth.register.return_value = BUNDLE
     response = await client.get("/auth/anonymous")
     assert response.status_code == HTTPStatus.OK
-    assert response.json() == {"access_token": "access", "refresh_token": "refresh"}
+    assert response.json() == TOKEN_PAIR
+
+
+async def test_login_returns_token_pair(client: httpx.AsyncClient, auth: MockType) -> None:
+    auth.login.return_value = BUNDLE
+    response = await client.post("/auth/login", json={"installation_id": str(INSTALLATION)})
+    assert response.status_code == HTTPStatus.OK
+    assert response.json() == TOKEN_PAIR
+    auth.login.assert_awaited_once_with(INSTALLATION, ANY)
+
+
+async def test_login_rejects_unknown_installation(client: httpx.AsyncClient, auth: MockType) -> None:
+    auth.login.return_value = None
+    response = await client.post("/auth/login", json={"installation_id": str(uuid.uuid4())})
+    assert response.status_code == HTTPStatus.UNAUTHORIZED
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+
+
+async def test_login_rejects_malformed_installation_id(client: httpx.AsyncClient, auth: MockType) -> None:
+    response = await client.post("/auth/login", json={"installation_id": "not-a-uuid"})
+    assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
+    auth.login.assert_not_awaited()
 
 
 async def test_refresh_returns_rotated_pair(client: httpx.AsyncClient, auth: MockType) -> None:
     auth.refresh.return_value = BUNDLE
     response = await client.post("/auth/refresh", json={"refresh_token": "old"})
     assert response.status_code == HTTPStatus.OK
-    assert response.json() == {"access_token": "access", "refresh_token": "refresh"}
+    assert response.json() == TOKEN_PAIR
     auth.refresh.assert_awaited_once_with("old", ANY)
 
 

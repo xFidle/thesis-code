@@ -41,27 +41,45 @@ type Timestamp = Annotated[datetime, Depends(get_current_timestamp)]
 type CurrentInstallation = Annotated[uuid.UUID, Depends(current_installation)]
 
 
-class RefreshRequest(BaseModel):
-    refresh_token: str
-
-
 class TokenResponse(BaseModel):
+    installation_id: str
     access_token: str
     refresh_token: str
 
     @classmethod
     def from_bundle(cls, bundle: TokenBundle) -> Self:
-        return cls(access_token=bundle.access_token.get_secret_value(), refresh_token=bundle.raw_refresh)
+        return cls(
+            installation_id=str(bundle.installation_id),
+            access_token=bundle.access_token.get_secret_value(),
+            refresh_token=bundle.raw_refresh,
+        )
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
 @router.get("/anonymous")
-@rate_limit("3/minute")
+@rate_limit("1/minute")
 async def anonymous(request: Request, svc: AuthService, now: Timestamp) -> TokenResponse:
     bundle = await svc.register(now)
     return TokenResponse.from_bundle(bundle)
+
+
+class LoginRequest(BaseModel):
+    installation_id: uuid.UUID
+
+
+@router.post("/login")
+@rate_limit("3/minute")
+async def login(request: Request, body: LoginRequest, svc: AuthService, now: Timestamp) -> TokenResponse:
+    bundle = await svc.login(body.installation_id, now)
+    if bundle is None:
+        raise AuthorizationError
+    return TokenResponse.from_bundle(bundle)
+
+
+class RefreshRequest(BaseModel):
+    refresh_token: str
 
 
 @router.post("/refresh")

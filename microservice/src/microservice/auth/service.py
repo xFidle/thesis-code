@@ -18,8 +18,10 @@ from microservice.settings import AuthSettings
 
 @dataclass(frozen=True)
 class TokenBundle:
+    installation_id: uuid.UUID
     access_token: SecretStr
     refresh_token: RefreshToken
+
     raw_refresh: str
 
 
@@ -48,7 +50,12 @@ class TokenIssuer:
             created_at=timestamp,
             expires_at=timestamp + self.refresh_ttl,
         )
-        return TokenBundle(access_token=SecretStr(access), refresh_token=refresh, raw_refresh=secret)
+        return TokenBundle(
+            access_token=SecretStr(access),
+            installation_id=installation_id,
+            refresh_token=refresh,
+            raw_refresh=secret,
+        )
 
     def verify(self, access_token: str) -> uuid.UUID | None:
         try:
@@ -78,6 +85,24 @@ class JWTAuthService:
         async with self.sessions() as session, session.begin():
             session.add_all([installation, bundle.refresh_token])
         return bundle
+
+    async def login(self, installation_id: uuid.UUID, timestamp: datetime) -> TokenBundle | None:
+        async with self.sessions() as session, session.begin():
+            stmt = select(Installation).where(Installation.id == installation_id)
+            installation = await session.scalar(stmt)
+            if installation is None:
+                return None
+
+            revoke_stmt = (
+                update(RefreshToken)
+                .where(RefreshToken.installation_id == installation_id, RefreshToken.revoked_at.is_(None))
+                .values(revoked_at=timestamp)
+            )
+            await session.execute(revoke_stmt)
+
+            bundle = self.issuer.issue(installation_id, timestamp)
+            session.add(bundle.refresh_token)
+            return bundle
 
     async def refresh(self, refresh_token: str, timestamp: datetime) -> TokenBundle | None:
         async with self.sessions() as session, session.begin():
