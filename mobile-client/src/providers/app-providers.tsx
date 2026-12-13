@@ -4,7 +4,6 @@ import {
   Inter_600SemiBold,
   useFonts,
 } from '@expo-google-fonts/inter';
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { type PropsWithChildren, useEffect } from 'react';
@@ -13,9 +12,10 @@ import { Uniwind } from 'uniwind';
 
 import { useNavigationTheme } from '@/hooks/use-navigation-theme';
 
-SplashScreen.preventAutoHideAsync();
+import { QueryProvider } from './query-provider';
+import { ToastHost } from './toast-host';
 
-const queryClient = new QueryClient();
+SplashScreen.preventAutoHideAsync();
 
 export function AppProviders({ children }: PropsWithChildren) {
   const navigationTheme = useNavigationTheme();
@@ -34,9 +34,10 @@ export function AppProviders({ children }: PropsWithChildren) {
   return (
     <SafeAreaProvider>
       <SafeAreaListener onChange={({ insets }) => Uniwind.updateInsets(insets)}>
-        <QueryClientProvider client={queryClient}>
+        <QueryProvider>
           <ThemeProvider value={navigationTheme}>{children}</ThemeProvider>
-        </QueryClientProvider>
+        </QueryProvider>
+        <ToastHost />
       </SafeAreaListener>
     </SafeAreaProvider>
   );

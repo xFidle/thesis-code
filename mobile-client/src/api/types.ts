@@ -1,3 +1,13 @@
+export type TokenResponse = {
+  installation_id: string;
+  access_token: string;
+  refresh_token: string;
+};
+
+export type RefreshRequest = {
+  refresh_token: string;
+};
+
 export type Source = 'REAL' | 'RENDER' | 'UPLOADED';
 
 export type ImageResponse = {
@@ -25,8 +35,13 @@ export type Item = {
   language_code?: string | null;
 };
 
+export type ItemRef = {
+  no: string;
+  type: string;
+};
+
 export type PriceGuide = {
-  item: { no: string; type: string };
+  item: ItemRef;
   new_or_used: string;
   currency_code: string;
   min_price: string;
@@ -38,8 +53,9 @@ export type PriceGuide = {
 };
 
 export type ItemInfo = {
+  url: string;
   set: Item;
-  box: Item;
+  instruction: Item;
   price: PriceGuide;
 };
 
@@ -51,4 +67,9 @@ export type SinglePredictionResponse = {
 export type PredictionResponse = {
   image: ImageResponse;
   predictions: SinglePredictionResponse[];
+};
+
+export type LabelRequest = {
+  id: string;
+  label: string;
 };

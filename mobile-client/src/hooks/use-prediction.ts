@@ -1,25 +1,28 @@
 import { skipToken, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 
 import { addLabel, predict } from '@/api';
-import type { PredictionResponse } from '@/api/types';
+import type { LabelRequest, PredictionResponse } from '@/api/types';
+
+type Scan = { photo: string; prediction: PredictionResponse };
+const scanKey = (id: string) => ['scan', id];
 
 export function usePredict() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (photoUri: string) => predict(photoUri),
-    onSuccess: (data) => queryClient.setQueryData(['prediction', data.image.id], data),
+    mutationFn: async (photo: string): Promise<Scan> => ({
+      photo,
+      prediction: await predict(photo),
+    }),
+    onSuccess: (scan) => queryClient.setQueryData(scanKey(scan.prediction.image.id), scan),
   });
 }
 
-export function usePrediction(id: string) {
-  return useQuery<PredictionResponse>({
-    queryKey: ['prediction', id],
-    queryFn: skipToken,
-  });
+export function useScan(id: string) {
+  return useQuery<Scan>({ queryKey: scanKey(id), queryFn: skipToken });
 }
 
 export function useAddLabel() {
   return useMutation({
-    mutationFn: ({ id, label }: { id: string; label: string }) => addLabel(id, label),
+    mutationFn: (body: LabelRequest) => addLabel(body),
   });
 }

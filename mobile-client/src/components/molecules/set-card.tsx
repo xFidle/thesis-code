@@ -26,7 +26,12 @@ export function SetCard({ match: { prediction, bricklink }, selected, children }
     <View
       className={`flex-row items-center gap-4 rounded-xl border bg-card p-4 ${selected ? 'border-primary' : 'border-border'}`}
     >
-      <Image source={bricklink?.box.image_url} contentFit="contain" className="h-16 w-24" />
+      <Image
+        source={bricklink?.instruction.image_url}
+        accessibilityLabel={bricklink ? `${bricklink.set.name} instructions` : undefined}
+        contentFit="contain"
+        className="h-16 w-24"
+      />
       <View className="flex-1 gap-1">
         <Text className="font-inter-semibold text-lg text-foreground">
           {bricklink?.set.name ?? `Set ${setNumber}`}

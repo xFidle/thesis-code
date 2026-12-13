@@ -21,18 +21,10 @@ type ButtonProps = PropsWithChildren<{
   variant?: keyof typeof variants;
   loading?: boolean;
   disabled?: boolean;
-  className?: string;
   onPress?: () => void;
 }>;
 
-export function Button({
-  variant = 'primary',
-  loading,
-  disabled,
-  className,
-  onPress,
-  children,
-}: ButtonProps) {
+export function Button({ variant = 'primary', loading, disabled, onPress, children }: ButtonProps) {
   const styles = variants[variant];
 
   return (
@@ -41,7 +33,7 @@ export function Button({
       accessibilityState={{ disabled: disabled || loading, busy: loading }}
       disabled={disabled || loading}
       onPress={onPress}
-      className={`h-14 flex-row items-center justify-center gap-3 rounded-full border-2 border-primary px-8 active:opacity-80 ${styles.container} ${disabled ? 'opacity-60' : ''} ${className ?? ''}`}
+      className={`h-14 flex-row items-center justify-center gap-3 rounded-full border-2 border-primary px-8 active:opacity-80 ${styles.container} ${disabled ? 'opacity-60' : ''}`}
     >
       {loading ? (
         <ActivityIndicator colorClassName={styles.accent} />

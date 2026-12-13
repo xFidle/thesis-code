@@ -4,7 +4,7 @@ import type { SinglePredictionResponse } from '@/api/types';
 import { Image } from '@/components/atoms/image';
 import { Text } from '@/components/atoms/text';
 import { SetCard } from '@/components/molecules/set-card';
-import { useAddLabel, usePrediction } from '@/hooks/use-prediction';
+import { useAddLabel, useScan } from '@/hooks/use-prediction';
 
 type MatchRowProps = {
   match: SinglePredictionResponse;
@@ -36,22 +36,29 @@ function MatchRow({ match, confirmed, disabled, onConfirm }: MatchRowProps) {
   );
 }
 
-type ResultScreenProps = { id: string; photo: string };
+type ResultScreenProps = { id: string };
 
-export function ResultScreen({ id, photo }: ResultScreenProps) {
-  const { data } = usePrediction(id);
+export function ResultScreen({ id }: ResultScreenProps) {
+  const { data: scan } = useScan(id);
   const addLabel = useAddLabel();
   const confirmed = addLabel.isError ? undefined : addLabel.variables?.label;
 
   return (
     <ScrollView className="flex-1 bg-background" contentContainerClassName="gap-3 p-4">
-      <Image source={photo} contentFit="contain" className="h-56 w-full rounded-xl bg-card" />
+      {scan && (
+        <Image
+          source={scan.photo}
+          accessibilityLabel="Scanned photo"
+          contentFit="contain"
+          className="h-56 w-full rounded-xl bg-card"
+        />
+      )}
       <Text className="font-inter-medium text-base text-muted-foreground">
-        {data
+        {scan
           ? 'Tap the set you scanned'
           : 'This scan is no longer available. Go back and take a new photo.'}
       </Text>
-      {data?.predictions.map((match) => (
+      {scan?.prediction.predictions.map((match) => (
         <MatchRow
           key={match.prediction.label}
           match={match}

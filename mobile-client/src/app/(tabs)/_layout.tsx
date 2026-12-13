@@ -4,10 +4,22 @@ import { useCSSVariable } from 'uniwind';
 import { Icon } from '@/components/atoms/icon';
 
 export default function TabsLayout() {
-  const inactive = useCSSVariable('--color-muted-foreground') as string;
+  const [primary, active, inactive] = useCSSVariable([
+    '--color-primary',
+    '--color-primary-foreground',
+    '--color-primary-foreground-muted',
+  ]) as string[];
 
   return (
-    <Tabs screenOptions={{ headerShown: false, tabBarInactiveTintColor: inactive }}>
+    <Tabs
+      screenOptions={{
+        headerTitleAlign: 'center',
+        headerTitleStyle: { textTransform: 'uppercase' },
+        tabBarStyle: { backgroundColor: primary, borderTopColor: primary },
+        tabBarActiveTintColor: active,
+        tabBarInactiveTintColor: inactive,
+      }}
+    >
       <Tabs.Screen
         name="index"
         options={{
