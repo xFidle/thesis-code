@@ -1,50 +1,84 @@
-import type { PropsWithChildren } from 'react';
-import { View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, View } from 'react-native';
 
-import type { SinglePredictionResponse } from '@/api/types';
-import { Icon } from '@/components/atoms/icon';
+import type { Prediction, SetResponse } from '@/api/types';
+import { BricklinkLink } from '@/components/atoms/bricklink-link';
+import { ConfirmButton } from '@/components/atoms/confirm-button';
 import { Image } from '@/components/atoms/image';
+import { SimilarityBadge } from '@/components/atoms/similarity-badge';
 import { Text } from '@/components/atoms/text';
 
-function badgeTone(percent: number) {
-  if (percent >= 90) return { badge: 'bg-success-muted', text: 'text-success' };
-  if (percent >= 75) return { badge: 'bg-warning-muted', text: 'text-warning' };
-  return { badge: 'bg-destructive-muted', text: 'text-destructive' };
-}
+type SetCardProps = {
+  prediction: Prediction;
+  set?: SetResponse;
+  image?: string;
+  price?: string;
+  confirmed: boolean;
+  locked: boolean;
+  onPress: () => void;
+  onConfirm: () => void;
+  onImagePress: () => void;
+};
 
-type SetCardProps = PropsWithChildren<{
-  match: SinglePredictionResponse;
-  selected?: boolean;
-}>;
-
-export function SetCard({ match: { prediction, bricklink }, selected, children }: SetCardProps) {
-  const setNumber = prediction.label.split('_')[0];
-  const percent = Math.round(prediction.similarity * 100);
-  const tone = badgeTone(percent);
+export function SetCard({
+  prediction,
+  set,
+  image,
+  price,
+  confirmed,
+  locked,
+  onPress,
+  onConfirm,
+  onImagePress,
+}: SetCardProps) {
+  const [aspectRatio, setAspectRatio] = useState(4 / 3);
 
   return (
-    <View
-      className={`flex-row items-center gap-4 rounded-xl border bg-card p-4 ${selected ? 'border-primary' : 'border-border'}`}
+    <Pressable
+      accessibilityRole="button"
+      accessibilityHint="Shows set details"
+      onPress={onPress}
+      className={`rounded-3xl border-2 bg-card shadow-lg active:opacity-90 ${confirmed ? 'border-primary' : 'border-transparent'}`}
     >
-      <Image
-        source={bricklink?.instruction.image_url}
-        accessibilityLabel={bricklink ? `${bricklink.set.name} instructions` : undefined}
-        contentFit="contain"
-        className="h-16 w-24"
-      />
-      <View className="flex-1 gap-1">
-        <Text className="font-inter-semibold text-lg text-foreground">
-          {bricklink?.set.name ?? `Set ${setNumber}`}
+      <Pressable
+        accessibilityRole="imagebutton"
+        accessibilityLabel={set ? `${set.name} instructions, full screen` : undefined}
+        disabled={!set}
+        onPress={onImagePress}
+        className="overflow-hidden rounded-t-[22px] p-4"
+      >
+        <Image
+          source={image}
+          contentFit="contain"
+          transition={150}
+          onLoad={({ source }) => setAspectRatio(source.width / source.height)}
+          style={{ aspectRatio }}
+          className="w-full"
+        />
+      </Pressable>
+      <View pointerEvents="box-none" className="absolute inset-x-3 top-3 flex-row justify-between">
+        <SimilarityBadge similarity={prediction.similarity} />
+        <ConfirmButton confirmed={confirmed} disabled={locked} onPress={onConfirm} />
+      </View>
+      <View className="gap-1 p-4">
+        <Text numberOfLines={2} className="font-inter-semibold text-lg text-foreground">
+          {set?.name ?? `Set ${prediction.set_no}`}
         </Text>
-        <View className="flex-row items-center gap-2">
-          <Icon ios="number" android="tag" size={16} tintColorClassName="accent-muted-foreground" />
-          <Text className="font-inter text-base text-foreground">{setNumber}</Text>
+        <Text className="font-inter text-sm text-muted-foreground">
+          {set ? `${set.no} · ${set.year_released}` : prediction.set_no}
+        </Text>
+        <View className="mt-2 min-h-9 flex-row items-center justify-between gap-3">
+          <Text className="font-inter text-sm text-muted-foreground">
+            {price && (
+              <>
+                Avg. sold{' '}
+                <Text className="font-inter-semibold text-base text-foreground">{price}</Text>
+              </>
+            )}
+          </Text>
+          {set && <BricklinkLink url={set.url} />}
         </View>
-        {children}
       </View>
-      <View className={`self-start rounded-full px-3 py-1 ${tone.badge}`}>
-        <Text className={`font-inter-semibold text-sm ${tone.text}`}>{percent}%</Text>
-      </View>
-    </View>
+    </Pressable>
   );
 }

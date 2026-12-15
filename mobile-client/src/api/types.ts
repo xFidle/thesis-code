@@ -18,50 +18,45 @@ export type ImageResponse = {
 };
 
 export type Prediction = {
+  set_no: string;
   label: string;
   similarity: number;
 };
 
-export type Item = {
-  no: string;
-  name: string;
-  type: string;
-  category_id: number;
-  alternate_no?: string | null;
-  image_url?: string | null;
-  thumbnail_url?: string | null;
-  year_released?: number | null;
-  description?: string | null;
-  language_code?: string | null;
-};
-
-export type ItemRef = {
-  no: string;
-  type: string;
-};
-
-export type PriceGuide = {
-  item: ItemRef;
-  new_or_used: string;
-  currency_code: string;
-  min_price: string;
-  max_price: string;
-  avg_price: string;
-  qty_avg_price: string;
-  unit_quantity: number;
-  total_quantity: number;
-};
-
-export type ItemInfo = {
-  url: string;
-  set: Item;
-  instruction: Item;
-  price: PriceGuide;
-};
-
 export type SinglePredictionResponse = {
   prediction: Prediction;
-  bricklink: ItemInfo | null;
+};
+
+export type PriceResponse = {
+  currency_code: string;
+  avg: string;
+  min: string;
+  max: string;
+  quantity: number;
+};
+
+export type MinifigResponse = {
+  no: string;
+  name: string;
+  quantity: number;
+  url: string;
+  minifig_image_path: string;
+};
+
+export type SetResponse = {
+  no: string;
+  name: string;
+  url: string;
+  box_image_path: string;
+  year_released: number;
+  price: PriceResponse | null;
+};
+
+export type SetDetailedResponse = Omit<SetResponse, 'price'> & {
+  parts: number;
+  set_image_path: string;
+  price: { stock: PriceResponse | null; sold: PriceResponse | null };
+  minifigs: MinifigResponse[];
 };
 
 export type PredictionResponse = {

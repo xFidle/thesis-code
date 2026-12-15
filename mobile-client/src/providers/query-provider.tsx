@@ -8,7 +8,9 @@ const showError = (error: Error) => toast.show(errorMessage(error));
 
 export function createQueryClient() {
   return new QueryClient({
-    queryCache: new QueryCache({ onError: showError }),
+    queryCache: new QueryCache({
+      onError: (error, query) => query.meta?.silent || showError(error),
+    }),
     mutationCache: new MutationCache({ onError: showError }),
   });
 }

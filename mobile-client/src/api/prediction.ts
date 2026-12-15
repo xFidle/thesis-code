@@ -1,13 +1,5 @@
-import { create } from 'axios';
-
-import { API_URL } from '@/settings';
-
-import { authorize, retryUnauthorized } from './auth';
+import { httpClient } from './http-client';
 import type { ImageResponse, LabelRequest, PredictionResponse } from './types';
-
-const httpClient = create({ baseURL: API_URL });
-httpClient.interceptors.request.use(authorize);
-httpClient.interceptors.response.use(null, retryUnauthorized);
 
 export async function predict(uri: string) {
   const body = new FormData();
