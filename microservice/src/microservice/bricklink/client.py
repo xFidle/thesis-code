@@ -10,8 +10,9 @@ from typing import Any, Literal, Self, cast
 
 import httpx
 from authlib.integrations.httpx_client import OAuth1Auth
-from pydantic import ValidationError
+from pydantic import BaseModel, ConfigDict, ValidationError
 
+from microservice.bricklink.images import remove_background
 from microservice.bricklink.models import Envelope, Item, PriceGuide, SubsetsList
 from microservice.cache import PydanticCache
 from microservice.settings import BricklinkSettings
@@ -35,19 +36,6 @@ def _key[**P](prefix: str) -> Callable[P, str]:
     return key
 
 
-def _with_https(url: str | None) -> str | None:
-    if url is None or url.startswith(("http://", "https://")):
-        return url
-    return f"https://{url.removeprefix('//')}"
-
-
-@dataclass(frozen=True)
-class BricklinkCache:
-    inner: PydanticCache
-    item_ttl: timedelta
-    price_guide_ttl: timedelta
-
-
 type GuideType = Literal["sold", "stock"]
 
 
@@ -59,14 +47,31 @@ class SetInfo:
 
 
 @dataclass(frozen=True)
-class SetDetails(SetInfo):
+class SetDetails:
+    set: Item
+    instruction: Item
+    sold: PriceGuide
     stock: PriceGuide
     subsets: SubsetsList
+
+
+class Cutout(BaseModel):
+    model_config = ConfigDict(ser_json_bytes="base64", val_json_bytes="base64")
+    png: bytes
+
+
+@dataclass(frozen=True)
+class BricklinkCache:
+    inner: PydanticCache
+    item_ttl: timedelta
+    image_ttl: timedelta
+    price_guide_ttl: timedelta
 
 
 @dataclass
 class BricklinkClient:
     client: httpx.AsyncClient
+    images: httpx.AsyncClient
     cache: BricklinkCache | None = None
 
     @classmethod
@@ -78,7 +83,10 @@ class BricklinkClient:
             token_secret=s.token_secret.get_secret_value(),
         )
         client = httpx.AsyncClient(base_url=s.api_url, auth=cast(httpx.Auth, auth), timeout=5)
-        return cls(client, BricklinkCache(cache, s.item_ttl, s.price_guide_ttl) if cache is not None else None)
+        images = httpx.AsyncClient(base_url=s.image_url, timeout=5, follow_redirects=True)
+        return cls(
+            client, images, BricklinkCache(cache, s.item_ttl, s.image_ttl, s.price_guide_ttl) if cache is not None else None
+        )
 
     def __post_init__(self) -> None:
         if self.cache is not None:
@@ -101,6 +109,12 @@ class BricklinkClient:
                 PriceGuide,
                 self.cache.price_guide_ttl,
             )
+            self.get_image = cache.wrap(
+                self.get_image,
+                _key("bricklink:image"),
+                Cutout,
+                self.cache.image_ttl,
+            )
 
     async def __aenter__(self) -> Self:
         return self
@@ -109,6 +123,7 @@ class BricklinkClient:
         self, exc_type: type[BaseException] | None, exc: BaseException | None, tb: TracebackType | None
     ) -> None:
         await self.client.aclose()
+        await self.images.aclose()
 
     async def check(self) -> bool:
         try:
@@ -119,7 +134,7 @@ class BricklinkClient:
 
     async def get_info(self, no: str) -> SetInfo:
         set, instruction, sold = await asyncio.gather(
-            self._get_item("SET", no), self._get_item("INSTRUCTION", no), self._get_price_guide(no, "sold")
+            self._get_item("SET", no), self._get_item("ORIGINAL_BOX", no), self._get_price_guide(no, "sold")
         )
         return SetInfo(set=set, instruction=instruction, sold=sold)
 
@@ -129,12 +144,15 @@ class BricklinkClient:
         )
         return SetDetails(set=info.set, instruction=info.instruction, sold=info.sold, stock=stock, subsets=subsets)
 
+    async def get_image(self, path: str) -> Cutout:
+        response = await self.images.get(f"/{path}")
+        response.raise_for_status()
+        data = await asyncio.to_thread(remove_background, response.content)
+        return Cutout(png=data)
+
     async def _get_item(self, item_type: str, no: str) -> Item:
         response = await self._fetch(f"/items/{item_type}/{no}", {})
-        item = Item.model_validate(response)
-        return item.model_copy(
-            update={"image_url": _with_https(item.image_url), "thumbnail_url": _with_https(item.thumbnail_url)}
-        )
+        return Item.model_validate(response)
 
     async def _get_subsets(self, item_type: str, no: str) -> SubsetsList:
         response = await self._fetch(f"/items/{item_type}/{no}/subsets", {})

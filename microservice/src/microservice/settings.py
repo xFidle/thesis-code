@@ -22,7 +22,7 @@ class ModelSettings(BaseModel):
 
 class AuthSettings(BaseModel):
     jwt_secret: SecretStr = Field(default=SecretStr(""), min_length=32, validate_default=True)
-    access_ttl: timedelta = timedelta(minutes=5)
+    access_ttl: timedelta = timedelta(minutes=30)
     refresh_ttl: timedelta = timedelta(days=30)
     algorithm: str = "HS256"
 
@@ -55,11 +55,13 @@ class CacheSettings(BaseModel):
 class BricklinkSettings(BaseModel):
     enabled: bool = True
     api_url: str = "https://api.bricklink.com/api/store/v1"
+    image_url: str = "https://img.bricklink.com"
     consumer_key: SecretStr = SecretStr("")
     consumer_secret: SecretStr = SecretStr("")
     token_value: SecretStr = SecretStr("")
     token_secret: SecretStr = SecretStr("")
     item_ttl: timedelta = timedelta(days=7)
+    image_ttl: timedelta = timedelta(days=7)
     price_guide_ttl: timedelta = timedelta(hours=24)
 
     @model_validator(mode="after")

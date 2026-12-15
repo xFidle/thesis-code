@@ -81,10 +81,22 @@ class PriceGuide(BricklinkModel):
 
 
 def image_url(item_type: str, no: str) -> str:
-    mapping = {"SET": "SN", "MINIFIG": "MN", "PART": "PN", "INSTRUCTION": "IN"}
-    return f"https://img.bricklink.com/ItemImage/{mapping[item_type]}/0/{no}.png"
+    mapping = {
+        "SET": "SL",
+        "MINIFIG": "ML",
+        "PART": "PL",
+        "ORIGINAL_BOX": "OL",
+        "INSTRUCTION": "IL",
+    }
+    return f"https://img.bricklink.com/{mapping[item_type]}/{no}.jpg"
 
 
 def catalog_url(item_type: str, no: str) -> str:
-    mapping = {"SET": "S", "MINIFIG": "M", "PART": "P"}
+    mapping = {
+        "SET": "S",
+        "MINIFIG": "M",
+        "PART": "P",
+        "ORIGINAL_BOX": "B",
+        "INSTRUCTION": "I",
+    }
     return f"https://www.bricklink.com/v2/catalog/catalogitem.page?{mapping[item_type]}={no}"

@@ -3,16 +3,21 @@ from __future__ import annotations
 from collections.abc import Awaitable
 from decimal import Decimal
 from http import HTTPStatus
-from typing import Annotated, Any, Self
+from typing import Annotated, Self
+from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, HTTPException, Request, Response
 from pydantic import BaseModel
 
 from microservice.auth import CurrentInstallationDep
 from microservice.bricklink.client import BricklinkClient, BricklinkError, SetDetails, SetInfo
 from microservice.bricklink.models import Entry, PriceGuide, catalog_url, image_url
 from microservice.limiter import rate_limit
+
+
+def _image_path(url: str) -> str:
+    return urlparse(url).path.removeprefix("/")
 
 
 class PriceResponse(BaseModel):
@@ -40,7 +45,7 @@ class MinifigResponse(BaseModel):
     name: str
     quantity: int
     url: str
-    minifig_image_url: str
+    minifig_image_path: str
 
     @classmethod
     def from_entry(cls, entry: Entry) -> Self:
@@ -49,7 +54,7 @@ class MinifigResponse(BaseModel):
             name=entry.item.name,
             quantity=entry.quantity,
             url=catalog_url(entry.item.type, entry.item.no),
-            minifig_image_url=image_url(entry.item.type, entry.item.no),
+            minifig_image_path=_image_path(image_url(entry.item.type, entry.item.no)),
         )
 
 
@@ -58,45 +63,47 @@ class PricesResponse(BaseModel):
     sold: PriceResponse | None
 
 
-class SetBase(BaseModel):
+class SetResponse(BaseModel):
     no: str
     name: str
     url: str
-    box_image_url: str
     year_released: int
-
-    @classmethod
-    def _from_info(cls, info: SetInfo, **extra: Any) -> Self:
-        return cls(
-            no=info.set.no,
-            name=info.set.name,
-            url=catalog_url("SET", info.set.no),
-            box_image_url=info.instruction.image_url or image_url("INSTRUCTION", info.set.no),
-            year_released=info.set.year_released,
-            **extra,
-        )
-
-
-class SetResponse(SetBase):
+    box_image_path: str
     price: PriceResponse | None
 
     @classmethod
     def from_info(cls, info: SetInfo) -> Self:
-        return cls._from_info(info, price=PriceResponse.from_guide(info.sold))
+        return cls(
+            no=info.set.no,
+            name=info.set.name,
+            url=catalog_url("SET", info.set.no),
+            box_image_path=_image_path(info.instruction.image_url or image_url("INSTRUCTION", info.set.no)),
+            year_released=info.set.year_released,
+            price=PriceResponse.from_guide(info.sold),
+        )
 
 
-class SetDetailedResponse(SetBase):
+class SetDetailedResponse(BaseModel):
+    no: str
+    name: str
+    url: str
     parts: int
-    set_image_url: str
+    year_released: int
+    box_image_path: str
+    set_image_path: str
     price: PricesResponse
     minifigs: list[MinifigResponse]
 
     @classmethod
     def from_details(cls, details: SetDetails) -> Self:
-        return cls._from_info(
-            details,
+        return cls(
+            no=details.set.no,
+            name=details.set.name,
+            url=catalog_url("SET", details.set.no),
             parts=sum(e.quantity for e in details.subsets.parts),
-            set_image_url=details.set.image_url or image_url("SET", details.set.no),
+            year_released=details.set.year_released,
+            box_image_path=_image_path(details.instruction.image_url or image_url("INSTRUCTION", details.set.no)),
+            set_image_path=_image_path(details.set.image_url or image_url("SET", details.set.no)),
             price=PricesResponse(
                 stock=PriceResponse.from_guide(details.stock),
                 sold=PriceResponse.from_guide(details.sold),
@@ -130,14 +137,21 @@ router = APIRouter(prefix="/bricklink", tags=["bricklink"])
 
 
 @router.get("/set")
-@rate_limit("10/minute")
+@rate_limit("20/minute")
 async def lego_set(request: Request, no: str, _: CurrentInstallationDep, client: BricklinkClientDep) -> SetResponse:
     return SetResponse.from_info(await _fetch(client.get_info(no)))
 
 
 @router.get("/set/detailed")
-@rate_limit("10/minute")
+@rate_limit("20/minute")
 async def lego_set_detailed(
     request: Request, no: str, _: CurrentInstallationDep, client: BricklinkClientDep
 ) -> SetDetailedResponse:
     return SetDetailedResponse.from_details(await _fetch(client.get_details(no)))
+
+
+@router.get("/image")
+@rate_limit("20/minute")
+async def lego_set_image(request: Request, path: str, _: CurrentInstallationDep, client: BricklinkClientDep) -> Response:
+    image = await _fetch(client.get_image(path))
+    return Response(content=image.png, media_type="image/png")
