@@ -26,7 +26,7 @@ export function Toast({ message, onDismiss }: ToastProps) {
         aria-live="assertive"
         accessibilityHint="Dismisses the message"
         onPress={onDismiss}
-        className="flex-row items-center gap-3 rounded-2xl border border-border bg-card px-4 py-3 shadow-lg active:opacity-80"
+        className="flex-row items-center gap-3 rounded-lg border border-border bg-card px-4 py-3 shadow-lg active:opacity-80"
       >
         <Icon
           ios="exclamationmark.circle.fill"

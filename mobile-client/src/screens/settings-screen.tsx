@@ -9,7 +9,7 @@ export function SettingsScreen() {
 
   return (
     <View className="flex-1 bg-background">
-      <View className="m-4 flex-row items-center justify-between rounded-xl border border-border bg-card px-4 py-3">
+      <View className="m-4 flex-row items-center justify-between rounded-lg border border-edge bg-card px-4 py-3">
         <Text className="font-inter-medium text-base text-foreground">Dark Mode</Text>
         <Switch
           accessibilityLabel="Dark mode"
