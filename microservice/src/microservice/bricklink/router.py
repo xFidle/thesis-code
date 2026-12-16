@@ -77,7 +77,7 @@ class SetResponse(BaseModel):
             no=info.set.no,
             name=info.set.name,
             url=catalog_url("SET", info.set.no),
-            box_image_path=_image_path(info.instruction.image_url or image_url("INSTRUCTION", info.set.no)),
+            box_image_path=_image_path(info.box.image_url or image_url("INSTRUCTION", info.set.no)),
             year_released=info.set.year_released,
             price=PriceResponse.from_guide(info.sold),
         )
@@ -102,7 +102,7 @@ class SetDetailedResponse(BaseModel):
             url=catalog_url("SET", details.set.no),
             parts=sum(e.quantity for e in details.subsets.parts),
             year_released=details.set.year_released,
-            box_image_path=_image_path(details.instruction.image_url or image_url("INSTRUCTION", details.set.no)),
+            box_image_path=_image_path(details.box.image_url or image_url("INSTRUCTION", details.set.no)),
             set_image_path=_image_path(details.set.image_url or image_url("SET", details.set.no)),
             price=PricesResponse(
                 stock=PriceResponse.from_guide(details.stock),
@@ -136,13 +136,13 @@ async def _fetch[T](call: Awaitable[T]) -> T:
 router = APIRouter(prefix="/bricklink", tags=["bricklink"])
 
 
-@router.get("/set")
+@router.get("/set/{no}")
 @rate_limit("20/minute")
-async def lego_set(request: Request, no: str, _: CurrentInstallationDep, client: BricklinkClientDep) -> SetResponse:
+async def lego_set(request: Request, no: str, auth: CurrentInstallationDep, client: BricklinkClientDep) -> SetResponse:
     return SetResponse.from_info(await _fetch(client.get_info(no)))
 
 
-@router.get("/set/detailed")
+@router.get("/set/{no}/detailed")
 @rate_limit("20/minute")
 async def lego_set_detailed(
     request: Request, no: str, _: CurrentInstallationDep, client: BricklinkClientDep
@@ -150,8 +150,17 @@ async def lego_set_detailed(
     return SetDetailedResponse.from_details(await _fetch(client.get_details(no)))
 
 
+@router.get("/set/{no}/exists")
+@rate_limit("20/minute")
+async def lego_set_exists(request: Request, no: str, auth: CurrentInstallationDep, client: BricklinkClientDep) -> None:
+    try:
+        _ = await client.get_item("SET", no)
+    except BricklinkError as e:
+        raise HTTPException(HTTPStatus.NOT_FOUND, e.message)
+
+
 @router.get("/image")
 @rate_limit("20/minute")
-async def lego_set_image(request: Request, path: str, _: CurrentInstallationDep, client: BricklinkClientDep) -> Response:
+async def lego_set_image(request: Request, path: str, auth: CurrentInstallationDep, client: BricklinkClientDep) -> Response:
     image = await _fetch(client.get_image(path))
     return Response(content=image.png, media_type="image/png")

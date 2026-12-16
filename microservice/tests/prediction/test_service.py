@@ -5,7 +5,7 @@ from dataclasses import dataclass, field
 import numpy as np
 import pytest
 
-from microservice.database import ImageEmbedding, Source
+from microservice.database import ImageEmbedding, ImageSource, ImageType
 from microservice.prediction import PredictionService
 from microservice.prediction.index import Embedding, Prediction
 from microservice.prediction.model import InvalidImageError
@@ -31,18 +31,26 @@ class FakeIndex:
     predictions: list[Prediction]
     uploads: list[ImageEmbedding] = field(default_factory=list[ImageEmbedding])
 
-    async def nearest(self, embedding: Embedding, k: int) -> list[Prediction]:
-        return self.predictions[:k]
+    async def nearest(self, embedding: Embedding, alpha: float = 0.01) -> list[Prediction]:
+        return self.predictions
 
-    async def add_upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding:
+    async def upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding:
         upload = ImageEmbedding(
-            installation_id=installation_id, label=None, source=Source.UPLOADED, uri=uri, embedding=embedding
+            id=uuid.uuid4(),
+            installation_id=installation_id,
+            label=None,
+            source=ImageSource.UPLOADED,
+            type=ImageType.GALLERY,
+            uri=uri,
+            embedding=embedding,
         )
         self.uploads.append(upload)
         return upload
 
     async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding:
-        raise NotImplementedError
+        (upload,) = (u for u in self.uploads if u.id == id)
+        upload.label = label
+        return upload
 
 
 class FakeStorage(Storage):
@@ -76,19 +84,14 @@ def service(model: FakeModel, index: FakeIndex, storage: FakeStorage) -> Predict
 
 
 async def test_predict_returns_nearest_predictions(service: PredictionService) -> None:
-    result = await service.predict(INSTALLATION, b"image", ".jpg", k=5)
+    result = await service.predict(INSTALLATION, b"image", ".jpg")
     assert result.predictions == PREDICTIONS
-
-
-async def test_predict_limits_predictions_to_k(service: PredictionService) -> None:
-    result = await service.predict(INSTALLATION, b"image", ".jpg", k=1)
-    assert result.predictions == PREDICTIONS[:1]
 
 
 async def test_predict_stores_image_and_indexes_its_embedding(
     service: PredictionService, index: FakeIndex, storage: FakeStorage
 ) -> None:
-    result = await service.predict(INSTALLATION, b"image", ".jpg", k=5)
+    result = await service.predict(INSTALLATION, b"image", ".jpg")
     ((key, data),) = storage.puts
     assert (key, data) == ("uploads/0.jpg", b"image")
     assert index.uploads == [result.upload]
@@ -101,6 +104,12 @@ async def test_predict_rejects_undecodable_image_without_storing(
 ) -> None:
     model.decodable = False
     with pytest.raises(InvalidImageError):
-        await service.predict(INSTALLATION, b"image", ".jpg", k=5)
+        await service.predict(INSTALLATION, b"image", ".jpg")
     assert storage.puts == []
     assert index.uploads == []
+
+
+async def test_add_label_labels_upload(service: PredictionService) -> None:
+    result = await service.predict(INSTALLATION, b"image", ".jpg")
+    labelled = await service.add_label(result.upload.id, "4483")
+    assert (labelled.id, labelled.label) == (result.upload.id, "4483")

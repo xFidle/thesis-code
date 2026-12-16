@@ -16,7 +16,7 @@ from microservice.auth import JWTAuthService
 from microservice.auth import router as auth_router
 from microservice.bricklink import BricklinkClient
 from microservice.bricklink import router as bricklink_router
-from microservice.cache import PydanticCache, cache_from_settings
+from microservice.cache import InMemoryCache, PydanticCache, cache_from_settings
 from microservice.database import check_db, init_db
 from microservice.limiter import limiter
 from microservice.prediction import EmbeddingModel, PostgresImageIndex, PredictionService, TransformationConfig
@@ -34,8 +34,9 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
     async with AsyncExitStack() as stack:
         storage_client = await stack.enter_async_context(httpx.AsyncClient(base_url=settings.storage.url))
+        storage = HttpStorage(storage_client)
 
-        cache: PydanticCache | None = None
+        cache: PydanticCache = InMemoryCache()
         if settings.cache.enabled:
             cache = await stack.enter_async_context(cache_from_settings(settings.cache))
 
@@ -51,7 +52,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         app.state.bricklink = bricklink
         app.state.model = model
         app.state.image_index = index
-        app.state.prediction_service = PredictionService(model, index, HttpStorage(storage_client))
+        app.state.prediction_service = PredictionService(model, index, storage)
         app.state.auth_service = JWTAuthService.from_settings(settings.auth, sessions)
         app.state.limiter = limiter
 

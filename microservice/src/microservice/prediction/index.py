@@ -31,7 +31,7 @@ class Prediction:
 
 class ImageIndex(Protocol):
     async def nearest(self, embedding: Embedding, alpha: float = 0.01) -> list[Prediction]: ...
-    async def add_upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding: ...
+    async def upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding: ...
     async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding: ...
 
 
@@ -72,7 +72,7 @@ class PostgresImageIndex:
             if label is not None and dist / nearest_distance <= quantile
         ]
 
-    async def add_upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding:
+    async def upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding:
         async with self.sessions() as session, session.begin():
             img = ImageEmbedding(
                 id=uuid.uuid4(),

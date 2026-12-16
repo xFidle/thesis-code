@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import timedelta
 from types import TracebackType
@@ -15,7 +14,7 @@ from rembg import new_session, remove  # pyright: ignore[reportMissingTypeStubs,
 from rembg.sessions.base import BaseSession  # pyright: ignore[reportMissingTypeStubs]
 
 from microservice.bricklink.models import Envelope, Item, PriceGuide, SubsetsList
-from microservice.cache import PydanticCache
+from microservice.cache import PydanticCache, key
 from microservice.settings import BricklinkSettings
 
 logger = logging.getLogger(__name__)
@@ -29,28 +28,20 @@ class BricklinkError(Exception):
         self.description = description
 
 
-def _key[**P](prefix: str) -> Callable[P, str]:
-    def key(*args: P.args, **kwargs: P.kwargs) -> str:
-        named = (f"{k}={v}" for k, v in sorted(kwargs.items()) if v is not None)
-        return ":".join([prefix, *map(str, args), *named])
-
-    return key
-
-
 type GuideType = Literal["sold", "stock"]
 
 
 @dataclass(frozen=True)
 class SetInfo:
     set: Item
-    instruction: Item
+    box: Item
     sold: PriceGuide
 
 
 @dataclass(frozen=True)
 class SetDetails:
     set: Item
-    instruction: Item
+    box: Item
     sold: PriceGuide
     stock: PriceGuide
     subsets: SubsetsList
@@ -74,10 +65,10 @@ class BricklinkClient:
     client: httpx.AsyncClient
     images: httpx.AsyncClient
     session: BaseSession
-    cache: BricklinkCache | None = None
+    cache: BricklinkCache
 
     @classmethod
-    def from_settings(cls, s: BricklinkSettings, cache: PydanticCache | None) -> Self:
+    def from_settings(cls, s: BricklinkSettings, cache: PydanticCache) -> Self:
         auth = OAuth1Auth(
             client_id=s.consumer_key.get_secret_value(),
             client_secret=s.consumer_secret.get_secret_value(),
@@ -91,36 +82,35 @@ class BricklinkClient:
             client,
             images,
             session,
-            BricklinkCache(cache, s.item_ttl, s.image_ttl, s.price_guide_ttl) if cache is not None else None,
+            BricklinkCache(cache, s.item_ttl, s.image_ttl, s.price_guide_ttl),
         )
 
     def __post_init__(self) -> None:
-        if self.cache is not None:
-            cache = self.cache.inner
-            self._get_item = cache.wrap(
-                self._get_item,
-                _key("bricklink:item"),
-                Item,
-                self.cache.item_ttl,
-            )
-            self._get_subsets = cache.wrap(
-                self._get_subsets,
-                _key("bricklink:subsets"),
-                SubsetsList,
-                self.cache.item_ttl,
-            )
-            self._get_price_guide = cache.wrap(
-                self._get_price_guide,
-                _key("bricklink:price"),
-                PriceGuide,
-                self.cache.price_guide_ttl,
-            )
-            self.get_image = cache.wrap(
-                self.get_image,
-                _key("bricklink:image"),
-                Cutout,
-                self.cache.image_ttl,
-            )
+        cache = self.cache.inner
+        self.get_item = cache.wrap(
+            self.get_item,
+            key("bricklink:item"),
+            Item,
+            self.cache.item_ttl,
+        )
+        self._get_subsets = cache.wrap(
+            self._get_subsets,
+            key("bricklink:subsets"),
+            SubsetsList,
+            self.cache.item_ttl,
+        )
+        self._get_price_guide = cache.wrap(
+            self._get_price_guide,
+            key("bricklink:price"),
+            PriceGuide,
+            self.cache.price_guide_ttl,
+        )
+        self.get_image = cache.wrap(
+            self.get_image,
+            key("bricklink:image"),
+            Cutout,
+            self.cache.image_ttl,
+        )
 
     async def __aenter__(self) -> Self:
         return self
@@ -133,22 +123,26 @@ class BricklinkClient:
 
     async def check(self) -> bool:
         try:
-            _ = await self._get_item("SET", "7110-1")
+            _ = await self.get_item("SET", "7110-1")
             return True
         except httpx.HTTPError:
             return False
 
     async def get_info(self, no: str) -> SetInfo:
         set, instruction, sold = await asyncio.gather(
-            self._get_item("SET", no), self._get_item("ORIGINAL_BOX", no), self._get_price_guide(no, "sold")
+            self.get_item("SET", no), self.get_item("ORIGINAL_BOX", no), self._get_price_guide(no, "sold")
         )
-        return SetInfo(set=set, instruction=instruction, sold=sold)
+        return SetInfo(set=set, box=instruction, sold=sold)
 
     async def get_details(self, no: str) -> SetDetails:
-        info, stock, subsets = await asyncio.gather(
-            self.get_info(no), self._get_price_guide(no, "stock"), self._get_subsets("SET", no)
+        set, box, sold, stock, subsets = await asyncio.gather(
+            self.get_item("SET", no),
+            self.get_item("ORIGINAL_BOX", no),
+            self._get_price_guide(no, "sold"),
+            self._get_price_guide(no, "stock"),
+            self._get_subsets("SET", no),
         )
-        return SetDetails(set=info.set, instruction=info.instruction, sold=info.sold, stock=stock, subsets=subsets)
+        return SetDetails(set=set, box=box, sold=sold, stock=stock, subsets=subsets)
 
     async def get_image(self, path: str) -> Cutout:
         response = await self.images.get(f"/{path}")
@@ -156,7 +150,7 @@ class BricklinkClient:
         data = cast(bytes, await asyncio.to_thread(remove, response.content, session=self.session))
         return Cutout(png=data)
 
-    async def _get_item(self, item_type: str, no: str) -> Item:
+    async def get_item(self, item_type: str, no: str) -> Item:
         response = await self._fetch(f"/items/{item_type}/{no}", {})
         return Item.model_validate(response)
 

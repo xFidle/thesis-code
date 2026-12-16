@@ -12,7 +12,7 @@ from pydantic import BaseModel, field_validator
 from microservice.auth import CurrentInstallationDep
 from microservice.database import ImageEmbedding, ImageSource
 from microservice.limiter import rate_limit
-from microservice.prediction.index import ImageIndex, Prediction
+from microservice.prediction.index import Prediction
 from microservice.prediction.model import InvalidImageError
 from microservice.prediction.service import PredictionService
 
@@ -21,23 +21,17 @@ def get_prediction_service(request: Request) -> PredictionService:
     return request.app.state.prediction_service
 
 
-def get_image_index(request: Request) -> ImageIndex:
-    return request.app.state.image_index
-
-
 type PredictionServiceDep = Annotated[PredictionService, Depends(get_prediction_service)]
-type IndexDep = Annotated[ImageIndex, Depends(get_image_index)]
 
 
 class ImageResponse(BaseModel):
     id: uuid.UUID
-    installation_id: uuid.UUID | None
     label: str | None
     source: ImageSource
 
     @classmethod
     def from_image_embedding(cls, img: ImageEmbedding) -> Self:
-        return cls(id=img.id, installation_id=img.installation_id, label=img.label, source=img.source)
+        return cls(id=img.id, label=img.label, source=img.source)
 
 
 class SinglePredictionResponse(BaseModel):
@@ -91,7 +85,7 @@ class LabelRequest(BaseModel):
 @router.patch("/label")
 @rate_limit("10/minute")
 async def add_label(
-    request: Request, body: LabelRequest, installation_id: CurrentInstallationDep, index: IndexDep
+    request: Request, body: LabelRequest, installation_id: CurrentInstallationDep, svc: PredictionServiceDep
 ) -> ImageResponse:
-    img = await index.set_label(body.id, body.label)
+    img = await svc.add_label(body.id, body.label)
     return ImageResponse.from_image_embedding(img)

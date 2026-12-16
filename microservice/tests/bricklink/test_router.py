@@ -41,18 +41,18 @@ def test_minifig_links_to_catalog_and_image() -> None:
         name="cty0001",
         quantity=2,
         url="https://www.bricklink.com/v2/catalog/catalogitem.page?M=cty0001",
-        minifig_image_url="https://img.bricklink.com/ItemImage/MN/0/cty0001.png",
+        minifig_image_path="ML/cty0001.jpg",
     )
 
 
-def test_set_prefers_instruction_image_as_box(info: SetInfo) -> None:
-    instruction = info.instruction.model_copy(update={"image_url": "https://img/instruction.png"})
-    info = SetInfo(set=info.set, instruction=instruction, sold=info.sold)
-    assert SetResponse.from_info(info).box_image_url == "https://img/instruction.png"
+def test_set_prefers_box_image(info: SetInfo) -> None:
+    box = info.box.model_copy(update={"image_url": "//img.bricklink.com/ItemImage/OT/0/3305-1.t1.png"})
+    info = SetInfo(set=info.set, box=box, sold=info.sold)
+    assert SetResponse.from_info(info).box_image_path == "ItemImage/OT/0/3305-1.t1.png"
 
 
 def test_set_falls_back_to_generated_box_image(info: SetInfo) -> None:
-    assert SetResponse.from_info(info).box_image_url == f"https://img.bricklink.com/ItemImage/IN/0/{NO}.png"
+    assert SetResponse.from_info(info).box_image_path == f"IL/{NO}.jpg"
 
 
 def test_detailed_set_counts_parts_and_lists_minifigs(info: SetInfo) -> None:
@@ -63,7 +63,7 @@ def test_detailed_set_counts_parts_and_lists_minifigs(info: SetInfo) -> None:
         ]
     )
     stock = info.sold.model_copy(update={"total_quantity": 0})
-    details = SetDetails(set=info.set, instruction=info.instruction, sold=info.sold, stock=stock, subsets=subsets)
+    details = SetDetails(set=info.set, box=info.box, sold=info.sold, stock=stock, subsets=subsets)
     response = SetDetailedResponse.from_details(details)
     assert response.parts == 10
     assert response.price == PricesResponse(stock=None, sold=SOLD)
@@ -72,15 +72,15 @@ def test_detailed_set_counts_parts_and_lists_minifigs(info: SetInfo) -> None:
 
 @pytest.mark.parametrize(
     ("image", "expected"),
-    [("https://img/set.png", "https://img/set.png"), (None, f"https://img.bricklink.com/ItemImage/SN/0/{NO}.png")],
+    [("//img.bricklink.com/ItemImage/SN/0/set.png", "ItemImage/SN/0/set.png"), (None, f"SL/{NO}.jpg")],
     ids=["own", "generated"],
 )
 def test_detailed_set_image(info: SetInfo, image: str | None, expected: str) -> None:
     details = SetDetails(
         set=info.set.model_copy(update={"image_url": image}),
-        instruction=info.instruction,
+        box=info.box,
         sold=info.sold,
         stock=info.sold,
         subsets=SubsetsList([]),
     )
-    assert SetDetailedResponse.from_details(details).set_image_url == expected
+    assert SetDetailedResponse.from_details(details).set_image_path == expected

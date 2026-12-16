@@ -146,3 +146,11 @@ def cache_from_settings(s: CacheSettings) -> PydanticCache:
             return RedisCache(Redis.from_url(s.url))  # pyright: ignore[reportUnknownMemberType]
         case CacheScheme.MEMORY:
             return InMemoryCache()
+
+
+def key[**P](prefix: str) -> Callable[P, str]:
+    def key(*args: P.args, **kwargs: P.kwargs) -> str:
+        named = (f"{k}={v}" for k, v in sorted(kwargs.items()) if v is not None)
+        return ":".join([prefix, *map(str, args), *named])
+
+    return key

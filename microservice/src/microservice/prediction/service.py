@@ -31,5 +31,8 @@ class PredictionService:
         (embedding,) = await asyncio.to_thread(self.model.embed, [image])
         predictions = await self.index.nearest(embedding)
         uri = await self.storage.put(image, ext)
-        upload = await self.index.add_upload(installation_id, uri, embedding)
+        upload = await self.index.upload(installation_id, uri, embedding)
         return PredictionResult(upload, predictions)
+
+    async def add_label(self, id: uuid.UUID, label: str) -> ImageEmbedding:
+        return await self.index.set_label(id, label)
