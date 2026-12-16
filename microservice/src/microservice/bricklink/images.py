@@ -1,9 +1,28 @@
+from functools import cache
+
 import cv2
 import numpy as np
+from rembg import new_session, remove  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from rembg.sessions.base import BaseSession  # pyright: ignore[reportMissingTypeStubs]
 
 
 class ImageError(RuntimeError):
     pass
+
+
+@cache
+def _rembg_session() -> BaseSession:
+    return new_session("u2net")
+
+
+def remove_background_rembg(data: bytes) -> bytes:
+    try:
+        result = remove(data, session=_rembg_session())
+    except Exception as e:
+        raise ImageError("Provided image could not be processed") from e
+    if not isinstance(result, bytes):
+        raise ImageError("Image could not be converted back to .png format")
+    return result
 
 
 def remove_background(data: bytes, threshold: int = 235) -> bytes:

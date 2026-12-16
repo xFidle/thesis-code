@@ -2,7 +2,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine
 
-from microservice.database.schema import Base, ImageEmbedding, Installation, RefreshToken, Source
+from microservice.database.schema import Base, ImageEmbedding, ImageSource, ImageType, Installation, RefreshToken
 
 
 async def init_db(engine: AsyncEngine) -> None:
@@ -22,9 +22,10 @@ async def check_db(engine: AsyncEngine) -> bool:
 
 __all__ = [
     "ImageEmbedding",
+    "ImageSource",
+    "ImageType",
     "Installation",
     "RefreshToken",
-    "Source",
     "check_db",
     "init_db",
 ]

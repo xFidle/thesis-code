@@ -10,10 +10,12 @@ import asyncio
 from dataclasses import dataclass
 from pathlib import Path
 
+import numpy as np
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 
-from microservice.database import ImageEmbedding, Source, init_db
+from microservice.database import ImageEmbedding, ImageSource, init_db
+from microservice.database.schema import ImageType
 from microservice.prediction import EmbeddingModel, TransformationConfig
 from microservice.settings import Settings
 
@@ -34,33 +36,73 @@ def scan(root: Path) -> list[DatasetImage]:
     ]
 
 
-async def ingest(root: Path, source: Source, batch_size: int) -> None:
-    settings = Settings()
-    engine = create_async_engine(settings.database.url)
-    await init_db(engine)
-    model = EmbeddingModel.load(settings.model.uri, TransformationConfig())
-    async with AsyncSession(engine) as session:
-        existing = set(await session.scalars(select(ImageEmbedding.uri)))
-        todo = [img for img in scan(root) if img.key not in existing]
-        for i in range(0, len(todo), batch_size):
-            batch = todo[i : i + batch_size]
-            embeddings = model.embed([img.path.read_bytes() for img in batch])
-            session.add_all(
-                ImageEmbedding(installation_id=None, label=img.label, source=source, uri=img.key, embedding=emb)
-                for img, emb in zip(batch, embeddings, strict=True)
+async def ingest(
+    session: AsyncSession, model: EmbeddingModel, root: Path, source_type: ImageSource, image_type: ImageType, batch_size: int
+) -> list[ImageEmbedding]:
+    inserted: list[ImageEmbedding] = []
+    existing = set(await session.scalars(select(ImageEmbedding.uri)))
+    todo = [img for img in scan(root) if img.key not in existing]
+    for i in range(0, len(todo), batch_size):
+        batch = todo[i : i + batch_size]
+        embeddings = model.embed([img.path.read_bytes() for img in batch])
+        entries = [
+            ImageEmbedding(
+                installation_id=None, label=img.label, source=source_type, type=image_type, uri=img.key, embedding=emb
             )
-            await session.commit()
-            print(f"{min(i + batch_size, len(todo))}/{len(todo)}", flush=True)
-    await engine.dispose()
+            for img, emb in zip(batch, embeddings, strict=True)
+        ]
+        session.add_all(entries)
+        await session.commit()
+        inserted.extend(entries)
+        print(f"{min(i + batch_size, len(todo))}/{len(todo)}", flush=True)
+
+        await session.commit()
+    return inserted
+
+
+async def calibrate(session: AsyncSession, inserted: list[ImageEmbedding]) -> None:
+    gallery_images = (
+        await session.scalars(
+            select(ImageEmbedding).where(ImageEmbedding.type == ImageType.GALLERY, ImageEmbedding.label.is_not(None))
+        )
+    ).all()
+
+    gallery_labels = np.array([item.label for item in gallery_images])
+    calibration_labels = np.array([item.label for item in inserted])
+
+    gallery_embeddings = np.array([item.embedding for item in gallery_images])
+    calibration_embeddings = np.array([item.embedding for item in inserted])
+    sim = calibration_embeddings @ gallery_embeddings.T
+
+    for i, label in enumerate(calibration_labels):
+        mask = gallery_labels == label
+        true_distance = 1 - sim[i, mask].max()
+        nearest_distance = max(1 - sim[i].max(), 1e-6)
+        inserted[i].calibration_score = float(true_distance / nearest_distance)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("root", type=Path)
-    parser.add_argument("--source", type=Source, choices=[Source.REAL, Source.RENDER], required=True)
+    parser.add_argument("--source", type=ImageSource, choices=[ImageSource.REAL, ImageSource.RENDER], required=True)
+    parser.add_argument("--type", type=ImageType, choices=[ImageType.GALLERY, ImageType.CALIBRATION], required=True)
     parser.add_argument("--batch-size", type=int, default=64)
     args = parser.parse_args()
-    asyncio.run(ingest(args.root.resolve(), args.source, args.batch_size))
+
+    async def go() -> None:
+        settings = Settings()
+        model = EmbeddingModel.load(settings.model.uri, TransformationConfig())
+
+        engine = create_async_engine(settings.database.url)
+        await init_db(engine)
+        async with AsyncSession(engine, expire_on_commit=False) as session:
+            entries = await ingest(session, model, args.root.resolve(), args.source, args.type, args.batch_size)
+            if args.type == ImageType.CALIBRATION:
+                await calibrate(session, entries)
+            await session.commit()
+        await engine.dispose()
+
+    asyncio.run(go())
 
 
 if __name__ == "__main__":

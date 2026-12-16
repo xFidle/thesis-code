@@ -11,8 +11,9 @@ from typing import Any, Literal, Self, cast
 import httpx
 from authlib.integrations.httpx_client import OAuth1Auth
 from pydantic import BaseModel, ConfigDict, ValidationError
+from rembg import new_session, remove  # pyright: ignore[reportMissingTypeStubs, reportUnknownVariableType]
+from rembg.sessions.base import BaseSession  # pyright: ignore[reportMissingTypeStubs]
 
-from microservice.bricklink.images import remove_background
 from microservice.bricklink.models import Envelope, Item, PriceGuide, SubsetsList
 from microservice.cache import PydanticCache
 from microservice.settings import BricklinkSettings
@@ -72,6 +73,7 @@ class BricklinkCache:
 class BricklinkClient:
     client: httpx.AsyncClient
     images: httpx.AsyncClient
+    session: BaseSession
     cache: BricklinkCache | None = None
 
     @classmethod
@@ -84,8 +86,12 @@ class BricklinkClient:
         )
         client = httpx.AsyncClient(base_url=s.api_url, auth=cast(httpx.Auth, auth), timeout=5)
         images = httpx.AsyncClient(base_url=s.image_url, timeout=5, follow_redirects=True)
+        session = new_session(s.rembg_model)
         return cls(
-            client, images, BricklinkCache(cache, s.item_ttl, s.image_ttl, s.price_guide_ttl) if cache is not None else None
+            client,
+            images,
+            session,
+            BricklinkCache(cache, s.item_ttl, s.image_ttl, s.price_guide_ttl) if cache is not None else None,
         )
 
     def __post_init__(self) -> None:
@@ -147,7 +153,7 @@ class BricklinkClient:
     async def get_image(self, path: str) -> Cutout:
         response = await self.images.get(f"/{path}")
         response.raise_for_status()
-        data = await asyncio.to_thread(remove_background, response.content)
+        data = cast(bytes, await asyncio.to_thread(remove, response.content, session=self.session))
         return Cutout(png=data)
 
     async def _get_item(self, item_type: str, no: str) -> Item:

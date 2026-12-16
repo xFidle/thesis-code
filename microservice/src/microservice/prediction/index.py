@@ -9,9 +9,13 @@ import numpy.typing as npt
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from microservice.database import ImageEmbedding, Source
+from microservice.database import ImageEmbedding, ImageSource, ImageType
 
 type Embedding = npt.NDArray[np.float32]
+
+
+class IndexError(RuntimeError):
+    pass
 
 
 def set_number(label: str) -> str:
@@ -26,7 +30,7 @@ class Prediction:
 
 
 class ImageIndex(Protocol):
-    async def nearest(self, embedding: Embedding, k: int) -> list[Prediction]: ...
+    async def nearest(self, embedding: Embedding, alpha: float = 0.01) -> list[Prediction]: ...
     async def add_upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding: ...
     async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding: ...
 
@@ -35,18 +39,38 @@ class ImageIndex(Protocol):
 class PostgresImageIndex:
     sessions: async_sessionmaker[AsyncSession]
 
-    async def nearest(self, embedding: Embedding, k: int) -> list[Prediction]:
-        similarity = func.max(1 - ImageEmbedding.embedding.cosine_distance(embedding)).label("similarity")
-        stmt = (
-            select(ImageEmbedding.label, similarity)
-            .where(ImageEmbedding.label.is_not(None))
-            .group_by(ImageEmbedding.label)
-            .order_by(similarity.desc())
-            .limit(k)
-        )
+    async def nearest(self, embedding: Embedding, alpha: float = 0.01) -> list[Prediction]:
         async with self.sessions() as session:
-            result = await session.execute(stmt)
-        return [Prediction(set_no=set_number(label), label=label, similarity=sim) for label, sim in result if label is not None]
+            stmt = select(ImageEmbedding.calibration_score).where(ImageEmbedding.type == ImageType.CALIBRATION)
+            calibrated = np.array([s for s in await session.scalars(stmt) if s is not None])
+
+            if not np.isfinite(calibrated).all():
+                raise IndexError("Every calibrated image must have a valid calibration score.")
+
+            n = len(calibrated)
+            if n == 0:
+                raise IndexError("No calibration images found.")
+
+            k = int(np.ceil((n + 1) * (1 - alpha)))
+            quantile = np.sort(calibrated)[k - 1]
+
+            distance = func.min(ImageEmbedding.embedding.cosine_distance(embedding))
+            stmt = (
+                select(ImageEmbedding.label, distance)
+                .where(ImageEmbedding.label.is_not(None), ImageEmbedding.type == ImageType.GALLERY)
+                .group_by(ImageEmbedding.label)
+            )
+            result = (await session.execute(stmt)).all()
+
+        if not result:
+            return []
+
+        nearest_distance = max(min(dist for _, dist in result), 1e-6)
+        return [
+            Prediction(set_no=set_number(label), label=label, similarity=1 - dist)
+            for label, dist in result
+            if label is not None and dist / nearest_distance <= quantile
+        ]
 
     async def add_upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding:
         async with self.sessions() as session, session.begin():
@@ -54,7 +78,8 @@ class PostgresImageIndex:
                 id=uuid.uuid4(),
                 installation_id=installation_id,
                 label=None,
-                source=Source.UPLOADED,
+                source=ImageSource.UPLOADED,
+                type=ImageType.GALLERY,
                 uri=uri,
                 embedding=embedding,
             )

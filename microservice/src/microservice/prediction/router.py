@@ -6,11 +6,11 @@ import uuid
 from http import HTTPStatus
 from typing import Annotated, Self
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, UploadFile
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, UploadFile
 from pydantic import BaseModel, field_validator
 
 from microservice.auth import CurrentInstallationDep
-from microservice.database import ImageEmbedding, Source
+from microservice.database import ImageEmbedding, ImageSource
 from microservice.limiter import rate_limit
 from microservice.prediction.index import ImageIndex, Prediction
 from microservice.prediction.model import InvalidImageError
@@ -33,7 +33,7 @@ class ImageResponse(BaseModel):
     id: uuid.UUID
     installation_id: uuid.UUID | None
     label: str | None
-    source: Source
+    source: ImageSource
 
     @classmethod
     def from_image_embedding(cls, img: ImageEmbedding) -> Self:
@@ -60,13 +60,12 @@ async def predict(
     installation_id: CurrentInstallationDep,
     prediction_service: PredictionServiceDep,
     background: BackgroundTasks,
-    k: Annotated[int, Query(ge=1, le=20)] = 5,
 ) -> PredictionResponse:
     image = await photo.read()
     assert photo.filename is not None
     _, ext = os.path.splitext(photo.filename)
     try:
-        result = await prediction_service.predict(installation_id, image, ext, k)
+        result = await prediction_service.predict(installation_id, image, ext)
     except InvalidImageError as e:
         raise HTTPException(HTTPStatus.BAD_REQUEST, "Cannot decode image") from e
 

@@ -51,8 +51,10 @@ services:
       BRICKLINK__CONSUMER_SECRET: ${BRICKLINK__CONSUMER_SECRET}
       BRICKLINK__TOKEN_VALUE: ${BRICKLINK__TOKEN_VALUE}
       BRICKLINK__TOKEN_SECRET: ${BRICKLINK__TOKEN_SECRET}
+      REMBG_HOME: /app/rembg-model
     volumes:
       - ./models:/app/models:ro,z
+      - rembgmodels:/app/rembg-model:z
     ports:
       - "8000:8000"
     depends_on:
@@ -66,3 +68,4 @@ services:
 volumes:
   pgdata:
   redisdata:
+  rembgmodels:

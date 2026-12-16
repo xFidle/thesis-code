@@ -11,10 +11,15 @@ from sqlalchemy import DateTime, Enum, ForeignKey, String, Uuid
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 
-class Source(StrEnum):
+class ImageSource(StrEnum):
     REAL = "REAL"
     RENDER = "RENDER"
     UPLOADED = "UPLOADED"
+
+
+class ImageType(StrEnum):
+    GALLERY = "GALLERY"
+    CALIBRATION = "CALIBRATION"
 
 
 class Base(DeclarativeBase):
@@ -46,6 +51,8 @@ class ImageEmbedding(Base):
     id: Mapped[uuid.UUID] = mapped_column(Uuid, primary_key=True, default=uuid.uuid4)
     installation_id: Mapped[uuid.UUID | None] = mapped_column(ForeignKey(Installation.id), index=True)
     label: Mapped[str | None]
-    source: Mapped[Source] = mapped_column(Enum(Source))
+    source: Mapped[ImageSource] = mapped_column(Enum(ImageSource))
+    type: Mapped[ImageType] = mapped_column(Enum(ImageType))
     uri: Mapped[str] = mapped_column(unique=True)
+    calibration_score: Mapped[float | None]
     embedding: Mapped[npt.NDArray[np.float32]] = mapped_column(Vector(512))

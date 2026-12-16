@@ -27,15 +27,9 @@ class PredictionService:
     index: ImageIndex
     storage: Storage
 
-    async def predict(self, installation_id: uuid.UUID, image: bytes, ext: str, k: int) -> PredictionResult:
+    async def predict(self, installation_id: uuid.UUID, image: bytes, ext: str) -> PredictionResult:
         (embedding,) = await asyncio.to_thread(self.model.embed, [image])
-        predictions = await self.index.nearest(embedding, k)
-        # infos = await self._lookup([p.label for p in predictions])
+        predictions = await self.index.nearest(embedding)
         uri = await self.storage.put(image, ext)
         upload = await self.index.add_upload(installation_id, uri, embedding)
         return PredictionResult(upload, predictions)
-
-    # async def _lookup(self, labels: list[str]) -> list[ItemInfo | None]:
-    #     if self.catalog is None:
-    #         return [None] * len(labels)
-    #     return await asyncio.gather(*(self.catalog.get_info(set_number(label)) for label in labels))

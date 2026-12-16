@@ -56,6 +56,7 @@ class BricklinkSettings(BaseModel):
     enabled: bool = True
     api_url: str = "https://api.bricklink.com/api/store/v1"
     image_url: str = "https://img.bricklink.com"
+    rembg_model: str = "u2net"
     consumer_key: SecretStr = SecretStr("")
     consumer_secret: SecretStr = SecretStr("")
     token_value: SecretStr = SecretStr("")
