@@ -170,7 +170,7 @@ async def test_set_returns_summary(client: httpx.AsyncClient, bricklink: MockTyp
         "no": SET_NO,
         "name": f"Set {SET_NO}",
         "url": f"https://www.bricklink.com/v2/catalog/catalogitem.page?S={SET_NO}",
-        "box_image_path": f"IL/{SET_NO}.jpg",
+        "box_image_path": f"OL/{SET_NO}.jpg",
         "year_released": 2003,
         "price": SOLD,
     }

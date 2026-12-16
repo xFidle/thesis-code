@@ -77,7 +77,7 @@ class SetResponse(BaseModel):
             no=info.set.no,
             name=info.set.name,
             url=catalog_url("SET", info.set.no),
-            box_image_path=_image_path(info.box.image_url or image_url("INSTRUCTION", info.set.no)),
+            box_image_path=_image_path(info.box.image_url or image_url("ORIGINAL_BOX", info.set.no)),
             year_released=info.set.year_released,
             price=PriceResponse.from_guide(info.sold),
         )
@@ -102,7 +102,7 @@ class SetDetailedResponse(BaseModel):
             url=catalog_url("SET", details.set.no),
             parts=sum(e.quantity for e in details.subsets.parts),
             year_released=details.set.year_released,
-            box_image_path=_image_path(details.box.image_url or image_url("INSTRUCTION", details.set.no)),
+            box_image_path=_image_path(details.box.image_url or image_url("ORIGINAL_BOX", details.set.no)),
             set_image_path=_image_path(details.set.image_url or image_url("SET", details.set.no)),
             price=PricesResponse(
                 stock=PriceResponse.from_guide(details.stock),

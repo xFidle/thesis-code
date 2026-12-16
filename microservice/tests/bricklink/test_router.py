@@ -52,7 +52,7 @@ def test_set_prefers_box_image(info: SetInfo) -> None:
 
 
 def test_set_falls_back_to_generated_box_image(info: SetInfo) -> None:
-    assert SetResponse.from_info(info).box_image_path == f"IL/{NO}.jpg"
+    assert SetResponse.from_info(info).box_image_path == f"OL/{NO}.jpg"
 
 
 def test_detailed_set_counts_parts_and_lists_minifigs(info: SetInfo) -> None:
