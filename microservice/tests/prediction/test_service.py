@@ -57,6 +57,12 @@ class FakeStorage(Storage):
     def __init__(self) -> None:
         self.puts: list[tuple[str, bytes]] = []
 
+    async def check(self) -> bool:
+        return True
+
+    async def aclose(self) -> None:
+        pass
+
     async def put(self, data: bytes, ext: str) -> str:
         key = f"uploads/{len(self.puts)}{ext}"
         self.puts.append((key, data))

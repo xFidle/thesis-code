@@ -12,8 +12,29 @@ class DatabaseSettings(BaseModel):
     url: str = ""
 
 
+class StorageScheme(StrEnum):
+    HTTP = "http"
+
+
 class StorageSettings(BaseModel):
-    url: str = ""
+    enabled: bool = True
+    url: str = "http://"
+
+    @model_validator(mode="after")
+    def validate_url_scheme(self) -> Self:
+        if not self.enabled:
+            return self
+
+        if self.url_scheme not in StorageScheme:
+            raise ValueError(
+                f"Storage URL must use one of the following schemes: {', '.join(StorageScheme)}; got {self.url_scheme!r}"
+            )
+        return self
+
+    @property
+    def url_scheme(self) -> StorageScheme:
+        scheme, _, _ = self.url.partition("://")
+        return StorageScheme(scheme)
 
 
 class ModelSettings(BaseModel):
