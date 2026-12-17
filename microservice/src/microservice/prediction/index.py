@@ -39,7 +39,7 @@ class Prediction:
 
 
 class ImageIndex(Protocol):
-    async def nearest(self, embedding: Embedding, alpha: float = 0.01) -> list[Prediction]: ...
+    async def nearest(self, embedding: Embedding, alpha: float = 0.05) -> list[Prediction]: ...
     async def upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding: ...
     async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding: ...
 
@@ -51,7 +51,7 @@ class ImageIndex(Protocol):
 class PostgresImageIndex:
     sessions: async_sessionmaker[AsyncSession]
 
-    async def nearest(self, embedding: Embedding, alpha: float = 0.01) -> list[Prediction]:
+    async def nearest(self, embedding: Embedding, alpha: float = 0.05) -> list[Prediction]:
         async with self.sessions() as session:
             stmt = select(ImageEmbedding.calibration_score).where(ImageEmbedding.type == ImageType.CALIBRATION)
             calibrated = np.array([s for s in await session.scalars(stmt) if s is not None])
