@@ -224,7 +224,9 @@ async def test_set_maps_bricklink_failures(
     ("error", "status"),
     [
         (
-            httpx.HTTPStatusError("not found", request=httpx.Request("GET", "/"), response=httpx.Response(404)),
+            httpx.HTTPStatusError(
+                "not found", request=httpx.Request("GET", "/"), response=httpx.Response(HTTPStatus.NOT_FOUND)
+            ),
             HTTPStatus.BAD_GATEWAY,
         ),
         (httpx.ConnectError("connection refused"), HTTPStatus.BAD_GATEWAY),
