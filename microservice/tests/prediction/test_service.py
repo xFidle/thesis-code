@@ -1,6 +1,8 @@
+import asyncio
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from functools import cached_property
 from pathlib import Path
 
 import numpy as np
@@ -56,8 +58,11 @@ class FakeIndex:
         upload.label = label
         return upload
 
-    @property
-    async def quantiles(self) -> Quantiles:
+    @cached_property
+    def quantiles(self) -> asyncio.Task[Quantiles]:
+        return asyncio.create_task(self._quantiles())
+
+    async def _quantiles(self) -> Quantiles:
         return Quantiles(q10=0.0, q25=0.0)
 
 
