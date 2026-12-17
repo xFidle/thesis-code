@@ -4,6 +4,7 @@ import asyncio
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass
+from pathlib import Path
 from typing import Protocol
 
 from microservice.database import ImageEmbedding
@@ -30,7 +31,8 @@ class PredictionService:
     async def predict(self, installation_id: uuid.UUID, image: bytes, ext: str) -> PredictionResult:
         (embedding,) = await asyncio.to_thread(self.model.embed, [image])
         predictions = await self.index.nearest(embedding)
-        uri = await self.storage.put(image, ext)
+        dest = Path(f"uploads/{uuid.uuid4().hex}{ext}")
+        uri = await self.storage.put(dest, image)
         upload = await self.index.upload(installation_id, uri, embedding)
         return PredictionResult(upload, predictions)
 

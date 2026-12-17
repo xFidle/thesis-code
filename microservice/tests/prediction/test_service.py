@@ -1,6 +1,7 @@
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -63,10 +64,12 @@ class FakeStorage(Storage):
     async def aclose(self) -> None:
         pass
 
-    async def put(self, data: bytes, ext: str) -> str:
-        key = f"uploads/{len(self.puts)}{ext}"
-        self.puts.append((key, data))
-        return key
+    async def put(self, dest: Path, data: bytes) -> str:
+        self.puts.append((str(dest), data))
+        return str(dest)
+
+    async def get(self, src: Path) -> bytes:
+        raise NotImplementedError
 
 
 @pytest.fixture
@@ -99,7 +102,8 @@ async def test_predict_stores_image_and_indexes_its_embedding(
 ) -> None:
     result = await service.predict(INSTALLATION, b"image", ".jpg")
     ((key, data),) = storage.puts
-    assert (key, data) == ("uploads/0.jpg", b"image")
+    assert key.startswith("uploads/") and key.endswith(".jpg")
+    assert data == b"image"
     assert index.uploads == [result.upload]
     assert (result.upload.installation_id, result.upload.uri) == (INSTALLATION, key)
     np.testing.assert_array_equal(result.upload.embedding, EMBEDDING)

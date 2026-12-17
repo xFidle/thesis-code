@@ -18,6 +18,7 @@ from microservice.database import ImageEmbedding, ImageSource, init_db
 from microservice.database.schema import ImageType
 from microservice.prediction import EmbeddingModel, TransformationConfig
 from microservice.settings import Settings
+from microservice.storage import Storage, storage_from_settings
 
 
 @dataclass(frozen=True)
@@ -27,9 +28,11 @@ class DatasetImage:
     key: str
 
 
-def scan(root: Path) -> list[DatasetImage]:
+def scan(root: Path, image_type: ImageType) -> list[DatasetImage]:
     return [
-        DatasetImage(label=label_dir.name, path=path, key=f"dataset/{root.name}/{path.relative_to(root).as_posix()}")
+        DatasetImage(
+            label=label_dir.name, path=path, key=f"{image_type.lower()}/{root.name}/{path.relative_to(root).as_posix()}"
+        )
         for label_dir in sorted(d for d in root.iterdir() if d.is_dir())
         for path in sorted(label_dir.rglob("*"))
         if path.is_file() and path.suffix.lower() in {".jpg", ".jpeg", ".png"}
@@ -37,11 +40,17 @@ def scan(root: Path) -> list[DatasetImage]:
 
 
 async def ingest(
-    session: AsyncSession, model: EmbeddingModel, root: Path, source_type: ImageSource, image_type: ImageType, batch_size: int
+    session: AsyncSession,
+    storage: Storage,
+    model: EmbeddingModel,
+    root: Path,
+    source_type: ImageSource,
+    image_type: ImageType,
+    batch_size: int,
 ) -> list[ImageEmbedding]:
     inserted: list[ImageEmbedding] = []
     existing = set(await session.scalars(select(ImageEmbedding.uri)))
-    todo = [img for img in scan(root) if img.key not in existing]
+    todo = [img for img in scan(root, image_type) if img.key not in existing]
     for i in range(0, len(todo), batch_size):
         batch = todo[i : i + batch_size]
         embeddings = model.embed([img.path.read_bytes() for img in batch])
@@ -51,8 +60,13 @@ async def ingest(
             )
             for img, emb in zip(batch, embeddings, strict=True)
         ]
+
+        for dataset_image in batch:
+            await storage.put(Path(dataset_image.key), dataset_image.path.read_bytes())
+
         session.add_all(entries)
         await session.commit()
+
         inserted.extend(entries)
         print(f"{min(i + batch_size, len(todo))}/{len(todo)}", flush=True)
 
@@ -92,11 +106,12 @@ def main() -> None:
     async def go() -> None:
         settings = Settings()
         model = EmbeddingModel.load(settings.model.uri, TransformationConfig())
+        storage = storage_from_settings(settings.storage)
 
         engine = create_async_engine(settings.database.url)
         await init_db(engine)
         async with AsyncSession(engine, expire_on_commit=False) as session:
-            entries = await ingest(session, model, args.root.resolve(), args.source, args.type, args.batch_size)
+            entries = await ingest(session, storage, model, args.root.resolve(), args.source, args.type, args.batch_size)
             if args.type == ImageType.CALIBRATION:
                 await calibrate(session, entries)
             await session.commit()
@@ -104,6 +119,11 @@ def main() -> None:
 
     asyncio.run(go())
 
+
+# czwartek -> must be done!
+# TODO: tutaj zfinishować (ingest dorzuca image do fileservera, mozemy wybrać submodel + na podstawie img z backendu)
+# pogrubić headery
+# dodać tflite
 
 if __name__ == "__main__":
     main()
