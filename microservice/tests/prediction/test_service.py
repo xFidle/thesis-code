@@ -14,7 +14,10 @@ from microservice.storage import Storage
 
 INSTALLATION = uuid.uuid4()
 EMBEDDING = np.array([1.0, 0.0], dtype=np.float32)
-PREDICTIONS = [Prediction("4501-1", "4501_2", 0.9), Prediction("4483", "4483", 0.8)]
+PREDICTIONS = [
+    Prediction("4501-1", "4501_2", 0.9, "gallery/real/4501_2/0.jpg"),
+    Prediction("4483", "4483", 0.8, "gallery/real/4483/0.jpg"),
+]
 
 
 class FakeModel:

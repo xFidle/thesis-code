@@ -82,7 +82,7 @@ async def test_nearest_returns_labels_within_calibrated_quantile(
 @pytest.mark.usefixtures("labelled", "calibrated")
 async def test_nearest_scores_label_by_its_best_matching_image(index: PostgresImageIndex) -> None:
     (prediction,) = await index.nearest(unit(1, 0), 0.75)
-    assert (prediction.set_no, prediction.label) == ("a-1", "a")
+    assert (prediction.set_no, prediction.label, prediction.uri) == ("a-1", "a", "a1")
     assert prediction.similarity == pytest.approx(0.995, abs=1e-3)
 
 

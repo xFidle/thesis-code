@@ -108,16 +108,19 @@ async def test_predict_returns_upload_and_predictions(client: httpx.AsyncClient,
     image = upload()
     predictions.predict.return_value = PredictionResult(
         upload=image,
-        predictions=[Prediction("4483-1", "4483", 0.9), Prediction("4501-1", "4501_2", 0.5)],
+        predictions=[
+            Prediction("4483-1", "4483", 0.9, "gallery/real/4483/0.jpg"),
+            Prediction("4501-1", "4501_2", 0.5, "gallery/real/4501_2/0.jpg"),
+        ],
     )
     response = await client.post("/prediction/", files=photo(), headers=BEARER)
 
     assert response.status_code == HTTPStatus.OK
     body = response.json()
     assert body["image"] == {"id": str(image.id), "label": None, "source": "UPLOADED"}
-    assert [p["prediction"] for p in body["predictions"]] == [
-        {"set_no": "4483-1", "label": "4483", "similarity": 0.9},
-        {"set_no": "4501-1", "label": "4501_2", "similarity": 0.5},
+    assert body["predictions"] == [
+        {"set_no": "4483-1", "label": "4483", "similarity": 0.9, "uri": "/files/gallery/real/4483/0.jpg"},
+        {"set_no": "4501-1", "label": "4501_2", "similarity": 0.5, "uri": "/files/gallery/real/4501_2/0.jpg"},
     ]
     predictions.predict.assert_awaited_once_with(INSTALLATION, b"image bytes", ".jpg")
 

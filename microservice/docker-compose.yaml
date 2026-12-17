@@ -34,14 +34,17 @@ services:
       - ./nginx.conf:/etc/nginx/conf.d/default.conf:ro,z
       - ./images:/data:z
     ports:
-      - "9000:8080"
+      # Proxy exposed to the world.
+      - "8000:9001"
+      # Private access, from same host, used by ingest.
+      - "127.0.0.1:9000:9000"
 
   app:
     build: .
     environment:
       MODEL__URI: models/model.onnx
       DATABASE__URL: postgresql+psycopg://microservice:microservice-password@db:5432/embeddings
-      STORAGE__URL: http://fileserver:8080
+      STORAGE__URL: http://fileserver:9000
       CACHE__ENABLED: ${CACHE__ENABLED}
       CACHE__URL: redis://redis:6379/0
       AUTH__JWT_SECRET: ${AUTH__JWT_SECRET}
@@ -51,11 +54,10 @@ services:
       BRICKLINK__TOKEN_VALUE: ${BRICKLINK__TOKEN_VALUE}
       BRICKLINK__TOKEN_SECRET: ${BRICKLINK__TOKEN_SECRET}
       REMBG_HOME: /app/rembg-model
+      FORWARDED_ALLOW_IPS: "*"
     volumes:
       - ./models:/app/models:ro,z
       - rembgmodels:/app/rembg-model:z
-    ports:
-      - "8000:8000"
     depends_on:
       db:
         condition: service_healthy

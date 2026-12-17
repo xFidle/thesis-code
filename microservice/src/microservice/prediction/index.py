@@ -6,7 +6,7 @@ from typing import Protocol
 
 import numpy as np
 import numpy.typing as npt
-from sqlalchemy import func, select, update
+from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from microservice.database import ImageEmbedding, ImageSource, ImageType
@@ -27,6 +27,7 @@ class Prediction:
     set_no: str
     label: str
     similarity: float
+    uri: str
 
 
 class ImageIndex(Protocol):
@@ -54,21 +55,26 @@ class PostgresImageIndex:
             k = int(np.ceil((n + 1) * (1 - alpha)))
             quantile = np.sort(calibrated)[k - 1]
 
-            distance = func.min(ImageEmbedding.embedding.cosine_distance(embedding))
+            distance = ImageEmbedding.embedding.cosine_distance(embedding)
             stmt = (
-                select(ImageEmbedding.label, distance)
-                .where(ImageEmbedding.label.is_not(None), ImageEmbedding.type == ImageType.GALLERY)
-                .group_by(ImageEmbedding.label)
+                select(ImageEmbedding.label, ImageEmbedding.uri, distance)
+                .where(
+                    ImageEmbedding.label.is_not(None),
+                    ImageEmbedding.type == ImageType.GALLERY,
+                    ImageEmbedding.source != ImageSource.UPLOADED,
+                )
+                .distinct(ImageEmbedding.label)
+                .order_by(ImageEmbedding.label, distance)
             )
             result = (await session.execute(stmt)).all()
 
         if not result:
             return []
 
-        nearest_distance = max(min(dist for _, dist in result), 1e-6)
+        nearest_distance = max(min(dist for _, _, dist in result), 1e-6)
         return [
-            Prediction(set_no=set_number(label), label=label, similarity=1 - dist)
-            for label, dist in result
+            Prediction(set_no=set_number(label), label=label, similarity=1 - dist, uri=uri)
+            for label, uri, dist in result
             if label is not None and dist / nearest_distance <= quantile
         ]
 

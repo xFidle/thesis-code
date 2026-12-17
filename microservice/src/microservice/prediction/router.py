@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 import re
 import uuid
+from dataclasses import replace
 from http import HTTPStatus
 from typing import Annotated, Self
 
@@ -15,6 +16,8 @@ from microservice.limiter import rate_limit
 from microservice.prediction.index import Prediction
 from microservice.prediction.model import InvalidImageError
 from microservice.prediction.service import PredictionService
+
+FILES_PREFIX = "/files"
 
 
 def get_prediction_service(request: Request) -> PredictionService:
@@ -34,13 +37,9 @@ class ImageResponse(BaseModel):
         return cls(id=img.id, label=img.label, source=img.source)
 
 
-class SinglePredictionResponse(BaseModel):
-    prediction: Prediction
-
-
 class PredictionResponse(BaseModel):
     image: ImageResponse
-    predictions: list[SinglePredictionResponse]
+    predictions: list[Prediction]
 
 
 router = APIRouter(prefix="/prediction", tags=["prediction"])
@@ -65,7 +64,7 @@ async def predict(
 
     return PredictionResponse(
         image=ImageResponse.from_image_embedding(result.upload),
-        predictions=[SinglePredictionResponse(prediction=p) for p in result.predictions],
+        predictions=[replace(p, uri=f"{FILES_PREFIX}/{p.uri}") for p in result.predictions],
     )
 
 
