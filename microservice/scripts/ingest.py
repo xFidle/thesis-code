@@ -50,20 +50,15 @@ async def ingest(
 ) -> list[ImageEmbedding]:
     inserted: list[ImageEmbedding] = []
     existing = set(await session.scalars(select(ImageEmbedding.uri)))
-    todo = [img for img in scan(root, image_type) if img.key not in existing]
+    todo = [img for img in scan(root, image_type) if storage.uri(Path(img.key)) not in existing]
     for i in range(0, len(todo), batch_size):
         batch = todo[i : i + batch_size]
         embeddings = model.embed([img.path.read_bytes() for img in batch])
+        uris = [await storage.put(Path(img.key), img.path.read_bytes()) for img in batch]
         entries = [
-            ImageEmbedding(
-                installation_id=None, label=img.label, source=source_type, type=image_type, uri=img.key, embedding=emb
-            )
-            for img, emb in zip(batch, embeddings, strict=True)
+            ImageEmbedding(installation_id=None, label=img.label, source=source_type, type=image_type, uri=uri, embedding=emb)
+            for img, uri, emb in zip(batch, uris, embeddings, strict=True)
         ]
-
-        for dataset_image in batch:
-            await storage.put(Path(dataset_image.key), dataset_image.path.read_bytes())
-
         session.add_all(entries)
         await session.commit()
 
@@ -119,11 +114,6 @@ def main() -> None:
 
     asyncio.run(go())
 
-
-# czwartek -> must be done!
-# TODO: tutaj zfinishować (ingest dorzuca image do fileservera, mozemy wybrać submodel + na podstawie img z backendu)
-# pogrubić headery
-# dodać tflite
 
 if __name__ == "__main__":
     main()

@@ -109,8 +109,8 @@ async def test_predict_returns_upload_and_predictions(client: httpx.AsyncClient,
     predictions.predict.return_value = PredictionResult(
         upload=image,
         predictions=[
-            Prediction("4483-1", "4483", 0.9, "gallery/real/4483/0.jpg"),
-            Prediction("4501-1", "4501_2", 0.5, "gallery/real/4501_2/0.jpg"),
+            Prediction("4483-1", "4483", 0.9, "/files/gallery/real/4483/0.jpg"),
+            Prediction("4501-1", "4501_2", 0.5, "/files/gallery/real/4501_2/0.jpg"),
         ],
     )
     response = await client.post("/prediction/", files=photo(), headers=BEARER)

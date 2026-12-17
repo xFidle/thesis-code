@@ -11,7 +11,7 @@ async def test_check_reports_health_endpoint_status(status: HTTPStatus, healthy:
     requests: list[httpx.Request] = []
     transport = httpx.MockTransport(lambda request: requests.append(request) or httpx.Response(status))
     async with httpx.AsyncClient(base_url="http://storage", transport=transport) as client:
-        assert await HttpStorage(client).check() is healthy
+        assert await HttpStorage(client, "/files").check() is healthy
     assert [(r.method, r.url.path) for r in requests] == [("GET", "/health")]
 
 
@@ -20,4 +20,4 @@ async def test_check_reports_unreachable_storage_as_unhealthy() -> None:
         raise httpx.ConnectError("connection refused", request=request)
 
     async with httpx.AsyncClient(base_url="http://storage", transport=httpx.MockTransport(refuse)) as client:
-        assert await HttpStorage(client).check() is False
+        assert await HttpStorage(client, "/files").check() is False

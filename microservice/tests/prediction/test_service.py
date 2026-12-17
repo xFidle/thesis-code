@@ -67,9 +67,12 @@ class FakeStorage(Storage):
     async def aclose(self) -> None:
         pass
 
-    async def put(self, dest: Path, data: bytes) -> str:
-        self.puts.append((str(dest), data))
+    def uri(self, dest: Path) -> str:
         return str(dest)
+
+    async def put(self, dest: Path, data: bytes) -> str:
+        self.puts.append((self.uri(dest), data))
+        return self.uri(dest)
 
     async def get(self, src: Path) -> bytes:
         raise NotImplementedError

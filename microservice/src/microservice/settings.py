@@ -19,6 +19,7 @@ class StorageScheme(StrEnum):
 class StorageSettings(BaseModel):
     enabled: bool = True
     url: str = "http://"
+    public_path: str = "/files"
 
     @model_validator(mode="after")
     def validate_url_scheme(self) -> Self:
