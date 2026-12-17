@@ -1,3 +1,4 @@
+import asyncio
 import uuid
 from collections.abc import AsyncGenerator, Callable
 from http import HTTPStatus
@@ -19,7 +20,7 @@ from microservice.bricklink.router import get_bricklink_client
 from microservice.database import ImageEmbedding, ImageSource, RefreshToken
 from microservice.limiter import limiter
 from microservice.prediction import PredictionService
-from microservice.prediction.index import Prediction
+from microservice.prediction.index import ImageIndex, Prediction, Quantiles
 from microservice.prediction.model import InvalidImageError
 from microservice.prediction.router import get_prediction_service
 from microservice.prediction.service import PredictionResult
@@ -57,7 +58,9 @@ def auth(mocker: MockerFixture) -> MockType:
 
 @pytest.fixture
 def predictions(mocker: MockerFixture) -> MockType:
-    return mocker.create_autospec(PredictionService, instance=True)
+    service = mocker.create_autospec(PredictionService, instance=True)
+    service.index = mocker.create_autospec(ImageIndex, instance=True)
+    return service
 
 
 @pytest.fixture
@@ -113,11 +116,15 @@ async def test_predict_returns_upload_and_predictions(client: httpx.AsyncClient,
             Prediction("4501-1", "4501_2", 0.5, "/files/gallery/real/4501_2/0.jpg"),
         ],
     )
+    quantiles = asyncio.get_running_loop().create_future()
+    quantiles.set_result(Quantiles(q10=0.4, q25=0.6))
+    predictions.index.quantiles = quantiles
     response = await client.post("/prediction/", files=photo(), headers=BEARER)
 
     assert response.status_code == HTTPStatus.OK
     body = response.json()
     assert body["image"] == {"id": str(image.id), "label": None, "source": "UPLOADED"}
+    assert body["quantiles"] == {"q10": 0.4, "q25": 0.6}
     assert body["predictions"] == [
         {"set_no": "4483-1", "label": "4483", "similarity": 0.9, "uri": "/files/gallery/real/4483/0.jpg"},
         {"set_no": "4501-1", "label": "4501_2", "similarity": 0.5, "uri": "/files/gallery/real/4501_2/0.jpg"},
@@ -151,18 +158,18 @@ async def test_predict_requires_valid_access_token(
 
 async def test_label_sets_label_of_image(client: httpx.AsyncClient, predictions: MockType) -> None:
     image = upload(label="4483")
-    predictions.add_label.return_value = image
+    predictions.index.set_label.return_value = image
     response = await client.patch("/prediction/label", json={"id": str(image.id), "label": "4483"}, headers=BEARER)
     assert response.status_code == HTTPStatus.OK
     assert response.json()["label"] == "4483"
-    predictions.add_label.assert_awaited_once_with(image.id, "4483")
+    predictions.index.set_label.assert_awaited_once_with(image.id, "4483")
 
 
 @pytest.mark.parametrize("label", ["abc", "4483-1", "4483_"])
 async def test_label_rejects_malformed_label(client: httpx.AsyncClient, predictions: MockType, label: str) -> None:
     response = await client.patch("/prediction/label", json={"id": str(uuid.uuid4()), "label": label}, headers=BEARER)
     assert response.status_code == HTTPStatus.UNPROCESSABLE_CONTENT
-    predictions.add_label.assert_not_awaited()
+    predictions.index.set_label.assert_not_awaited()
 
 
 async def test_set_returns_summary(client: httpx.AsyncClient, bricklink: MockType, set_info: Callable[[str], SetInfo]) -> None:

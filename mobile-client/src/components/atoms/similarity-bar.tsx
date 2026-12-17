@@ -1,17 +1,25 @@
 import { View } from 'react-native';
 
-export function similarityTone(percent: number) {
-  if (percent >= 90) return { track: 'bg-success-muted', text: 'text-success', fill: 'bg-success' };
-  if (percent >= 75) return { track: 'bg-warning-muted', text: 'text-warning', fill: 'bg-warning' };
+type Cutoffs = { q10: number; q25: number };
+
+export function similarityTone(similarity: number, { q10, q25 }: Cutoffs) {
+  if (similarity >= q25)
+    return { track: 'bg-success-muted', text: 'text-success', fill: 'bg-success' };
+  if (similarity >= q10)
+    return { track: 'bg-warning-muted', text: 'text-warning', fill: 'bg-warning' };
   return { track: 'bg-destructive-muted', text: 'text-destructive', fill: 'bg-destructive' };
 }
 
-export function SimilarityBar({ similarity }: { similarity: number }) {
-  const percent = Math.round(similarity * 100);
-  const tone = similarityTone(percent);
+type SimilarityBarProps = { similarity: number; quantiles: Cutoffs };
+
+export function SimilarityBar({ similarity, quantiles }: SimilarityBarProps) {
+  const tone = similarityTone(similarity, quantiles);
   return (
     <View className={`h-1 w-full ${tone.track}`}>
-      <View className={`h-full rounded-r-sm ${tone.fill}`} style={{ width: `${percent}%` }} />
+      <View
+        className={`h-full rounded-r-sm ${tone.fill}`}
+        style={{ width: `${Math.round(similarity * 100)}%` }}
+      />
     </View>
   );
 }

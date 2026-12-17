@@ -1,11 +1,12 @@
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
-import type { Prediction, SetResponse } from '@/api/types';
+import type { Prediction, Quantiles, SetResponse } from '@/api/types';
 import { BricklinkLink } from '@/components/atoms/bricklink-link';
 import { ConfirmButton } from '@/components/atoms/confirm-button';
 import { Image } from '@/components/atoms/image';
 import { MatchPercent } from '@/components/atoms/match-percent';
+import { PhotoButton } from '@/components/atoms/photo-button';
 import { PressableScale } from '@/components/atoms/pressable-scale';
 import { ReleaseYear } from '@/components/atoms/release-year';
 import { SetNumber } from '@/components/atoms/set-number';
@@ -14,6 +15,7 @@ import { Text } from '@/components/atoms/text';
 
 type SetCardProps = {
   prediction: Prediction;
+  quantiles: Quantiles;
   set?: SetResponse;
   image?: string;
   price?: string;
@@ -22,10 +24,12 @@ type SetCardProps = {
   onPress: () => void;
   onConfirm: () => void;
   onImagePress: () => void;
+  onReferencePress: () => void;
 };
 
 export function SetCard({
   prediction,
+  quantiles,
   set,
   image,
   price,
@@ -34,6 +38,7 @@ export function SetCard({
   onPress,
   onConfirm,
   onImagePress,
+  onReferencePress,
 }: SetCardProps) {
   const [aspectRatio, setAspectRatio] = useState(4 / 3);
 
@@ -61,7 +66,7 @@ export function SetCard({
           className="w-full"
         />
       </Pressable>
-      <SimilarityBar similarity={prediction.similarity} />
+      <SimilarityBar similarity={prediction.similarity} quantiles={quantiles} />
       {confirmed && (
         <View
           pointerEvents="none"
@@ -80,7 +85,7 @@ export function SetCard({
           </View>
           {set && <ReleaseYear year={set.year_released} />}
           <View className="ml-auto">
-            <MatchPercent similarity={prediction.similarity} />
+            <MatchPercent similarity={prediction.similarity} quantiles={quantiles} />
           </View>
         </View>
         <Text numberOfLines={2} className="font-inter-semibold text-xl text-foreground">
@@ -97,7 +102,13 @@ export function SetCard({
             {set ? 'No recent sales' : ' '}
           </Text>
         )}
-        {set && <BricklinkLink url={set.url} />}
+        <View className="flex-row items-center gap-2">
+          {set && <BricklinkLink url={set.url} />}
+          <PhotoButton
+            accessibilityLabel="Closest reference photo, full screen"
+            onPress={onReferencePress}
+          />
+        </View>
       </View>
     </PressableScale>
   );

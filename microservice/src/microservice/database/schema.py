@@ -55,4 +55,5 @@ class ImageEmbedding(Base):
     type: Mapped[ImageType] = mapped_column(Enum(ImageType))
     uri: Mapped[str] = mapped_column(unique=True)
     calibration_score: Mapped[float | None]
+    calibration_similarity: Mapped[float | None]
     embedding: Mapped[npt.NDArray[np.float32]] = mapped_column(Vector(512))

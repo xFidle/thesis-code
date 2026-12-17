@@ -1,2 +1,2 @@
 export { getCutout, getSet, getSetDetailed, imageUrl } from './bricklink';
-export { addLabel, predict } from './prediction';
+export { addLabel, fileUrl, predict } from './prediction';

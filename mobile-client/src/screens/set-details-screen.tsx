@@ -71,7 +71,9 @@ function Minifig({ minifig }: { minifig: MinifigResponse }) {
           {minifig.name}
         </Text>
         {minifig.quantity > 1 && (
-          <Text className="font-inter-semibold text-xs text-primary">×{minifig.quantity}</Text>
+          <Text className="absolute top-3 right-3 font-inter-semibold text-xs text-primary">
+            ×{minifig.quantity}
+          </Text>
         )}
       </View>
     </Pressable>
@@ -83,9 +85,8 @@ type SetDetailsScreenProps = { scanId: string; label: string };
 export function SetDetailsScreen({ scanId, label }: SetDetailsScreenProps) {
   const { width } = useWindowDimensions();
   const { data: scan } = useScan(scanId);
-  const prediction = scan?.prediction.predictions.find(
-    (p) => p.prediction.label === label,
-  )?.prediction;
+  const prediction = scan?.prediction.predictions.find((p) => p.label === label);
+  const quantiles = scan?.prediction.quantiles;
   const details = useSetDetails(prediction?.set_no);
   const { data: box } = useCutout(details.data?.box_image_path);
   const { confirmed, locked, confirm } = useConfirmSet(scanId);
@@ -93,7 +94,7 @@ export function SetDetailsScreen({ scanId, label }: SetDetailsScreenProps) {
   const [galleryWidth, setGalleryWidth] = useState(width - 34);
   const [viewing, setViewing] = useState<string>();
 
-  if (!prediction) return <Message text="This scan is no longer available." />;
+  if (!prediction || !quantiles) return <Message text="This scan is no longer available." />;
   if (details.isPending)
     return <ActivityIndicator className="flex-1 bg-background" colorClassName="accent-primary" />;
   if (details.isError) {
@@ -160,7 +161,7 @@ export function SetDetailsScreen({ scanId, label }: SetDetailsScreenProps) {
             ))}
           </View>
         </View>
-        <SimilarityBar similarity={prediction.similarity} />
+        <SimilarityBar similarity={prediction.similarity} quantiles={quantiles} />
         {isConfirmed && (
           <View
             pointerEvents="none"
@@ -183,7 +184,7 @@ export function SetDetailsScreen({ scanId, label }: SetDetailsScreenProps) {
             </View>
             <ReleaseYear year={set.year_released} />
             <View className="ml-auto">
-              <MatchPercent similarity={prediction.similarity} />
+              <MatchPercent similarity={prediction.similarity} quantiles={quantiles} />
             </View>
           </View>
           <Text className="font-inter-semibold text-2xl text-foreground">{set.name}</Text>

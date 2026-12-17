@@ -2,14 +2,14 @@ import { httpClient } from './http-client';
 import type { SetDetailedResponse, SetResponse } from './types';
 
 export async function getSet(no: string) {
-  const { data } = await httpClient.get<SetResponse>('/bricklink/set', { params: { no } });
+  const { data } = await httpClient.get<SetResponse>(`/bricklink/set/${encodeURIComponent(no)}`);
   return data;
 }
 
 export async function getSetDetailed(no: string) {
-  const { data } = await httpClient.get<SetDetailedResponse>('/bricklink/set/detailed', {
-    params: { no },
-  });
+  const { data } = await httpClient.get<SetDetailedResponse>(
+    `/bricklink/set/${encodeURIComponent(no)}/detailed`,
+  );
   return data;
 }
 

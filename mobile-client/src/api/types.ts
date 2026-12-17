@@ -12,7 +12,6 @@ export type Source = 'REAL' | 'RENDER' | 'UPLOADED';
 
 export type ImageResponse = {
   id: string;
-  installation_id: string | null;
   label: string | null;
   source: Source;
 };
@@ -21,10 +20,12 @@ export type Prediction = {
   set_no: string;
   label: string;
   similarity: number;
+  uri: string;
 };
 
-export type SinglePredictionResponse = {
-  prediction: Prediction;
+export type Quantiles = {
+  q10: number;
+  q25: number;
 };
 
 export type PriceResponse = {
@@ -61,7 +62,8 @@ export type SetDetailedResponse = Omit<SetResponse, 'price'> & {
 
 export type PredictionResponse = {
   image: ImageResponse;
-  predictions: SinglePredictionResponse[];
+  quantiles: Quantiles;
+  predictions: Prediction[];
 };
 
 export type LabelRequest = {

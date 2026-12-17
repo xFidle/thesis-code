@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import asyncio
 import uuid
 from dataclasses import dataclass
+from functools import cached_property
 from typing import Protocol
 
 import numpy as np
@@ -23,6 +25,12 @@ def set_number(label: str) -> str:
 
 
 @dataclass(frozen=True)
+class Quantiles:
+    q10: float
+    q25: float
+
+
+@dataclass(frozen=True)
 class Prediction:
     set_no: str
     label: str
@@ -34,6 +42,9 @@ class ImageIndex(Protocol):
     async def nearest(self, embedding: Embedding, alpha: float = 0.01) -> list[Prediction]: ...
     async def upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding: ...
     async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding: ...
+
+    @property
+    async def quantiles(self) -> Quantiles: ...
 
 
 @dataclass(frozen=True)
@@ -72,11 +83,13 @@ class PostgresImageIndex:
             return []
 
         nearest_distance = max(min(dist for _, _, dist in result), 1e-6)
-        return [
+        predictions = [
             Prediction(set_no=set_number(label), label=label, similarity=1 - dist, uri=uri)
             for label, uri, dist in result
             if label is not None and dist / nearest_distance <= quantile
         ]
+        predictions.sort(key=lambda p: p.similarity, reverse=True)
+        return predictions
 
     async def upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding:
         async with self.sessions() as session, session.begin():
@@ -101,3 +114,14 @@ class PostgresImageIndex:
                 .returning(ImageEmbedding)
             )
             return (await session.execute(stmt)).scalar_one()
+
+    @cached_property
+    def quantiles(self) -> asyncio.Task[Quantiles]:
+        return asyncio.create_task(self._calculate_quantiles())
+
+    async def _calculate_quantiles(self) -> Quantiles:
+        async with self.sessions() as session:
+            stmt = select(ImageEmbedding.calibration_similarity).where(ImageEmbedding.type == ImageType.CALIBRATION)
+            calibrated = np.array([s for s in await session.scalars(stmt) if s is not None])
+            q = np.quantile(calibrated, [0.10, 0.25])
+            return Quantiles(q10=q[0], q25=q[1])

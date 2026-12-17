@@ -85,9 +85,10 @@ async def calibrate(session: AsyncSession, inserted: list[ImageEmbedding]) -> No
 
     for i, label in enumerate(calibration_labels):
         mask = gallery_labels == label
-        true_distance = 1 - sim[i, mask].max()
+        true_similarity = sim[i, mask].max()
         nearest_distance = max(1 - sim[i].max(), 1e-6)
-        inserted[i].calibration_score = float(true_distance / nearest_distance)
+        inserted[i].calibration_score = float((1 - true_similarity) / nearest_distance)
+        inserted[i].calibration_similarity = float(true_similarity)
 
 
 def main() -> None:
@@ -107,7 +108,7 @@ def main() -> None:
         await init_db(engine)
         async with AsyncSession(engine, expire_on_commit=False) as session:
             entries = await ingest(session, storage, model, args.root.resolve(), args.source, args.type, args.batch_size)
-            if args.type == ImageType.CALIBRATION:
+            if args.type == ImageType.CALIBRATION and entries:
                 await calibrate(session, entries)
             await session.commit()
         await engine.dispose()

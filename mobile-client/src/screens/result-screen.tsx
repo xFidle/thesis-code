@@ -2,7 +2,8 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, ScrollView } from 'react-native';
 
-import type { Prediction } from '@/api/types';
+import { fileUrl } from '@/api';
+import type { Prediction, Quantiles } from '@/api/types';
 import { Image } from '@/components/atoms/image';
 import { SectionTitle } from '@/components/atoms/section-title';
 import { Text } from '@/components/atoms/text';
@@ -16,6 +17,7 @@ import { formatPrice } from '@/utils/format-price';
 type MatchRowProps = ReturnType<typeof useConfirmSet> & {
   scanId: string;
   prediction: Prediction;
+  quantiles: Quantiles;
   featured: boolean;
   onImagePress: (uri: string) => void;
 };
@@ -23,6 +25,7 @@ type MatchRowProps = ReturnType<typeof useConfirmSet> & {
 function MatchRow({
   scanId,
   prediction,
+  quantiles,
   featured,
   onImagePress,
   confirmed,
@@ -35,11 +38,13 @@ function MatchRow({
 
   const props = {
     prediction,
+    quantiles,
     set,
     image,
     price: price ? formatPrice(price.avg, price.currency_code) : undefined,
     confirmed: confirmed === prediction.label,
     onImagePress: () => image && onImagePress(image),
+    onReferencePress: () => onImagePress(fileUrl(prediction.uri)),
     onPress: () =>
       router.push({ pathname: '/set', params: { scan: scanId, label: prediction.label } }),
   };
@@ -77,7 +82,8 @@ export function ResultScreen({ id }: ResultScreenProps) {
               <SectionTitle>Best match</SectionTitle>
               <MatchRow
                 scanId={id}
-                prediction={best.prediction}
+                prediction={best}
+                quantiles={scan.prediction.quantiles}
                 featured
                 onImagePress={setViewing}
                 {...confirmation}
@@ -85,11 +91,12 @@ export function ResultScreen({ id }: ResultScreenProps) {
             </>
           )}
           {others.length > 0 && <SectionTitle>Other matches</SectionTitle>}
-          {others.map(({ prediction }) => (
+          {others.map((prediction) => (
             <MatchRow
               key={prediction.label}
               scanId={id}
               prediction={prediction}
+              quantiles={scan.prediction.quantiles}
               featured={false}
               onImagePress={setViewing}
               {...confirmation}

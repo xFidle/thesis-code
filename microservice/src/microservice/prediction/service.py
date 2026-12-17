@@ -35,6 +35,3 @@ class PredictionService:
         uri = await self.storage.put(dest, image)
         upload = await self.index.upload(installation_id, uri, embedding)
         return PredictionResult(upload, predictions)
-
-    async def add_label(self, id: uuid.UUID, label: str) -> ImageEmbedding:
-        return await self.index.set_label(id, label)

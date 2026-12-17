@@ -8,7 +8,7 @@ import pytest
 
 from microservice.database import ImageEmbedding, ImageSource, ImageType
 from microservice.prediction import PredictionService
-from microservice.prediction.index import Embedding, Prediction
+from microservice.prediction.index import Embedding, Prediction, Quantiles
 from microservice.prediction.model import InvalidImageError
 from microservice.storage import Storage
 
@@ -55,6 +55,10 @@ class FakeIndex:
         (upload,) = (u for u in self.uploads if u.id == id)
         upload.label = label
         return upload
+
+    @property
+    async def quantiles(self) -> Quantiles:
+        return Quantiles(q10=0.0, q25=0.0)
 
 
 class FakeStorage(Storage):
@@ -123,9 +127,3 @@ async def test_predict_rejects_undecodable_image_without_storing(
         await service.predict(INSTALLATION, b"image", ".jpg")
     assert storage.puts == []
     assert index.uploads == []
-
-
-async def test_add_label_labels_upload(service: PredictionService) -> None:
-    result = await service.predict(INSTALLATION, b"image", ".jpg")
-    labelled = await service.add_label(result.upload.id, "4483")
-    assert (labelled.id, labelled.label) == (result.upload.id, "4483")

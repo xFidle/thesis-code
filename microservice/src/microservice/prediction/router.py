@@ -12,7 +12,7 @@ from pydantic import BaseModel, field_validator
 from microservice.auth import CurrentInstallationDep
 from microservice.database import ImageEmbedding, ImageSource
 from microservice.limiter import rate_limit
-from microservice.prediction.index import Prediction
+from microservice.prediction.index import Prediction, Quantiles
 from microservice.prediction.model import InvalidImageError
 from microservice.prediction.service import PredictionService
 
@@ -36,6 +36,7 @@ class ImageResponse(BaseModel):
 
 class PredictionResponse(BaseModel):
     image: ImageResponse
+    quantiles: Quantiles
     predictions: list[Prediction]
 
 
@@ -61,6 +62,7 @@ async def predict(
 
     return PredictionResponse(
         image=ImageResponse.from_image_embedding(result.upload),
+        quantiles=await prediction_service.index.quantiles,
         predictions=result.predictions,
     )
 
@@ -83,5 +85,5 @@ class LabelRequest(BaseModel):
 async def add_label(
     request: Request, body: LabelRequest, installation_id: CurrentInstallationDep, svc: PredictionServiceDep
 ) -> ImageResponse:
-    img = await svc.add_label(body.id, body.label)
+    img = await svc.index.set_label(body.id, body.label)
     return ImageResponse.from_image_embedding(img)

@@ -1,7 +1,7 @@
 import { type Theme } from 'expo-router';
 import { useCSSVariable, useUniwind } from 'uniwind';
 
-const font = (fontFamily: string, fontWeight: '400' | '500' | '600') => ({
+const font = (fontFamily: string, fontWeight: '400' | '500' | '700') => ({
   fontFamily,
   fontWeight,
 });
@@ -28,8 +28,8 @@ export function useNavigationTheme(): Theme {
     fonts: {
       regular: font('Inter_400Regular', '400'),
       medium: font('Inter_500Medium', '500'),
-      bold: font('Inter_600SemiBold', '600'),
-      heavy: font('Inter_600SemiBold', '600'),
+      bold: font('Inter_700Bold', '700'),
+      heavy: font('Inter_700Bold', '700'),
     },
   };
 }
