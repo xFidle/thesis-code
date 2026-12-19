@@ -18,7 +18,13 @@ from microservice.bricklink import router as bricklink_router
 from microservice.cache import PydanticCache, cache_from_settings
 from microservice.database import check_db, init_db
 from microservice.limiter import limiter
-from microservice.prediction import EmbeddingModel, PostgresImageIndex, PredictionService, TransformationConfig
+from microservice.prediction import (
+    Calibration,
+    EmbeddingModel,
+    PostgresImageIndex,
+    PredictionService,
+    TransformationConfig,
+)
 from microservice.prediction import router as prediction_router
 from microservice.settings import Settings
 from microservice.storage import Storage, storage_from_settings
@@ -41,7 +47,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
             bricklink = await stack.enter_async_context(BricklinkClient.from_settings(settings.bricklink, cache))
 
         sessions = async_sessionmaker(engine, expire_on_commit=False)
-        index = PostgresImageIndex(sessions)
+        index = PostgresImageIndex(sessions, await Calibration.load(sessions))
 
         app.state.engine = engine
         app.state.storage = storage
@@ -76,9 +82,11 @@ def create_app() -> FastAPI:
         cache: PydanticCache | None = app.state.cache
         bricklink: BricklinkClient | None = app.state.bricklink
 
-        is_model_healthy = await asyncio.to_thread(model.check)
-        is_postgres_healthy = await check_db(engine)
-        is_storage_healthy = await storage.check()
+        is_model_healthy, is_postgres_healthy, is_storage_healthy = await asyncio.gather(
+            asyncio.to_thread(model.check),
+            check_db(engine),
+            storage.check(),
+        )
         is_cache_healthy = True
         is_bricklink_healthy = True
 

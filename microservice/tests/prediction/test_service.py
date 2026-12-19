@@ -1,16 +1,15 @@
-import asyncio
 import uuid
 from collections.abc import Sequence
 from dataclasses import dataclass, field
-from functools import cached_property
 from pathlib import Path
 
+import httpx
 import numpy as np
 import pytest
 
 from microservice.database import ImageEmbedding, ImageSource, ImageType
-from microservice.prediction import PredictionService
-from microservice.prediction.index import Embedding, Prediction, Quantiles
+from microservice.prediction import Calibration, PredictionService
+from microservice.prediction.index import Embedding, Prediction, UploadBody
 from microservice.prediction.model import InvalidImageError
 from microservice.storage import Storage
 
@@ -36,39 +35,37 @@ class FakeModel:
 class FakeIndex:
     predictions: list[Prediction]
     uploads: list[ImageEmbedding] = field(default_factory=list[ImageEmbedding])
+    calibration: Calibration = field(default_factory=lambda: Calibration(np.array([1.0]), np.array([0.5])))
 
-    async def nearest(self, embedding: Embedding, alpha: float = 0.01) -> list[Prediction]:
-        return self.predictions
+    async def nearest(self, embeddings: Sequence[Embedding], alpha: float = 0.05) -> list[list[Prediction]]:
+        return [self.predictions for _ in embeddings]
 
-    async def upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding:
-        upload = ImageEmbedding(
-            id=uuid.uuid4(),
-            installation_id=installation_id,
-            label=None,
-            source=ImageSource.UPLOADED,
-            type=ImageType.GALLERY,
-            uri=uri,
-            embedding=embedding,
-        )
-        self.uploads.append(upload)
-        return upload
+    async def upload(self, installation_id: uuid.UUID, entries: list[UploadBody]) -> list[ImageEmbedding]:
+        uploads = [
+            ImageEmbedding(
+                id=uuid.uuid4(),
+                installation_id=installation_id,
+                label=None,
+                source=ImageSource.UPLOADED,
+                type=ImageType.GALLERY,
+                uri=e.uri,
+                embedding=e.embedding,
+            )
+            for e in entries
+        ]
+        self.uploads.extend(uploads)
+        return uploads
 
     async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding:
         (upload,) = (u for u in self.uploads if u.id == id)
         upload.label = label
         return upload
 
-    @cached_property
-    def quantiles(self) -> asyncio.Task[Quantiles]:
-        return asyncio.create_task(self._quantiles())
-
-    async def _quantiles(self) -> Quantiles:
-        return Quantiles(q10=0.0, q25=0.0)
-
 
 class FakeStorage(Storage):
     def __init__(self) -> None:
         self.puts: list[tuple[str, bytes]] = []
+        self.reachable = True
 
     async def check(self) -> bool:
         return True
@@ -80,6 +77,8 @@ class FakeStorage(Storage):
         return str(dest)
 
     async def put(self, dest: Path, data: bytes) -> str:
+        if not self.reachable:
+            raise httpx.ConnectError("connection refused")
         self.puts.append((self.uri(dest), data))
         return self.uri(dest)
 
@@ -107,21 +106,30 @@ def service(model: FakeModel, index: FakeIndex, storage: FakeStorage) -> Predict
     return PredictionService(model, index, storage)
 
 
-async def test_predict_returns_nearest_predictions(service: PredictionService) -> None:
-    result = await service.predict(INSTALLATION, b"image", ".jpg")
-    assert result.predictions == PREDICTIONS
+async def test_predict_returns_nearest_predictions_per_image(service: PredictionService) -> None:
+    results = await service.predict(INSTALLATION, [b"a", b"b"], [".jpg", ".png"])
+    assert [r.predictions for r in results] == [PREDICTIONS, PREDICTIONS]
 
 
-async def test_predict_stores_image_and_indexes_its_embedding(
+async def test_predict_stores_images_and_indexes_their_embeddings(
     service: PredictionService, index: FakeIndex, storage: FakeStorage
 ) -> None:
-    result = await service.predict(INSTALLATION, b"image", ".jpg")
-    ((key, data),) = storage.puts
-    assert key.startswith("uploads/") and key.endswith(".jpg")
-    assert data == b"image"
+    results = await service.predict(INSTALLATION, [b"a", b"b"], [".jpg", ".png"])
+    assert [data for _, data in storage.puts] == [b"a", b"b"]
+    assert [key.rsplit(".", 1)[1] for key, _ in storage.puts] == ["jpg", "png"]
+    assert all(key.startswith("uploads/") for key, _ in storage.puts)
+    assert index.uploads == [r.upload for r in results]
+    assert [(r.upload.installation_id, r.upload.uri) for r in results] == [(INSTALLATION, key) for key, _ in storage.puts]
+    np.testing.assert_array_equal(results[0].upload.embedding, EMBEDDING)
+
+
+async def test_predict_indexes_image_without_uri_when_storage_fails(
+    service: PredictionService, index: FakeIndex, storage: FakeStorage
+) -> None:
+    storage.reachable = False
+    (result,) = await service.predict(INSTALLATION, [b"a"], [".jpg"])
+    assert result.upload.uri is None
     assert index.uploads == [result.upload]
-    assert (result.upload.installation_id, result.upload.uri) == (INSTALLATION, key)
-    np.testing.assert_array_equal(result.upload.embedding, EMBEDDING)
 
 
 async def test_predict_rejects_undecodable_image_without_storing(
@@ -129,6 +137,6 @@ async def test_predict_rejects_undecodable_image_without_storing(
 ) -> None:
     model.decodable = False
     with pytest.raises(InvalidImageError):
-        await service.predict(INSTALLATION, b"image", ".jpg")
+        await service.predict(INSTALLATION, [b"image"], [".jpg"])
     assert storage.puts == []
     assert index.uploads == []

@@ -1,4 +1,3 @@
-import asyncio
 import uuid
 from collections.abc import AsyncGenerator, Callable
 from http import HTTPStatus
@@ -23,7 +22,7 @@ from microservice.prediction import PredictionService
 from microservice.prediction.index import ImageIndex, Prediction, Quantiles
 from microservice.prediction.model import InvalidImageError
 from microservice.prediction.router import get_prediction_service
-from microservice.prediction.service import PredictionResult
+from microservice.prediction.service import SinglePredictionResult
 
 INSTALLATION = uuid.uuid4()
 TOKEN = "valid-token"
@@ -42,8 +41,8 @@ SET_NO = "3305-1"
 SOLD = {"currency_code": "USD", "avg": "20.0000", "min": "10.0000", "max": "30.0000", "quantity": 14}
 
 
-def photo() -> dict[str, tuple[str, bytes]]:
-    return {"photo": ("x.jpg", b"image bytes")}
+def photos(*names: str) -> list[tuple[str, tuple[str, bytes]]]:
+    return [("photos", (name, b"image bytes")) for name in names or ("x.jpg",)]
 
 
 @pytest.fixture
@@ -107,34 +106,49 @@ async def test_refresh_rejects_unknown_token(client: httpx.AsyncClient, auth: Mo
     assert response.headers["WWW-Authenticate"] == "Bearer"
 
 
-async def test_predict_returns_upload_and_predictions(client: httpx.AsyncClient, predictions: MockType) -> None:
-    image = upload()
-    predictions.predict.return_value = PredictionResult(
-        upload=image,
-        predictions=[
-            Prediction("4483-1", "4483", 0.9, "/files/gallery/real/4483/0.jpg"),
-            Prediction("4501-1", "4501_2", 0.5, "/files/gallery/real/4501_2/0.jpg"),
-        ],
-    )
-    quantiles = asyncio.get_running_loop().create_future()
-    quantiles.set_result(Quantiles(q10=0.4, q25=0.6))
-    predictions.index.quantiles = quantiles
-    response = await client.post("/prediction/", files=photo(), headers=BEARER)
+async def test_predict_returns_upload_and_predictions_per_photo(
+    client: httpx.AsyncClient, predictions: MockType, mocker: MockerFixture
+) -> None:
+    first, second = upload(), upload()
+    predictions.predict.return_value = [
+        SinglePredictionResult(
+            upload=first,
+            predictions=[
+                Prediction("4483-1", "4483", 0.9, "/files/gallery/real/4483/0.jpg"),
+                Prediction("4501-1", "4501_2", 0.5, "/files/gallery/real/4501_2/0.jpg"),
+            ],
+        ),
+        SinglePredictionResult(upload=second, predictions=[]),
+    ]
+    predictions.index.calibration = mocker.Mock(quantiles=Quantiles(q10=0.4, q25=0.6))
+    response = await client.post("/prediction/", files=photos("x.jpg", "y.png"), headers=BEARER)
 
     assert response.status_code == HTTPStatus.OK
     body = response.json()
-    assert body["image"] == {"id": str(image.id), "label": None, "source": "UPLOADED"}
     assert body["quantiles"] == {"q10": 0.4, "q25": 0.6}
-    assert body["predictions"] == [
-        {"set_no": "4483-1", "label": "4483", "similarity": 0.9, "uri": "/files/gallery/real/4483/0.jpg"},
-        {"set_no": "4501-1", "label": "4501_2", "similarity": 0.5, "uri": "/files/gallery/real/4501_2/0.jpg"},
+    assert body["results"] == [
+        {
+            "image": {"id": str(first.id), "label": None, "source": "UPLOADED"},
+            "predictions": [
+                {"set_no": "4483-1", "label": "4483", "similarity": 0.9, "uri": "/files/gallery/real/4483/0.jpg"},
+                {"set_no": "4501-1", "label": "4501_2", "similarity": 0.5, "uri": "/files/gallery/real/4501_2/0.jpg"},
+            ],
+        },
+        {"image": {"id": str(second.id), "label": None, "source": "UPLOADED"}, "predictions": []},
     ]
-    predictions.predict.assert_awaited_once_with(INSTALLATION, b"image bytes", ".jpg")
+    predictions.predict.assert_awaited_once_with(INSTALLATION, [b"image bytes", b"image bytes"], [".jpg", ".png"])
+
+
+@pytest.mark.parametrize("names", [["x.jpg"] * 6, ["x"]], ids=["too-many", "no-extension"])
+async def test_predict_rejects_invalid_photos(client: httpx.AsyncClient, predictions: MockType, names: list[str]) -> None:
+    response = await client.post("/prediction/", files=photos(*names), headers=BEARER)
+    assert response.status_code == HTTPStatus.BAD_REQUEST
+    predictions.predict.assert_not_awaited()
 
 
 async def test_predict_rejects_undecodable_image(client: httpx.AsyncClient, predictions: MockType) -> None:
     predictions.predict.side_effect = InvalidImageError
-    response = await client.post("/prediction/", files=photo(), headers=BEARER)
+    response = await client.post("/prediction/", files=photos(), headers=BEARER)
     assert response.status_code == HTTPStatus.BAD_REQUEST
 
 
@@ -150,7 +164,7 @@ async def test_predict_rejects_undecodable_image(client: httpx.AsyncClient, pred
 async def test_predict_requires_valid_access_token(
     client: httpx.AsyncClient, predictions: MockType, headers: dict[str, str]
 ) -> None:
-    response = await client.post("/prediction/", files=photo(), headers=headers)
+    response = await client.post("/prediction/", files=photos(), headers=headers)
     assert response.status_code == HTTPStatus.UNAUTHORIZED
     assert response.headers["WWW-Authenticate"] == "Bearer"
     predictions.predict.assert_not_awaited()

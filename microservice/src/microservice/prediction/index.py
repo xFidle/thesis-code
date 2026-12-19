@@ -1,14 +1,14 @@
 from __future__ import annotations
 
-import asyncio
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
-from functools import cached_property
-from typing import Protocol
+from typing import Protocol, Self
 
 import numpy as np
 import numpy.typing as npt
-from sqlalchemy import select, update
+from pgvector.sqlalchemy import Vector
+from sqlalchemy import Integer, cast, column, func, select, update, values
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from microservice.database import ImageEmbedding, ImageSource, ImageType
@@ -25,6 +25,12 @@ def set_number(label: str) -> str:
 
 
 @dataclass(frozen=True)
+class UploadBody:
+    uri: str | None
+    embedding: Embedding
+
+
+@dataclass(frozen=True)
 class Quantiles:
     q10: float
     q25: float
@@ -35,75 +41,106 @@ class Prediction:
     set_no: str
     label: str
     similarity: float
-    uri: str
+    uri: str | None
+
+
+@dataclass(frozen=True)
+class Calibration:
+    scores: npt.NDArray[np.float64]
+    similarities: npt.NDArray[np.float64]
+
+    @classmethod
+    async def load(cls, sessions: async_sessionmaker[AsyncSession]) -> Self:
+        async with sessions() as session:
+            stmt = select(ImageEmbedding.calibration_score, ImageEmbedding.calibration_similarity).where(
+                ImageEmbedding.type == ImageType.CALIBRATION
+            )
+            rows = (await session.execute(stmt)).all()
+
+        scores = np.array([s for s, _ in rows if s is not None], dtype=np.float64)
+        if not np.isfinite(scores).all():
+            raise IndexError("Every calibrated image must have a valid calibration score.")
+        if len(scores) == 0:
+            raise IndexError("No calibration images found.")
+
+        similarities = np.array([s for _, s in rows if s is not None], dtype=np.float64)
+        return cls(scores=np.sort(scores), similarities=similarities)
+
+    def threshold(self, alpha: float) -> float:
+        n = len(self.scores)
+        k = int(np.ceil((n + 1) * (1 - alpha)))
+        if k > n:
+            return float("inf")
+        return float(self.scores[k - 1])
+
+    @property
+    def quantiles(self) -> Quantiles:
+        q10, q25 = np.quantile(self.similarities, [0.10, 0.25])
+        return Quantiles(q10=float(q10), q25=float(q25))
 
 
 class ImageIndex(Protocol):
-    async def nearest(self, embedding: Embedding, alpha: float = 0.05) -> list[Prediction]: ...
-    async def upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding: ...
-    async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding: ...
+    @property
+    def calibration(self) -> Calibration: ...
 
-    @cached_property
-    def quantiles(self) -> asyncio.Task[Quantiles]: ...
+    async def nearest(self, embeddings: Sequence[Embedding], alpha: float = 0.05) -> list[list[Prediction]]: ...
+    async def upload(self, installation_id: uuid.UUID, entries: list[UploadBody]) -> list[ImageEmbedding]: ...
+    async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding: ...
 
 
 @dataclass(frozen=True)
 class PostgresImageIndex:
     sessions: async_sessionmaker[AsyncSession]
+    calibration: Calibration
 
-    async def nearest(self, embedding: Embedding, alpha: float = 0.05) -> list[Prediction]:
+    async def nearest(self, embeddings: Sequence[Embedding], alpha: float = 0.05) -> list[list[Prediction]]:
         async with self.sessions() as session:
-            stmt = select(ImageEmbedding.calibration_score).where(ImageEmbedding.type == ImageType.CALIBRATION)
-            calibrated = np.array([s for s in await session.scalars(stmt) if s is not None])
+            query_embeddings = values(
+                column("id", Integer),
+                column("embedding", Vector(512)),
+                name="query",
+            ).data([(i, embedding) for i, embedding in enumerate(embeddings)])
 
-            if not np.isfinite(calibrated).all():
-                raise IndexError("Every calibrated image must have a valid calibration score.")
-
-            n = len(calibrated)
-            if n == 0:
-                raise IndexError("No calibration images found.")
-
-            k = int(np.ceil((n + 1) * (1 - alpha)))
-            quantile = np.sort(calibrated)[k - 1]
-
-            distance = ImageEmbedding.embedding.cosine_distance(embedding)
-            stmt = (
-                select(ImageEmbedding.label, ImageEmbedding.uri, distance)
+            distance = ImageEmbedding.embedding.cosine_distance(cast(query_embeddings.c.embedding, Vector(512)))
+            group_min_distance = func.min(distance).over(partition_by=(query_embeddings.c.id))
+            query_stmt = (
+                select(query_embeddings.c.id, ImageEmbedding.label, ImageEmbedding.uri, distance, group_min_distance)
+                .select_from(query_embeddings.join(ImageEmbedding, ImageEmbedding.type == ImageType.GALLERY))
                 .where(
                     ImageEmbedding.label.is_not(None),
-                    ImageEmbedding.type == ImageType.GALLERY,
                     ImageEmbedding.source != ImageSource.UPLOADED,
                 )
-                .distinct(ImageEmbedding.label)
-                .order_by(ImageEmbedding.label, distance)
+                .distinct(ImageEmbedding.label, query_embeddings.c.id)
+                .order_by(ImageEmbedding.label, query_embeddings.c.id, distance)
             )
-            result = (await session.execute(stmt)).all()
+            result = (await session.execute(query_stmt)).all()
 
-        if not result:
-            return []
+        predictions: list[list[Prediction]] = [[] for _ in range(len(embeddings))]
+        for row in result:
+            id, label, uri, dist, min_dist = row
+            if label is not None and dist / min_dist <= self.calibration.threshold(alpha):
+                predictions[int(id)].append(Prediction(set_no=set_number(label), label=label, similarity=1 - dist, uri=uri))
 
-        nearest_distance = max(min(dist for _, _, dist in result), 1e-6)
-        predictions = [
-            Prediction(set_no=set_number(label), label=label, similarity=1 - dist, uri=uri)
-            for label, uri, dist in result
-            if label is not None and dist / nearest_distance <= quantile
-        ]
-        predictions.sort(key=lambda p: p.similarity, reverse=True)
+        for p in predictions:
+            p.sort(key=lambda x: x.similarity, reverse=True)
         return predictions
 
-    async def upload(self, installation_id: uuid.UUID, uri: str, embedding: Embedding) -> ImageEmbedding:
+    async def upload(self, installation_id: uuid.UUID, entries: Sequence[UploadBody]) -> list[ImageEmbedding]:
         async with self.sessions() as session, session.begin():
-            img = ImageEmbedding(
-                id=uuid.uuid4(),
-                installation_id=installation_id,
-                label=None,
-                source=ImageSource.UPLOADED,
-                type=ImageType.GALLERY,
-                uri=uri,
-                embedding=embedding,
-            )
-            session.add(img)
-            return img
+            imgs = [
+                ImageEmbedding(
+                    id=uuid.uuid4(),
+                    installation_id=installation_id,
+                    label=None,
+                    source=ImageSource.UPLOADED,
+                    type=ImageType.GALLERY,
+                    uri=e.uri,
+                    embedding=e.embedding,
+                )
+                for e in entries
+            ]
+            session.add_all(imgs)
+            return imgs
 
     async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding:
         async with self.sessions() as session, session.begin():
@@ -114,14 +151,3 @@ class PostgresImageIndex:
                 .returning(ImageEmbedding)
             )
             return (await session.execute(stmt)).scalar_one()
-
-    @cached_property
-    def quantiles(self) -> asyncio.Task[Quantiles]:
-        return asyncio.create_task(self._calculate_quantiles())
-
-    async def _calculate_quantiles(self) -> Quantiles:
-        async with self.sessions() as session:
-            stmt = select(ImageEmbedding.calibration_similarity).where(ImageEmbedding.type == ImageType.CALIBRATION)
-            calibrated = np.array([s for s in await session.scalars(stmt) if s is not None])
-            q = np.quantile(calibrated, [0.10, 0.25])
-            return Quantiles(q10=q[0], q25=q[1])

@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import asyncio
 import os
 import re
 import uuid
 from http import HTTPStatus
+from pathlib import Path
 from typing import Annotated, Self
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, UploadFile
@@ -34,10 +36,14 @@ class ImageResponse(BaseModel):
         return cls(id=img.id, label=img.label, source=img.source)
 
 
-class PredictionResponse(BaseModel):
+class SinglePredictionResponse(BaseModel):
     image: ImageResponse
-    quantiles: Quantiles
     predictions: list[Prediction]
+
+
+class PredictionResponse(BaseModel):
+    quantiles: Quantiles
+    results: list[SinglePredictionResponse]
 
 
 router = APIRouter(prefix="/prediction", tags=["prediction"])
@@ -47,23 +53,32 @@ router = APIRouter(prefix="/prediction", tags=["prediction"])
 @rate_limit("10/minute")
 async def predict(
     request: Request,
-    photo: UploadFile,
+    photos: list[UploadFile],
     installation_id: CurrentInstallationDep,
     prediction_service: PredictionServiceDep,
     background: BackgroundTasks,
 ) -> PredictionResponse:
-    image = await photo.read()
-    assert photo.filename is not None
-    _, ext = os.path.splitext(photo.filename)
+    if len(photos) > 5:
+        raise HTTPException(HTTPStatus.BAD_REQUEST, "Prediction for only 5 images can be requested at once")
+    if any(photo.filename is None or not Path(photo.filename).suffix for photo in photos):
+        raise HTTPException(HTTPStatus.BAD_REQUEST, "Each requested photo must be valid filename with extension")
+
+    images = await asyncio.gather(*(photo.read() for photo in photos))
+    exts = [os.path.splitext(str(photo.filename))[1] for photo in photos]
     try:
-        result = await prediction_service.predict(installation_id, image, ext)
+        results = await prediction_service.predict(installation_id, images, exts)
     except InvalidImageError as e:
-        raise HTTPException(HTTPStatus.BAD_REQUEST, "Cannot decode image") from e
+        raise HTTPException(HTTPStatus.BAD_REQUEST, "Cannot decode one of the provided images.") from e
 
     return PredictionResponse(
-        image=ImageResponse.from_image_embedding(result.upload),
-        quantiles=await prediction_service.index.quantiles,
-        predictions=result.predictions,
+        quantiles=prediction_service.index.calibration.quantiles,
+        results=[
+            SinglePredictionResponse(
+                image=ImageResponse.from_image_embedding(p.upload),
+                predictions=p.predictions,
+            )
+            for p in results
+        ],
     )
 
 
