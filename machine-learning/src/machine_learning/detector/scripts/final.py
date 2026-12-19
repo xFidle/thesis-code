@@ -17,7 +17,6 @@ logger = logging.getLogger(__name__)
 
 
 class TrainSettings(BaseModel, frozen=True):
-    selection: Path
     batch: int
 
 
@@ -35,7 +34,7 @@ class FinalConfig(ExperimentConfig, frozen=True):
     export: ExportSettings
 
 
-def test(config_path: Path, output: Path) -> None:
+def test(config_path: Path, selection_dir: Path, output: Path) -> None:
     cfg = FinalConfig.load(config_path)
     holdout = Holdout.load(cfg.dataset.holdout, cfg.dataset.root, cfg.dataset.images)
     # In training validation is turned out, but YOLO requires validation to be set for final evaluation.
@@ -53,7 +52,7 @@ def test(config_path: Path, output: Path) -> None:
         data=data,
         seed=cfg.seed,
         imgsz=cfg.model.imgsz,
-        epochs=_selection_epochs(cfg.train.selection),
+        epochs=_selection_epochs(selection_dir),
         batch=cfg.train.batch,
         val=False,
         save_dir=output,

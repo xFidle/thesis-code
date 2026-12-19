@@ -111,7 +111,7 @@ def selection_cmd(
 
 @app.command(
     "test",
-    help="Train on all train and val images for the mean best epoch of the selection run named in config file and export the model in every configured format and quantization.",
+    help="Train on all train and val images for the median best epoch of the given selection run and export the model in every configured format and quantization.",
 )
 def test_cmd(
     config_path: Annotated[
@@ -121,6 +121,15 @@ def test_cmd(
             exists=True,
             dir_okay=False,
             file_okay=True,
+        ),
+    ],
+    selection_dir: Annotated[
+        Path,
+        typer.Argument(
+            help="Output directory of a `train` run, holding fold_<k> directories with results.csv.",
+            exists=True,
+            dir_okay=True,
+            file_okay=False,
         ),
     ],
     output: Annotated[
@@ -148,7 +157,7 @@ def test_cmd(
 ) -> None:
     _setup()
     setup_root_logger(log_level, log_file_outputs)
-    test(config_path, output)
+    test(config_path, selection_dir, output)
 
 
 @app.command(

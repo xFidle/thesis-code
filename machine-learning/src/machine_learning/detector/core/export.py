@@ -4,6 +4,7 @@ import logging
 import shutil
 from pathlib import Path
 
+from ai_edge_litert.tools import flatbuffer_utils
 from ultralytics.engine.model import Model
 
 from machine_learning.detector.core.config import Quantization
@@ -30,4 +31,6 @@ def export_litert(model: Model, name: str, imgsz: int, quantizations: list[Quant
         except AssertionError as e:
             logger.warning(f"Skipping LiteRT export quantize={q}: {e}")
             continue
-        shutil.move(exported, output / f"{Path(name).stem}_{q}.tflite")
+        target = output / f"{Path(name).stem}_{q}.tflite"
+        shutil.move(exported, target)
+        flatbuffer_utils.write_model(flatbuffer_utils.read_model(target), target)
