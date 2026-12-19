@@ -1,4 +1,4 @@
-import { project } from '@/utils/geometry';
+import { project } from '@/lib/yolo/geometry';
 
 describe('project', () => {
   it('places a box of a wide photo inside a letterboxed frame', () => {

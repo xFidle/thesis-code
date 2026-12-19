@@ -1,7 +1,7 @@
 import { type ComponentProps, useState } from 'react';
 import { View } from 'react-native';
 
-import { type Box, type Size, project } from '@/utils/geometry';
+import { type Box, type Size, project } from '@/lib/yolo/geometry';
 
 import { Image } from './image';
 

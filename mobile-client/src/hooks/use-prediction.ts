@@ -3,8 +3,8 @@ import { Alert } from 'react-native';
 
 import { addLabel, predict } from '@/api';
 import type { Quantiles, SinglePredictionResponse } from '@/api/types';
-import { crop, detect, normalize } from '@/utils/detector';
-import type { Box, Size } from '@/utils/geometry';
+import { crop, detect, normalize } from '@/lib/yolo/detector';
+import type { Box, Size } from '@/lib/yolo/geometry';
 
 export type Detection = SinglePredictionResponse & { box: Box };
 export type Scan = {

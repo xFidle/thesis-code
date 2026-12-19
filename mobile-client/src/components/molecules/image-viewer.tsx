@@ -17,7 +17,7 @@ import Animated, {
 
 import { BoxedImage } from '@/components/atoms/boxed-image';
 import { Image } from '@/components/atoms/image';
-import type { Box, Size } from '@/utils/geometry';
+import type { Box, Size } from '@/lib/yolo/geometry';
 
 const SETTLE = { duration: 400, dampingRatio: 1, reduceMotion: ReduceMotion.System };
 const ZOOM = 2.5;

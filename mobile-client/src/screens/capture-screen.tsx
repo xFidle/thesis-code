@@ -7,7 +7,7 @@ import { Button } from '@/components/atoms/button';
 import { Icon } from '@/components/atoms/icon';
 import { Text } from '@/components/atoms/text';
 import { usePredict } from '@/hooks/use-prediction';
-import { loadDetector } from '@/utils/detector';
+import { loadDetector } from '@/lib/yolo/detector';
 import { toast } from '@/utils/toast';
 
 const pickerOptions: ImagePicker.ImagePickerOptions = {

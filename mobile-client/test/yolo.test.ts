@@ -1,4 +1,4 @@
-import { toBoxes } from '@/utils/yolo';
+import { toBoxes } from '@/lib/yolo/yolo';
 
 type Anchor = [cx: number, cy: number, width: number, height: number, score: number];
 
