@@ -36,20 +36,6 @@ export default function TabsLayout() {
           ),
         }}
       />
-      <Tabs.Screen
-        name="profile"
-        options={{
-          title: 'Profile',
-          tabBarIcon: ({ color }) => <Icon ios="person" android="person" tintColor={color} />,
-        }}
-      />
-      <Tabs.Screen
-        name="settings"
-        options={{
-          title: 'Settings',
-          tabBarIcon: ({ color }) => <Icon ios="gearshape" android="settings" tintColor={color} />,
-        }}
-      />
     </Tabs>
   );
 }
