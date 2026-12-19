@@ -3,9 +3,11 @@ import { API_URL } from '@/settings';
 import { httpClient } from './http-client';
 import type { ImageResponse, LabelRequest, PredictionResponse } from './types';
 
-export async function predict(uri: string) {
+export async function predict(uris: string[]) {
   const body = new FormData();
-  body.append('photo', { uri, name: uri.split('/').pop(), type: 'image/jpeg' });
+  uris.forEach((uri) =>
+    body.append('photos', { uri, name: uri.split('/').pop(), type: 'image/jpeg' }),
+  );
   const { data } = await httpClient.post<PredictionResponse>('/prediction/', body);
   return data;
 }

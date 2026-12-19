@@ -60,10 +60,14 @@ export type SetDetailedResponse = Omit<SetResponse, 'price'> & {
   minifigs: MinifigResponse[];
 };
 
-export type PredictionResponse = {
+export type SinglePredictionResponse = {
   image: ImageResponse;
-  quantiles: Quantiles;
   predictions: Prediction[];
+};
+
+export type PredictionResponse = {
+  quantiles: Quantiles;
+  results: SinglePredictionResponse[];
 };
 
 export type LabelRequest = {

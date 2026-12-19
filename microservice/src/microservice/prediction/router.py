@@ -58,8 +58,6 @@ async def predict(
     prediction_service: PredictionServiceDep,
     background: BackgroundTasks,
 ) -> PredictionResponse:
-    if len(photos) > 5:
-        raise HTTPException(HTTPStatus.BAD_REQUEST, "Prediction for only 5 images can be requested at once")
     if any(photo.filename is None or not Path(photo.filename).suffix for photo in photos):
         raise HTTPException(HTTPStatus.BAD_REQUEST, "Each requested photo must be valid filename with extension")
 

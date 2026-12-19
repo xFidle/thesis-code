@@ -1,21 +1,22 @@
 import { router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, ScrollView } from 'react-native';
+import { FlatList, Pressable, ScrollView, View, useWindowDimensions } from 'react-native';
 
 import { fileUrl } from '@/api';
 import type { Prediction, Quantiles } from '@/api/types';
-import { Image } from '@/components/atoms/image';
+import { BoxedImage } from '@/components/atoms/boxed-image';
 import { SectionTitle } from '@/components/atoms/section-title';
 import { Text } from '@/components/atoms/text';
 import { ImageViewer } from '@/components/molecules/image-viewer';
 import { SetCard } from '@/components/molecules/set-card';
 import { SetRow } from '@/components/molecules/set-row';
 import { useCutout, useSet } from '@/hooks/use-bricklink';
-import { useConfirmSet, useScan } from '@/hooks/use-prediction';
+import { type Scan, useConfirmSet, useScan } from '@/hooks/use-prediction';
 import { formatPrice } from '@/utils/format-price';
 
 type MatchRowProps = ReturnType<typeof useConfirmSet> & {
   scanId: string;
+  detection: number;
   prediction: Prediction;
   quantiles: Quantiles;
   featured: boolean;
@@ -24,6 +25,7 @@ type MatchRowProps = ReturnType<typeof useConfirmSet> & {
 
 function MatchRow({
   scanId,
+  detection,
   prediction,
   quantiles,
   featured,
@@ -46,7 +48,10 @@ function MatchRow({
     onImagePress: () => image && onImagePress(image),
     onReferencePress: () => onImagePress(fileUrl(prediction.uri)),
     onPress: () =>
-      router.push({ pathname: '/set', params: { scan: scanId, label: prediction.label } }),
+      router.push({
+        pathname: '/set',
+        params: { scan: scanId, detection, label: prediction.label },
+      }),
   };
 
   if (!featured) return <SetRow {...props} />;
@@ -62,66 +67,107 @@ function MatchRow({
   );
 }
 
+function PageIndicator({ index, count }: { index: number; count: number }) {
+  return (
+    <View className="items-center gap-2">
+      <Text className="font-inter-medium text-sm text-muted-foreground">
+        Model {index + 1} of {count}
+      </Text>
+      <View className="flex-row gap-1.5">
+        {Array.from({ length: count }, (_, i) => (
+          <View
+            key={i}
+            className={`size-2 rounded-full ${i === index ? 'bg-primary' : 'bg-border'}`}
+          />
+        ))}
+      </View>
+    </View>
+  );
+}
+
+function DetectionPage({ scan, index }: { scan: Scan; index: number }) {
+  const confirmation = useConfirmSet(scan.id, index);
+  const [viewing, setViewing] = useState<string>();
+  const { box, predictions } = scan.detections[index];
+  const [best, ...others] = predictions;
+  const count = scan.detections.length;
+  const boxed = { size: scan.size, box };
+
+  const row = (prediction: Prediction, featured: boolean) => (
+    <MatchRow
+      key={prediction.label}
+      scanId={scan.id}
+      detection={index}
+      prediction={prediction}
+      quantiles={scan.quantiles}
+      featured={featured}
+      onImagePress={setViewing}
+      {...confirmation}
+    />
+  );
+
+  return (
+    <ScrollView contentContainerClassName="gap-3 p-4 pb-safe-offset-4">
+      {count > 1 && <PageIndicator index={index} count={count} />}
+      {best && (
+        <>
+          <SectionTitle>Best match</SectionTitle>
+          {row(best, true)}
+        </>
+      )}
+      {others.length > 0 && <SectionTitle>Other matches</SectionTitle>}
+      {others.map((prediction) => row(prediction, false))}
+      <SectionTitle>Your photo</SectionTitle>
+      <Pressable
+        accessibilityRole="imagebutton"
+        accessibilityLabel="Scanned photo, full screen"
+        onPress={() => setViewing(scan.photo)}
+        className="active:opacity-70"
+      >
+        <BoxedImage
+          source={scan.photo}
+          {...boxed}
+          className="h-56 w-full overflow-hidden rounded-lg border border-edge bg-card"
+        />
+      </Pressable>
+      <ImageViewer
+        uri={viewing}
+        boxed={viewing === scan.photo ? boxed : undefined}
+        onClose={() => setViewing(undefined)}
+      />
+    </ScrollView>
+  );
+}
+
 type ResultScreenProps = { id: string };
 
 export function ResultScreen({ id }: ResultScreenProps) {
   const { data: scan } = useScan(id);
-  const confirmation = useConfirmSet(id);
-  const [viewing, setViewing] = useState<string>();
-  const [best, ...others] = scan?.prediction.predictions ?? [];
+  const { width } = useWindowDimensions();
 
-  return (
-    <ScrollView
-      className="flex-1 bg-background"
-      contentContainerClassName="gap-3 p-4 pb-safe-offset-4"
-    >
-      {scan ? (
-        <>
-          {best && (
-            <>
-              <SectionTitle>Best match</SectionTitle>
-              <MatchRow
-                scanId={id}
-                prediction={best}
-                quantiles={scan.prediction.quantiles}
-                featured
-                onImagePress={setViewing}
-                {...confirmation}
-              />
-            </>
-          )}
-          {others.length > 0 && <SectionTitle>Other matches</SectionTitle>}
-          {others.map((prediction) => (
-            <MatchRow
-              key={prediction.label}
-              scanId={id}
-              prediction={prediction}
-              quantiles={scan.prediction.quantiles}
-              featured={false}
-              onImagePress={setViewing}
-              {...confirmation}
-            />
-          ))}
-          <SectionTitle>Your photo</SectionTitle>
-          <Pressable
-            accessibilityRole="imagebutton"
-            accessibilityLabel="Scanned photo, full screen"
-            onPress={() => setViewing(scan.photo)}
-            className="active:opacity-70"
-          >
-            <Image
-              source={scan.photo}
-              contentFit="contain"
-              className="h-56 w-full rounded-lg border border-edge bg-card"
-            />
-          </Pressable>
-        </>
-      ) : (
+  if (!scan) {
+    return (
+      <View className="flex-1 bg-background p-4">
         <Text className="font-inter-medium text-base text-muted-foreground">
           This scan is no longer available. Go back and take a new photo.
         </Text>
+      </View>
+    );
+  }
+
+  return (
+    <FlatList
+      className="flex-1 bg-background"
+      data={scan.detections}
+      keyExtractor={(detection) => detection.image.id}
+      renderItem={({ index }) => (
+        <View style={{ width }}>
+          <DetectionPage scan={scan} index={index} />
+        </View>
       )}
-      <ImageViewer uri={viewing} onClose={() => setViewing(undefined)} />
-    </ScrollView>
+      horizontal
+      pagingEnabled
+      showsHorizontalScrollIndicator={false}
+    />
   );
 }

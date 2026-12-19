@@ -139,9 +139,8 @@ async def test_predict_returns_upload_and_predictions_per_photo(
     predictions.predict.assert_awaited_once_with(INSTALLATION, [b"image bytes", b"image bytes"], [".jpg", ".png"])
 
 
-@pytest.mark.parametrize("names", [["x.jpg"] * 6, ["x"]], ids=["too-many", "no-extension"])
-async def test_predict_rejects_invalid_photos(client: httpx.AsyncClient, predictions: MockType, names: list[str]) -> None:
-    response = await client.post("/prediction/", files=photos(*names), headers=BEARER)
+async def test_predict_rejects_photo_without_extension(client: httpx.AsyncClient, predictions: MockType) -> None:
+    response = await client.post("/prediction/", files=photos("x"), headers=BEARER)
     assert response.status_code == HTTPStatus.BAD_REQUEST
     predictions.predict.assert_not_awaited()
 

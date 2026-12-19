@@ -1,11 +1,14 @@
 import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
+import { useEffect } from 'react';
 import { View } from 'react-native';
 
 import { Button } from '@/components/atoms/button';
 import { Icon } from '@/components/atoms/icon';
 import { Text } from '@/components/atoms/text';
 import { usePredict } from '@/hooks/use-prediction';
+import { loadDetector } from '@/utils/detector';
+import { toast } from '@/utils/toast';
 
 const pickerOptions: ImagePicker.ImagePickerOptions = {
   mediaTypes: ['images'],
@@ -18,13 +21,19 @@ const pickerOptions: ImagePicker.ImagePickerOptions = {
 export function CaptureScreen() {
   const predict = usePredict();
 
+  useEffect(() => {
+    loadDetector();
+  }, []);
+
   const upload = async () => {
     const result = await ImagePicker.launchImageLibraryAsync(pickerOptions);
     if (result.canceled) return;
 
     predict.mutate(result.assets[0].uri, {
-      onSuccess: ({ prediction }) =>
-        router.push({ pathname: '/result', params: { id: prediction.image.id } }),
+      onSuccess: (scan) =>
+        scan
+          ? router.push({ pathname: '/result', params: { id: scan.id } })
+          : toast.show('No LEGO set detected. Try another photo.'),
     });
   };
 

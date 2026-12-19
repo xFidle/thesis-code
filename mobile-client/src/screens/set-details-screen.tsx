@@ -80,16 +80,16 @@ function Minifig({ minifig }: { minifig: MinifigResponse }) {
   );
 }
 
-type SetDetailsScreenProps = { scanId: string; label: string };
+type SetDetailsScreenProps = { scanId: string; detection: number; label: string };
 
-export function SetDetailsScreen({ scanId, label }: SetDetailsScreenProps) {
+export function SetDetailsScreen({ scanId, detection, label }: SetDetailsScreenProps) {
   const { width } = useWindowDimensions();
   const { data: scan } = useScan(scanId);
-  const prediction = scan?.prediction.predictions.find((p) => p.label === label);
-  const quantiles = scan?.prediction.quantiles;
+  const prediction = scan?.detections[detection]?.predictions.find((p) => p.label === label);
+  const quantiles = scan?.quantiles;
   const details = useSetDetails(prediction?.set_no);
   const { data: box } = useCutout(details.data?.box_image_path);
-  const { confirmed, locked, confirm } = useConfirmSet(scanId);
+  const { confirmed, locked, confirm } = useConfirmSet(scanId, detection);
   const [page, setPage] = useState(0);
   const [galleryWidth, setGalleryWidth] = useState(width - 34);
   const [viewing, setViewing] = useState<string>();

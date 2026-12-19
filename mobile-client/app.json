@@ -21,7 +21,8 @@
           "photosPermission": "Allow $(PRODUCT_NAME) to access your photos so you can identify a LEGO set from a picture.",
           "microphonePermission": false
         }
-      ]
+      ],
+      "react-native-fast-tflite"
     ],
     "experiments": {
       "typedRoutes": true,
