@@ -6,20 +6,18 @@ import { View } from 'react-native';
 import { Button } from '@/components/atoms/button';
 import { Icon } from '@/components/atoms/icon';
 import { Text } from '@/components/atoms/text';
-import { usePredict } from '@/hooks/use-prediction';
+import { useDetect } from '@/hooks/use-prediction';
 import { loadDetector } from '@/lib/yolo/detector';
-import { toast } from '@/utils/toast';
 
 const pickerOptions: ImagePicker.ImagePickerOptions = {
   mediaTypes: ['images'],
   quality: 0.8,
-  // iOS hands back HEIC by default; the microservice only decodes common formats.
   preferredAssetRepresentationMode:
     ImagePicker.UIImagePickerPreferredAssetRepresentationMode.Compatible,
 };
 
 export function CaptureScreen() {
-  const predict = usePredict();
+  const detect = useDetect();
 
   useEffect(() => {
     loadDetector();
@@ -29,11 +27,8 @@ export function CaptureScreen() {
     const result = await ImagePicker.launchImageLibraryAsync(pickerOptions);
     if (result.canceled) return;
 
-    predict.mutate(result.assets[0].uri, {
-      onSuccess: (scan) =>
-        scan
-          ? router.push({ pathname: '/result', params: { id: scan.id } })
-          : toast.show('No LEGO set detected. Try another photo.'),
+    detect.mutate(result.assets[0].uri, {
+      onSuccess: (draft) => router.push({ pathname: '/review', params: { id: draft.photo } }),
     });
   };
 
@@ -51,7 +46,7 @@ export function CaptureScreen() {
           <Icon ios="camera" android="photo_camera" size={22} />
           <Text>Take Photo</Text>
         </Button>
-        <Button variant="outline" loading={predict.isPending} onPress={upload}>
+        <Button variant="outline" loading={detect.isPending} onPress={upload}>
           <Icon ios="square.and.arrow.up" android="upload" size={22} />
           <Text>Upload Photo</Text>
         </Button>

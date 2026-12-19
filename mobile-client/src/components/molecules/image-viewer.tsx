@@ -22,7 +22,7 @@ import type { Box, Size } from '@/lib/yolo/geometry';
 const SETTLE = { duration: 400, dampingRatio: 1, reduceMotion: ReduceMotion.System };
 const ZOOM = 2.5;
 
-type ImageViewerProps = { uri?: string; boxed?: { size: Size; box: Box }; onClose: () => void };
+type ImageViewerProps = { uri?: string; boxed?: { size: Size; boxes: Box[] }; onClose: () => void };
 
 export function ImageViewer({ uri, boxed, onClose }: ImageViewerProps) {
   return (

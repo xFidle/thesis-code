@@ -4,8 +4,9 @@ import { Alert } from 'react-native';
 import { addLabel, predict } from '@/api';
 import type { Quantiles, SinglePredictionResponse } from '@/api/types';
 import { crop, detect, normalize } from '@/lib/yolo/detector';
-import type { Box, Size } from '@/lib/yolo/geometry';
+import { type Box, type Size, area } from '@/lib/yolo/geometry';
 
+export type Draft = { photo: string; size: Size; boxes: Box[] };
 export type Detection = SinglePredictionResponse & { box: Box };
 export type Scan = {
   id: string;
@@ -15,30 +16,45 @@ export type Scan = {
   detections: Detection[];
 };
 
+const draftKey = (photo: string) => ['draft', photo];
 const scanKey = (id: string) => ['scan', id];
 
-async function scanPhoto(uri: string): Promise<Scan | null> {
+async function detectPhoto(uri: string): Promise<Draft> {
   const { uri: photo, width, height } = await normalize(uri);
   const size = { width, height };
-  const boxes = await detect(photo, size);
-  if (boxes.length === 0) return null;
+  return { photo, size, boxes: await detect(photo, size) };
+}
 
-  const crops = await Promise.all(boxes.map((box) => crop(photo, box)));
+async function predictDraft({ photo, size, boxes }: Draft): Promise<Scan> {
+  const ordered = [...boxes].sort((a, b) => area(b) - area(a));
+  const crops = await Promise.all(ordered.map((box) => crop(photo, box)));
   const { quantiles, results } = await predict(crops);
   return {
     id: results[0].image.id,
     photo,
     size,
     quantiles,
-    detections: results.map((result, i) => ({ ...result, box: boxes[i] })),
+    detections: results.map((result, i) => ({ ...result, box: ordered[i] })),
   };
+}
+
+export function useDetect() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: detectPhoto,
+    onSuccess: (draft) => queryClient.setQueryData(draftKey(draft.photo), draft),
+  });
+}
+
+export function useDraft(photo: string) {
+  return useQuery<Draft>({ queryKey: draftKey(photo), queryFn: skipToken });
 }
 
 export function usePredict() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: scanPhoto,
-    onSuccess: (scan) => scan && queryClient.setQueryData(scanKey(scan.id), scan),
+    mutationFn: predictDraft,
+    onSuccess: (scan) => queryClient.setQueryData(scanKey(scan.id), scan),
   });
 }
 

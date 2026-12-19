@@ -91,7 +91,7 @@ function DetectionPage({ scan, index }: { scan: Scan; index: number }) {
   const { box, predictions } = scan.detections[index];
   const [best, ...others] = predictions;
   const count = scan.detections.length;
-  const boxed = { size: scan.size, box };
+  const boxed = { size: scan.size, boxes: [box] };
 
   const row = (prediction: Prediction, featured: boolean) => (
     <MatchRow

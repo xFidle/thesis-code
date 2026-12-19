@@ -11,6 +11,7 @@ export default function RootLayout() {
     <AppProviders>
       <Stack screenOptions={{ headerTitleAlign: 'center' }}>
         <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+        <Stack.Screen name="review" options={{ title: 'REVIEW' }} />
         <Stack.Screen name="result" options={{ title: 'RESULTS' }} />
         <Stack.Screen name="set" options={{ title: 'SET DETAILS' }} />
       </Stack>

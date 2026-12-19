@@ -1,4 +1,14 @@
-import { project } from '@/lib/yolo/geometry';
+import { project, unproject } from '@/lib/yolo/geometry';
+
+describe('unproject', () => {
+  it('maps a box drawn on a letterboxed frame back to photo pixels, clamped to the photo', () => {
+    const box = { x: 40, y: 40, width: 60, height: 40 };
+    const photo = { width: 400, height: 200 };
+    const frame = { width: 200, height: 200 };
+
+    expect(unproject(box, photo, frame)).toEqual({ x: 80, y: 0, width: 120, height: 60 });
+  });
+});
 
 describe('project', () => {
   it('places a box of a wide photo inside a letterboxed frame', () => {

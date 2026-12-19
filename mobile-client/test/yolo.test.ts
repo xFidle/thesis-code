@@ -36,16 +36,4 @@ describe('toBoxes', () => {
 
     expect(boxes).toEqual([{ x: 0, y: 280, width: 80, height: 80 }]);
   });
-
-  it('orders boxes from the largest to the smallest', () => {
-    const boxes = toBoxes(
-      output([0.125, 0.5, 0.125, 0.125, 0.9], [0.5, 0.5, 0.25, 0.25, 0.6]),
-      photo,
-    );
-
-    expect(boxes).toEqual([
-      { x: 240, y: 160, width: 160, height: 160 },
-      { x: 40, y: 200, width: 80, height: 80 },
-    ]);
-  });
 });
