@@ -33,12 +33,14 @@ class PredictionService:
     index: ImageIndex
     storage: Storage
 
+    alpha: float = 0.01
+
     async def predict(self, installation_id: uuid.UUID, images: list[bytes], ext: list[str]) -> list[SinglePredictionResult]:
         assert len(images) == len(ext)
         n = len(images)
 
         embeddings = [e for e in await asyncio.to_thread(self.model.embed, images)]
-        predictions = await self.index.nearest(embeddings)
+        predictions = await self.index.nearest(embeddings, alpha=self.alpha)
 
         async def _safe_put(uri: Path, img: bytes) -> str | None:
             try:

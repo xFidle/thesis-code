@@ -83,7 +83,7 @@ class ImageIndex(Protocol):
     @property
     def calibration(self) -> Calibration: ...
 
-    async def nearest(self, embeddings: Sequence[Embedding], alpha: float = 0.05) -> list[list[Prediction]]: ...
+    async def nearest(self, embeddings: Sequence[Embedding], alpha: float) -> list[list[Prediction]]: ...
     async def upload(self, installation_id: uuid.UUID, entries: list[UploadBody]) -> list[ImageEmbedding]: ...
     async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding: ...
 
@@ -93,7 +93,7 @@ class PostgresImageIndex:
     sessions: async_sessionmaker[AsyncSession]
     calibration: Calibration
 
-    async def nearest(self, embeddings: Sequence[Embedding], alpha: float = 0.05) -> list[list[Prediction]]:
+    async def nearest(self, embeddings: Sequence[Embedding], alpha: float) -> list[list[Prediction]]:
         async with self.sessions() as session:
             query_embeddings = values(
                 column("id", Integer),
