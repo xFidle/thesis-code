@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: "."
+      contenerized:
+        description: Flag telling whether the app is contenerized and compose should be checked
+        required: false
+        type: boolean
+        default: false
 
 jobs:
   check:
@@ -69,3 +74,9 @@ jobs:
         run: |
           echo "### ⚙️ Coverage: ${{ inputs.package || inputs.working-directory }}" >> "$GITHUB_STEP_SUMMARY"
           uv run --no-sync coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Build container
+        if: ${{ inputs.contenerized  }}
+        run: |
+          docker compose build
+          echo "### 🐳 Docker compose build succesfully" >> $GITHUB_STEP_SUMMARY

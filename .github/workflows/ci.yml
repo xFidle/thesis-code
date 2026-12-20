@@ -63,6 +63,7 @@ jobs:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: collector
+      contenerized: true
 
   check-machine-learning:
     uses: ./.github/workflows/python-checks.yml
@@ -73,3 +74,4 @@ jobs:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: microservice
+      contenerized: true
