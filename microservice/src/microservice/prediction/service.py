@@ -33,7 +33,7 @@ class PredictionService:
     index: ImageIndex
     storage: Storage
 
-    alpha: float = 0.01
+    alpha: float = 0.05
 
     async def predict(self, installation_id: uuid.UUID, images: list[bytes], ext: list[str]) -> list[SinglePredictionResult]:
         assert len(images) == len(ext)
