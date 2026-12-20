@@ -8,6 +8,7 @@ on:
       - "collector/**"
       - "machine-learning/**"
       - "microservice/**"
+      - "mobile-client/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
   pull_request:
@@ -16,6 +17,7 @@ on:
       - "collector/**"
       - "machine-learning/**"
       - "microservice/**"
+      - "mobile-client/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
 
@@ -75,3 +77,8 @@ jobs:
     with:
       working-directory: microservice
       contenerized: true
+
+  check-mobile-client:
+    uses: ./.github/workflows/typescript-checks.yml
+    with:
+      working-directory: mobile-client
