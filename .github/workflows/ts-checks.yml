@@ -36,7 +36,17 @@ jobs:
       - name: Run tests
         run: npm run test
 
-      - name: Publish coverage
+      - name: Generate coverage report
+        id: coverage
         uses: ArtiomTr/jest-coverage-report-action@v2
         with:
           working-directory: ${{ inputs.working-directory }}
+          output: report-markdown
+          annotations: none
+
+      - name: Publish coverage summary
+        env:
+          REPORT: ${{ steps.coverage.outputs.report }}
+        run: |
+          echo "### ⚙️ Coverage: ${{ inputs.working-directory }}" >> "$GITHUB_STEP_SUMMARY"
+          echo "$REPORT" >> "$GITHUB_STEP_SUMMARY"
