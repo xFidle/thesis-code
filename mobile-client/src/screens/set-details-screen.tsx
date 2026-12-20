@@ -17,7 +17,7 @@ import { SimilarityBar } from '@/components/atoms/similarity-bar';
 import { Text } from '@/components/atoms/text';
 import { ImageViewer } from '@/components/molecules/image-viewer';
 import { useCutout, useSetDetails } from '@/hooks/use-bricklink';
-import { useConfirmSet, useScan } from '@/hooks/use-prediction';
+import { useConfirmSet, useScan } from '@/hooks/use-history';
 import { formatPrice } from '@/utils/format-price';
 
 function Tile({ title, children }: PropsWithChildren<{ title: string }>) {

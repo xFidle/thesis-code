@@ -11,7 +11,8 @@ import { ImageViewer } from '@/components/molecules/image-viewer';
 import { SetCard } from '@/components/molecules/set-card';
 import { SetRow } from '@/components/molecules/set-row';
 import { useCutout, useSet } from '@/hooks/use-bricklink';
-import { type Scan, useConfirmSet, useScan } from '@/hooks/use-prediction';
+import { useConfirmSet, useScan } from '@/hooks/use-history';
+import type { Scan } from '@/lib/history/scans';
 import { formatPrice } from '@/utils/format-price';
 
 type MatchRowProps = ReturnType<typeof useConfirmSet> & {
