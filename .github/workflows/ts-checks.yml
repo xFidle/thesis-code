@@ -21,8 +21,11 @@ jobs:
       - name: Setup node
         uses: actions/setup-node@v7
 
+      - name: Sync environment
+        run: npm install
+
       - name: Run linitng check
-        run: npm lint
+        run: npm run lint
 
       - name: Run formatting check
         run: npx prettier --check .
@@ -31,7 +34,7 @@ jobs:
         run: npx tsc --noEmit
 
       - name: Run tests
-        run: npm test
+        run: npm run test
 
       - name: Publish coverage
         uses: ArtiomTr/jest-coverage-report-action@v2
