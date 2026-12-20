@@ -11,6 +11,7 @@ on:
       - "mobile-client/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
+      - ".github/workflows/ts-checks.yml"
   pull_request:
     paths:
       - "pipelines/**"
@@ -20,6 +21,7 @@ on:
       - "mobile-client/**"
       - ".github/workflows/ci.yml"
       - ".github/workflows/python-checks.yml"
+      - ".github/workflows/ts-checks.yml"
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
