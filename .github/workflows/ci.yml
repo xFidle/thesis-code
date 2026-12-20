@@ -81,6 +81,6 @@ jobs:
       contenerized: true
 
   check-mobile-client:
-    uses: ./.github/workflows/typescript-checks.yml
+    uses: ./.github/workflows/ts-checks.yml
     with:
       working-directory: mobile-client
