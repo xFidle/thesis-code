@@ -23,6 +23,14 @@ services:
       COLLECTOR_DB_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}
     volumes:
       - ./database/frames:/app/data/frames:z
+      # Mounted instead of copied, so session cookies never end up in image layers.
+      # Writable, because yt-dlp saves refreshed cookies back to the file.
+      - type: bind
+        source: ./cookiefile
+        target: /app/cookiefile
+        bind:
+          create_host_path: false
+          selinux: z
     ports:
       - "8000:8000"
     depends_on:

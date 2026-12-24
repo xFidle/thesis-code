@@ -24,7 +24,7 @@ COPY pyproject.toml uv.lock ./
 RUN --mount=type=cache,target=/root/.cache/uv \
     uv sync --frozen --no-dev --group "$GPU" --no-install-project
 
-COPY README.md config.toml sets.toml cookiefile ./
+COPY README.md config.toml sets.toml ./
 COPY src ./src
 COPY web ./web
 RUN --mount=type=cache,target=/root/.cache/uv \
