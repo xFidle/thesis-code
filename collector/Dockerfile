@@ -17,7 +17,7 @@ RUN apt-get install -y --no-install-recommends libgomp1
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy 
 
-ARG GPU=amd
+ARG GPU=cpu
 
 WORKDIR /app
 COPY pyproject.toml uv.lock ./

@@ -8,7 +8,7 @@ on:
         required: true
         type: string
       package:
-        description: uv workspace member to install
+        description: Direct uv workspace member to install
         required: false
         type: string
         default: ""
@@ -17,6 +17,11 @@ on:
         required: false
         type: string
         default: "."
+      group:
+        description: Additional uv dependency group to install on top of the default ones, e.g. a torch variant
+        required: false
+        type: string
+        default: ""
       contenerized:
         description: Flag telling whether the app is contenerized and compose should be checked
         required: false
@@ -46,7 +51,7 @@ jobs:
 
       - name: Install dependencies
         run: |
-          uv sync --locked
+          uv sync --locked ${{ inputs.group != '' && format('--group {0}', inputs.group) || '' }}
 
       - name: Install package dependencies
         if: ${{ inputs.package != '' }}

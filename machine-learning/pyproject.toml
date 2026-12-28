@@ -46,14 +46,22 @@ dev = [
 amd = [
     "torch[device-gfx1101]==2.14.0+rocm10.1.0",
     "torchvision[device-gfx1101]==0.29.0a0+rocm10.1.0",
-    "amd-torchvision-device-gfx1101==0.29.0a0+rocm10.1.0"
+    "amd-torchvision-device-gfx1101==0.29.0a0+rocm10.1.0",
 ]
 
 
 # Setup for NVIDIA GPUs is straightforward - normal torch libraries should be insatlled.
 nvidia = [
     "torch==2.14.0",
-    "torchvision==0.29.0"
+    "torchvision==0.29.0",
+    # Pinned to PyPI in `tool.uv.sources`, otherwise the ROCm build is picked.
+    "triton==3.8.0; sys_platform == 'linux'",
+]
+
+# CPU-only setup, for machines without a supported GPU. Much smaller download.
+cpu = [
+    "torch==2.14.0",
+    "torchvision==0.29.0",
 ]
 
 [tool.uv]
@@ -61,6 +69,7 @@ conflicts = [
     [
         { group = "amd" },
         { group = "nvidia" },
+        { group = "cpu" },
     ],
 ]
 
@@ -69,13 +78,28 @@ name = "rocm"
 url = "https://stable.repo.amd.com/rocm/whl-next/"
 
 [[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
+
+[[tool.uv.index]]
 name = "pypi"
 url = "https://pypi.org/simple"
 explicit = true
 
 [tool.uv.sources]
-torch = [{ index = "rocm", group = "amd" }, { index = "pypi", group = "nvidia" }]
-torchvision = [{ index = "rocm", group = "amd" }, { index = "pypi", group = "nvidia" }]
+triton = { index = "pypi", group = "nvidia" }
+torch = [
+    { index = "rocm", group = "amd" },
+    { index = "pypi", group = "nvidia" },
+    { index = "pytorch-cpu", group = "cpu" },
+]
+torchvision = [
+    { index = "rocm", group = "amd" },
+    { index = "pypi", group = "nvidia" },
+    { index = "pytorch-cpu", group = "cpu" },
+]
+amd-torchvision-device-gfx1101 = { index = "rocm", group = "amd" }
 
 [project.scripts]
 classifier = "machine_learning.classifier.main:app"

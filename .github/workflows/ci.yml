@@ -67,12 +67,14 @@ jobs:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: collector
+      group: cpu
       contenerized: true
 
   check-machine-learning:
     uses: ./.github/workflows/python-checks.yml
     with:
       working-directory: machine-learning
+      group: cpu
 
   check-microservice:
     uses: ./.github/workflows/python-checks.yml
