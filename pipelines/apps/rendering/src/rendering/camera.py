@@ -145,6 +145,7 @@ class PinholeCamera:
 
     def heading_frame(self) -> npt.NDArray[np.float64]:
         """Return the ground-plane basis (right, forward) aligned with the camera's horizontal heading."""
+        # z coordinate is discarded, we only care about x and y, because z = 0 on plane
         e_v = -self.direction[:2] / np.linalg.norm(self.direction[:2])
         e_u = np.array((e_v[1], -e_v[0]))
         return np.stack((e_u, e_v))
@@ -157,10 +158,12 @@ class PinholeCamera:
         """Return the points where the view frustum's corner rays hit the plane, NaN for corners that miss it."""
         corners = np.array([(-1, -1), (-1, 1), (1, 1), (1, -1)])
         right, up, forward = self.rotation_matrix[:, 0], self.rotation_matrix[:, 1], -self.rotation_matrix[:, 2]
+        # right, up and forward are unit vectors
         fov_x, fov_y = self.params.fov
         tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)
         # 'corners[:, :1]' instead of 'corners[:, 0]' to enable broadcasting
         rays = forward + corners[:, :1] * tan_x * right + corners[:, 1:] * tan_y * up
+        # formula for distance between point (rays) and plane (z = 0)
         t_raw = ((plane_point - self.location) @ plane_normal) / (rays @ plane_normal)
         t = np.where(np.isfinite(t_raw) & (t_raw > 0), t_raw, np.nan)
         return self.location + t[:, None] * rays

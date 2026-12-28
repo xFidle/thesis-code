@@ -74,9 +74,10 @@ class Scene:
             surface = Paint(lib.backdrop, Paint.PaintParams.generate_uniformly(rng, paint_cfg))
 
         dust = Dust(Dust.generate_params_uniformly(rng, dust_cfg))
+        n_lights = int(light_cfg.total_lights.uniform_one(rng))
         lamps = [
-            Lamp(lib.point_lights[i], Lamp.LightParams.generate_uniformly(rng, light_cfg), model, rng.random() > 0.5)
-            for i, _ in enumerate(lib.point_lights)
+            Lamp(light, Lamp.LightParams.generate_uniformly(rng, light_cfg), model)
+            for light in lib.point_lights[:n_lights]
         ]
         return cls((camera, lighting, *lamps, background, surface, dust))
 

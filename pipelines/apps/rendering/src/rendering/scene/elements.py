@@ -343,18 +343,14 @@ class Lamp(SceneElement):
     point_light: PointLight
     params: LightParams
     model: ModelOutline
-    enabled: bool
 
     @override
     def apply(self) -> None:
         light = self.point_light.load()
-        if self.enabled:
-            light.set_location(self.params.location(self.model))
-            light.set_energy(self.params.energy(self.model))
-            light.set_radius(self.params.size_scaled_by_model_radius(self.model))
-            light.set_color(self.params.rgb)
-        else:
-            light.set_energy(0.0)
+        light.set_location(self.params.location(self.model))
+        light.set_energy(self.params.energy(self.model))
+        light.set_radius(self.params.size_scaled_by_model_radius(self.model))
+        light.set_color(self.params.rgb)
 
     @override
     def revoke(self) -> None:

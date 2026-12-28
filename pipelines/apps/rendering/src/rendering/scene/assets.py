@@ -114,7 +114,7 @@ class Library:
         self.floor = FloorAsset(cfg.floor, cfg.floor_metadata.bbox_max_dimensions)
         self.backdrop = BackdropAsset(cfg.backdrop)
         self.focus_point = FocusPoint()
-        self.point_lights = [PointLight(i) for i in range(cfg.light_metadata.total_lights)]
+        self.point_lights = [PointLight(i) for i in range(cfg.total_lights)]
         self.hdris = [
             HDRIAsset(file)
             for file in sorted([*cfg.hdris.glob("*/*.hdr"), *cfg.hdris.glob("*/*.exr")])

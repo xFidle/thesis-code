@@ -156,6 +156,9 @@ class DustSamplingConfig(BaseModel, frozen=True):
 
 
 class LightSamplingConfig(BaseModel, frozen=True):
+    total_lights: Range = Field(
+        description="Number of light generated for given scene.",
+    )
     azimuth_range_deg: Range = Field(
         description="Light azimuth around the model in degrees.",
     )
@@ -189,12 +192,6 @@ class FloorMetadata(BaseModel, frozen=True):
         return dist / np.sqrt(2)
 
 
-class LightMetadata(BaseModel, frozen=True):
-    total_lights: int = Field(
-        description="Number of point lights created in the scene and randomized per render.",
-    )
-
-
 class AssetsConfig(BaseModel, frozen=True):
     directory: Path = Field(
         description="Root directory with models, HDRIs, textures and their TOML lists.",
@@ -202,7 +199,7 @@ class AssetsConfig(BaseModel, frozen=True):
     floor_metadata: FloorMetadata = Field(
         description="Geometry metadata of the floor model.",
     )
-    light_metadata: LightMetadata = Field(
+    total_lights: int = Field(
         description="Point lights setup.",
     )
 
