@@ -163,7 +163,12 @@ class PinholeCamera:
         tan_x, tan_y = np.tan(fov_x / 2), np.tan(fov_y / 2)
         # 'corners[:, :1]' instead of 'corners[:, 0]' to enable broadcasting
         rays = forward + corners[:, :1] * tan_x * right + corners[:, 1:] * tan_y * up
-        # formula for distance between point (rays) and plane (z = 0)
+        # rays are vectors pointing at corners
+        # P(t) = location + t * rays (point on plane, intersection between ray and z = 0)
+        # (P(t) - plane_point) @ normal = 0
+        # (location + t * rays - plane_point) @ normal = 0
+        # (location - plane_point) @ normal + (t * rays) @ normal = 0
+        # t = (plane_point - location) @ normal / (rays @ normal)
         t_raw = ((plane_point - self.location) @ plane_normal) / (rays @ plane_normal)
         t = np.where(np.isfinite(t_raw) & (t_raw > 0), t_raw, np.nan)
         return self.location + t[:, None] * rays
