@@ -20,6 +20,8 @@ dependencies = [
     "yt-dlp[default]>=2026.10.26",
     "open-clip-torch>=3.3.0",
     "opencv-python-headless==4.14.0.94",
+    "sqlalchemy[asyncio]>=2.1.10",
+    "pgvector>=0.5.1",
 ]
 
 [dependency-groups]

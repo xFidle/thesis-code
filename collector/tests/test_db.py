@@ -6,13 +6,18 @@ from pathlib import Path
 import psycopg
 import pytest
 from pydantic import HttpUrl
+from sqlalchemy import AsyncAdaptedQueuePool, delete, select
+from sqlalchemy.exc import IntegrityError
 from testcontainers.community.postgres import PostgresContainer
 
 from collector.clip import Label
 from collector.contract import Decision, Fetch, FetchTransaction, Photo
 from collector.db import (
+    POOL_SIZE,
     Connection,
     DatabaseConfig,
+    FetchRow,
+    PhotoRow,
     count_decisions,
     create_database_connection,
     fetch_counts,
@@ -91,7 +96,9 @@ def database_config() -> Generator[DatabaseConfig]:
 @pytest.fixture
 async def empty_db(database_config: DatabaseConfig) -> AsyncGenerator[Connection]:
     async with create_database_connection(database_config) as conn:
-        _ = await conn.execute("TRUNCATE photos, fetches RESTART IDENTITY CASCADE")
+        async with conn.begin() as session:
+            _ = await session.execute(delete(PhotoRow))
+            _ = await session.execute(delete(FetchRow))
         yield conn
 
 
@@ -123,12 +130,24 @@ async def filled_db(empty_db: Connection) -> AsyncGenerator[Connection]:
     yield empty_db
 
 
+# ============================
+# `create_database_connection`
+# ============================
+async def test_create_database_connection_fills_pool(database_config: DatabaseConfig) -> None:
+    async with create_database_connection(database_config) as conn, conn() as session:
+        pool = session.get_bind().engine.pool
+        assert isinstance(pool, AsyncAdaptedQueuePool)
+        assert pool.checkedin() == POOL_SIZE
+
+
 # ==============
 # `record_fetch`
 # ==============
 async def test_record_fetch(filled_db: Connection) -> None:
-    cursor = await filled_db.execute("SELECT p.id, f.fetcher FROM photos p JOIN fetches f ON p.fetch_id = f.id")
-    assert {r["id"]: r["fetcher"] for r in await cursor.fetchall()} == {
+    stmt = select(PhotoRow.id, FetchRow.fetcher).join(FetchRow, PhotoRow.fetch_id == FetchRow.id)
+    async with filled_db() as session:
+        rows = (await session.execute(stmt)).all()
+    assert {photo_id: fetcher for photo_id, fetcher in rows} == {
         "p1": "EBAY_US",
         "p2": "EBAY_US",
         "p3": "YOUTUBE",
@@ -211,9 +230,8 @@ async def test_set_decision_empty(empty_db: Connection) -> None:
 
 
 async def test_set_decision(filled_db: Connection) -> None:
-    cursor = await filled_db.execute("SELECT id FROM photos WHERE id = 'p1'")
-    rows = await cursor.fetchall()
-    photo_id = next(iter(rows))["id"]
+    async with filled_db() as session:
+        photo_id = (await session.scalars(select(PhotoRow.id).where(PhotoRow.id == "p1"))).one()
 
     for decision in [Decision.ACCEPTED, Decision.REJECTED, None]:
         photo = await set_decision(filled_db, photo_id, decision)
@@ -231,8 +249,9 @@ async def test_set_decision_submodel_roundtrip(filled_db: Connection) -> None:
 
 
 async def test_set_decision_submodel_only_when_accepted(filled_db: Connection) -> None:
-    with pytest.raises(psycopg.errors.CheckViolation):
+    with pytest.raises(IntegrityError) as exc_info:
         _ = await set_decision(filled_db, "p1", Decision.REJECTED, submodel=0)
+    assert isinstance(exc_info.value.orig, psycopg.errors.CheckViolation)
 
 
 # =================

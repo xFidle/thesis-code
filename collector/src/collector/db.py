@@ -4,14 +4,51 @@ import os
 from collections import Counter
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
+from datetime import datetime
 
-import psycopg
-from psycopg.rows import DictRow, dict_row
+from pgvector.sqlalchemy import Vector
 from pydantic import BaseModel
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Identity, SmallInteger, String, func, literal, select, update
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
+from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column
 
 from collector.contract import Decision, FetchTransaction, Photo
 
-type Connection = psycopg.AsyncConnection[DictRow]
+type Connection = async_sessionmaker[AsyncSession]
+
+
+class Base(DeclarativeBase):
+    """Maps tables created by database/init.sql script, which also owns constraints and indexes."""
+
+
+class FetchRow(Base):
+    __tablename__ = "fetches"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    set_id: Mapped[str]
+    fetcher: Mapped[str]
+    added: Mapped[int]
+    discarded: Mapped[int]
+    fetched_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PhotoRow(Base):
+    __tablename__ = "photos"
+
+    id: Mapped[str] = mapped_column(primary_key=True)
+    seq: Mapped[int] = mapped_column(BigInteger, Identity(always=True))
+    fetch_id: Mapped[str] = mapped_column(ForeignKey(FetchRow.id))
+    set_id: Mapped[str]
+    phash: Mapped[int] = mapped_column(BigInteger)
+    clip_label: Mapped[str]
+    clip_embedding: Mapped[list[float]] = mapped_column(Vector(512))
+    fetcher: Mapped[str]
+    source_url: Mapped[str]
+    photo_url: Mapped[str]
+    decision: Mapped[str | None]
+    submodel: Mapped[int | None] = mapped_column(SmallInteger)
+    discarded: Mapped[bool]
+    discarded_reason: Mapped[str | None]
 
 
 class DatabaseConfig(BaseModel):
@@ -24,135 +61,55 @@ class DatabaseConfig(BaseModel):
 
 @asynccontextmanager
 async def create_database_connection(cfg: DatabaseConfig) -> AsyncGenerator[Connection]:
-    conn = await psycopg.AsyncConnection[DictRow].connect(cfg.url, autocommit=True, row_factory=dict_row)
+    engine = create_async_engine(cfg.url)
     try:
-        yield conn
+        yield async_sessionmaker(engine, expire_on_commit=False)
     finally:
-        await conn.close()
+        await engine.dispose()
 
 
 async def record_fetch(conn: Connection, transaction: FetchTransaction) -> None:
-    f = transaction.fetch.model_dump(mode="json")
-    async with conn.transaction():
-        await conn.execute(
-            t"""
-            INSERT INTO fetches (
-                id,
-                set_id,
-                fetcher,
-                added,
-                discarded,
-                fetched_at
-            )
-            VALUES (
-                {f["id"]},
-                {f["set_id"]},
-                {f["fetcher"]},
-                {f["added"]},
-                {f["discarded"]},
-                {f["fetched_at"]}
-            )
-            """
-        )
-        for p in (photo.model_dump(mode="json", context="db") for photo in transaction.photos):
-            await conn.execute(
-                t"""
-                INSERT INTO photos (
-                    id,
-                    fetch_id,
-                    set_id,
-                    fetcher,
-                    phash,
-                    clip_label,
-                    clip_embedding,
-                    source_url,
-                    photo_url,
-                    decision,
-                    submodel,
-                    discarded,
-                    discarded_reason
-                )
-                VALUES (
-                    {p["id"]},
-                    {p["fetch_id"]},
-                    {p["set_id"]},
-                    {p["fetcher"]},
-                    {p["phash"]},
-                    {p["clip_label"]},
-                    {p["clip_embedding"]}::vector,
-                    {p["source_url"]},
-                    {p["photo_url"]},
-                    {p["decision"]},
-                    {p["submodel"]},
-                    {p["discarded"]},
-                    {p["discarded_reason"]}
-                )
-                """
-            )
+    async with conn.begin() as session:
+        session.add(FetchRow(**transaction.fetch.model_dump()))
+        await session.flush()
+        session.add_all(PhotoRow(**photo.model_dump(mode="json", context="db")) for photo in transaction.photos)
 
 
 async def fetch_counts(conn: Connection, set_id: str) -> Counter[str]:
-    cur = await conn.execute(
-        t"SELECT fetcher, count(*) AS n FROM fetches WHERE set_id = {set_id} GROUP BY fetcher",
-    )
-    rows = await cur.fetchall()
-    return Counter({row["fetcher"]: row["n"] for row in rows})
+    stmt = select(FetchRow.fetcher, func.count()).where(FetchRow.set_id == set_id).group_by(FetchRow.fetcher)
+    async with conn() as session:
+        rows = (await session.execute(stmt)).all()
+    return Counter({fetcher: n for fetcher, n in rows})
 
 
 async def photos_for_set(conn: Connection, set_id: str) -> list[Photo]:
-    cur = await conn.execute(
-        t"""
-        SELECT
-            p.id,
-            p.set_id,
-            p.fetch_id,
-            p.phash,
-            p.clip_label,
-            p.clip_embedding::real[] AS clip_embedding,
-            p.fetcher,
-            p.source_url,
-            p.photo_url,
-            p.decision,
-            p.submodel,
-            p.discarded,
-            p.discarded_reason
-        FROM photos p JOIN fetches f ON p.fetch_id = f.id
-        WHERE p.set_id = {set_id} ORDER BY f.fetched_at, p.seq
-        """
+    stmt = (
+        select(PhotoRow)
+        .join(FetchRow, PhotoRow.fetch_id == FetchRow.id)
+        .where(PhotoRow.set_id == set_id)
+        .order_by(FetchRow.fetched_at, PhotoRow.seq)
     )
-    rows = await cur.fetchall()
-    return [Photo.model_validate(row) for row in rows]
+    async with conn() as session:
+        rows = (await session.scalars(stmt)).all()
+    return [Photo.model_validate(row, from_attributes=True) for row in rows]
 
 
 async def set_decision(
     conn: Connection, photo_id: str, decision: Decision | None, submodel: int | None = None
 ) -> Photo:
-    cur = await conn.execute(
-        t"""
-        UPDATE photos SET decision = {decision}, submodel = {submodel} WHERE id = {photo_id}
-        RETURNING
-            id,
-            set_id,
-            fetch_id,
-            phash,
-            clip_label,
-            clip_embedding::real[] AS clip_embedding,
-            fetcher,
-            source_url,
-            photo_url,
-            decision,
-            submodel,
-            discarded,
-            discarded_reason
-        """,
+    stmt = (
+        update(PhotoRow).where(PhotoRow.id == photo_id).values(decision=decision, submodel=submodel).returning(PhotoRow)
     )
-    row = await cur.fetchall()
-    return Photo.model_validate(next(iter(row)))
+    async with conn.begin() as session:
+        rows = (await session.scalars(stmt)).all()
+    return Photo.model_validate(next(iter(rows)), from_attributes=True)
 
 
 async def count_decisions(conn: Connection, set_id: str, decision: Decision | None) -> int:
-    cur = await conn.execute(
-        t"SELECT count(*) AS n FROM photos WHERE set_id = {set_id} AND decision = {decision}",
+    stmt = (
+        select(func.count())
+        .select_from(PhotoRow)
+        .where(PhotoRow.set_id == set_id, PhotoRow.decision == literal(decision, String))
     )
-    row = await cur.fetchall()
-    return next(iter(row))["n"]
+    async with conn() as session:
+        return (await session.scalars(stmt)).one()
