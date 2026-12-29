@@ -61,11 +61,11 @@ def with_retries[S: HasRetriesConfig, **P, R](
     """
 
     @functools.wraps(func)
-    async def inner(nc: S, *args: P.args, **kwargs: P.kwargs) -> R:
-        cfg = nc.config()
+    async def inner(network_client: S, *args: P.args, **kwargs: P.kwargs) -> R:
+        cfg = network_client.config()
         for attempt in range(1, cfg.max_attempts + 1):
             try:
-                response = await func(nc, *args, **kwargs)
+                response = await func(network_client, *args, **kwargs)
                 return response
             except httpx.HTTPStatusError as error:
                 if error.response.status_code not in cfg.retryable_codes or attempt == cfg.max_attempts:
@@ -81,7 +81,7 @@ def with_retries[S: HasRetriesConfig, **P, R](
     return inner
 
 
-async def download_image(nc: NetworkClient, url: HttpUrl) -> bytes:
-    response = await nc.client.get(str(url))
+async def download_image(network_client: NetworkClient, url: HttpUrl) -> bytes:
+    response = await network_client.client.get(str(url))
     response.raise_for_status()
     return response.content

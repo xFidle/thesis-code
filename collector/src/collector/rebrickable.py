@@ -34,12 +34,12 @@ def _candidates_ids(set_id: str, count: int) -> list[str]:
 
 @with_retries
 async def fetch_reference_image(
-    nc: NetworkClient, creds: RebrickableCredentials, set_id: str, count: int = _SUFFIX_COUNT
+    network_client: NetworkClient, creds: RebrickableCredentials, set_id: str, count: int = _SUFFIX_COUNT
 ) -> RebrickableSetResponse:
     """Queries Rebrickable API to retrieve reference photo of given set."""
     candidates = _candidates_ids(set_id, count)
     for i, candidate in enumerate(candidates):
-        response = await nc.client.get(
+        response = await network_client.client.get(
             f"https://rebrickable.com/api/v3/lego/sets/{candidate}/",
             headers={"Authorization": f"key {creds.api_key.get_secret_value()}"},
         )
@@ -58,9 +58,9 @@ async def fetch_reference_image(
 
 @dataclass(frozen=True)
 class RebrickableClient:
-    nc: NetworkClient
+    network_client: NetworkClient
     creds: RebrickableCredentials
 
     async def find_ref_image(self, set_id: str) -> HttpUrl:
-        ref = await fetch_reference_image(self.nc, self.creds, set_id)
+        ref = await fetch_reference_image(self.network_client, self.creds, set_id)
         return ref.set_img_url

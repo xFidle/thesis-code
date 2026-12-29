@@ -39,9 +39,9 @@ async def test_fetch_reference_image_raises_after_all_tries(
             url=f"https://rebrickable.com/api/v3/lego/sets/{candidate}/",
         )
 
-    nc = NetworkClient(cfg=retries_config(), client=httpx_client)
+    network_client = NetworkClient(cfg=retries_config(), client=httpx_client)
     with pytest.raises(httpx.HTTPStatusError) as exc_info:
-        await fetch_reference_image(nc, credentials, SET_ID)
+        await fetch_reference_image(network_client, credentials, SET_ID)
     assert exc_info.value.response.status_code == HTTPStatus.NOT_FOUND
 
 
@@ -67,6 +67,6 @@ async def test_fetch_reference_image_success_after_nth_try(
                 url=f"https://rebrickable.com/api/v3/lego/sets/{candidate}/",
             )
 
-    nc = NetworkClient(cfg=retries_config(), client=httpx_client)
-    response = await fetch_reference_image(nc, credentials, SET_ID)
+    network_client = NetworkClient(cfg=retries_config(), client=httpx_client)
+    response = await fetch_reference_image(network_client, credentials, SET_ID)
     assert response.set_img_url == HttpUrl("https://www.example.com/img")

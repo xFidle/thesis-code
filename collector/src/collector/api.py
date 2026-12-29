@@ -224,7 +224,7 @@ async def reference(set_id: str, rebrickable: Rebrickable) -> RedirectResponse:
 
 
 @router.get("/download")
-async def download_accepted_photos_for_set(conn: Connection, nc: Network, sets: Sets) -> Response:
+async def download_accepted_photos_for_set(conn: Connection, network_client: Network, sets: Sets) -> Response:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         for id in sets:
@@ -239,7 +239,7 @@ async def download_accepted_photos_for_set(conn: Connection, nc: Network, sets: 
                 grouped[p.submodel].append(p)
 
             for submodel, set_photos in grouped.items():
-                images = await asyncio.gather(*(download_image(nc, p.photo_url) for p in set_photos))
+                images = await asyncio.gather(*(download_image(network_client, p.photo_url) for p in set_photos))
                 for i, (photo, image) in enumerate(zip(set_photos, images, strict=True)):
                     suffix = PurePosixPath(photo.photo_url.path or "").suffix or ".jpg"
                     dirname = f"{id}" if sets[id] == 1 else f"{id}_{submodel}"
@@ -255,11 +255,11 @@ async def download_accepted_photos_for_set(conn: Connection, nc: Network, sets: 
 
 
 @router.get("/yolo")
-async def yolo(conn: Connection, nc: Network, sets: Sets) -> Response:
+async def yolo(conn: Connection, network_client: Network, sets: Sets) -> Response:
     buffer = io.BytesIO()
     with zipfile.ZipFile(buffer, "w", zipfile.ZIP_STORED) as archive:
         photos = [p for id in sets for p in await db.photos_for_set(conn, id) if p.decision == Decision.YOLO]
-        images = await asyncio.gather(*(download_image(nc, p.photo_url) for p in photos))
+        images = await asyncio.gather(*(download_image(network_client, p.photo_url) for p in photos))
         for i, (photo, image) in enumerate(zip(photos, images, strict=True)):
             suffix = PurePosixPath(photo.photo_url.path or "").suffix or ".jpg"
             filename = f"{i:04d}"

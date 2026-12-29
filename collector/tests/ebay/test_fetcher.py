@@ -63,7 +63,7 @@ def search_cfg(
 @pytest.fixture
 def fetcher(httpx_client: httpx.AsyncClient) -> EbayFetcher:
     return EbayFetcher(
-        nc=NetworkClient(cfg=retries_config(), client=httpx_client),
+        network_client=NetworkClient(cfg=retries_config(), client=httpx_client),
         search_cfg=search_cfg(),
         creds=EbayCredentials(client_id=SecretStr("id"), secret_id=SecretStr("secret")),
         marketplace_cfg=EbayMarketplaceConfig(name=EbayMarketplace.US),

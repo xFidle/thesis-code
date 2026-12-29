@@ -29,8 +29,8 @@ SEARCH_URL = "https://api.ebay.com/buy/browse/v1/item_summary/search"
 
 
 @with_retries
-async def obtain_token(nc: NetworkClient, creds: EbayCredentials) -> AuthToken:
-    response = await nc.client.post(
+async def obtain_token(network_client: NetworkClient, creds: EbayCredentials) -> AuthToken:
+    response = await network_client.client.post(
         TOKEN_URL,
         headers={
             "Content-Type": "application/x-www-form-urlencoded",
@@ -66,7 +66,7 @@ def _search_params(search: EbaySearchConfig, market: EbayMarketplaceConfig, set_
 
 @with_retries
 async def _search(
-    nc: NetworkClient,
+    network_client: NetworkClient,
     token: SecretStr,
     marketplace: str,
     params: dict[str, str],
@@ -74,7 +74,7 @@ async def _search(
     offset: int,
     limit: int,
 ) -> EbaySearchResponse:
-    response = await nc.client.get(
+    response = await network_client.client.get(
         SEARCH_URL,
         headers={
             "Authorization": f"Bearer {token.get_secret_value()}",
@@ -96,7 +96,7 @@ class EbayFetcher(Fetcher):
 
     SOURCE: ClassVar[Source] = Source.EBAY
 
-    nc: NetworkClient
+    network_client: NetworkClient
     creds: EbayCredentials
     search_cfg: EbaySearchConfig
     marketplace_cfg: EbayMarketplaceConfig
@@ -105,14 +105,14 @@ class EbayFetcher(Fetcher):
     @classmethod
     async def create(
         cls,
-        nc: NetworkClient,
+        network_client: NetworkClient,
         creds: EbayCredentials,
         search_cfg: EbaySearchConfig,
         marketplace_cfg: EbayMarketplaceConfig,
     ) -> EbayFetcher:
-        token = await obtain_token(nc, creds)
+        token = await obtain_token(network_client, creds)
         return cls(
-            nc=nc,
+            network_client=network_client,
             creds=creds,
             search_cfg=search_cfg,
             marketplace_cfg=marketplace_cfg,
@@ -136,7 +136,7 @@ class EbayFetcher(Fetcher):
         candidates: list[CandidatePhoto] = []
         while True:
             response = await _search(
-                self.nc,
+                self.network_client,
                 token=auth_token.token,
                 marketplace=self.name,
                 params=params,
@@ -147,7 +147,7 @@ class EbayFetcher(Fetcher):
                 ebay_images = [summary.image, *summary.additional_images]
                 for chunk in itertools.batched(ebay_images, 16):
                     download_responses = await asyncio.gather(
-                        *(download_image(self.nc, c.full) for c in chunk), return_exceptions=True
+                        *(download_image(self.network_client, c.full) for c in chunk), return_exceptions=True
                     )
                     for ebay_image, image_bytes in zip(chunk, download_responses, strict=True):
                         if isinstance(image_bytes, BaseException):
@@ -177,6 +177,6 @@ class EbayFetcher(Fetcher):
     async def token(self) -> AuthToken:
         """Queries eBay API to fetch token when it is not initialy set or expired."""
         if self._token is None or self._token.is_expired:
-            self._token = await obtain_token(self.nc, self.creds)
+            self._token = await obtain_token(self.network_client, self.creds)
             logger.info("Obtained new token by calling eBay API.")
         return self._token

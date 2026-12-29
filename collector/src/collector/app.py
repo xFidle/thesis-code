@@ -49,14 +49,14 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
         create_httpx_client(collector_cfg.app.client) as client,
         create_database_connection(database_cfg) as db,
     ):
-        nc = NetworkClient(collector_cfg.app.retries, client)
+        network_client = NetworkClient(collector_cfg.app.retries, client)
 
         rebrickable_creds = RebrickableCredentials.load_from_env()
-        rebrickable_client = RebrickableClient(nc, rebrickable_creds)
+        rebrickable_client = RebrickableClient(network_client, rebrickable_creds)
 
         ebay_creds = EbayCredentials.load_from_env()
         ebay_fetchers = [
-            await EbayFetcher.create(nc, ebay_creds, search_cfg, marketplace_cfg)
+            await EbayFetcher.create(network_client, ebay_creds, search_cfg, marketplace_cfg)
             for search_cfg, marketplace_cfg in collector_cfg.ebay.per_marketplace()
         ]
 
@@ -70,8 +70,7 @@ async def lifespan(app: FastAPI) -> AsyncGenerator[None]:
 
         clip = ClipModel(collector_cfg.clip)
 
-        app.state.network_client = nc
-        app.state.nc = nc
+        app.state.network_client = network_client
         app.state.fetchers = {f.name: f for f in [*ebay_fetchers, youtube_fetcher]}
         app.state.db = db
         app.state.sets = sets_cfg.sets
