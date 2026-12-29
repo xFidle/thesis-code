@@ -3,13 +3,13 @@ from __future__ import annotations
 import uuid
 from datetime import UTC, datetime
 from http import HTTPStatus
-from typing import Annotated, Self
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
-from pydantic import BaseModel
 
-from microservice.auth.service import JWTAuthService, TokenBundle
+from microservice.auth.schemas import RefreshRequest, TokenResponse
+from microservice.auth.service import JWTAuthService
 from microservice.limiter import rate_limit
 
 
@@ -41,20 +41,6 @@ type TimestampDep = Annotated[datetime, Depends(get_current_timestamp)]
 type CurrentInstallationDep = Annotated[uuid.UUID, Depends(current_installation)]
 
 
-class TokenResponse(BaseModel):
-    installation_id: str
-    access_token: str
-    refresh_token: str
-
-    @classmethod
-    def from_bundle(cls, bundle: TokenBundle) -> Self:
-        return cls(
-            installation_id=str(bundle.installation_id),
-            access_token=bundle.access_token.get_secret_value(),
-            refresh_token=bundle.raw_refresh,
-        )
-
-
 router = APIRouter(prefix="/auth", tags=["auth"])
 
 
@@ -63,10 +49,6 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 async def anonymous(request: Request, svc: AuthServiceDep, now: TimestampDep) -> TokenResponse:
     bundle = await svc.register(now)
     return TokenResponse.from_bundle(bundle)
-
-
-class RefreshRequest(BaseModel):
-    refresh_token: str
 
 
 @router.post("/refresh")

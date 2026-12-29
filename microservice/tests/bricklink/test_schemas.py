@@ -5,7 +5,7 @@ import pytest
 
 from microservice.bricklink import SetDetails, SetInfo
 from microservice.bricklink.models import Entry, EntryItem, Subsets, SubsetsList
-from microservice.bricklink.router import (
+from microservice.bricklink.schemas import (
     MinifigResponse,
     PriceResponse,
     PricesResponse,

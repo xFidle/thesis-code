@@ -85,7 +85,7 @@ class ImageIndex(Protocol):
 
     async def nearest(self, embeddings: Sequence[Embedding], alpha: float) -> list[list[Prediction]]: ...
     async def upload(self, installation_id: uuid.UUID, entries: list[UploadBody]) -> list[ImageEmbedding]: ...
-    async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding: ...
+    async def set_label(self, installation_id: uuid.UUID, id: uuid.UUID, label: str) -> ImageEmbedding | None: ...
 
 
 @dataclass(frozen=True)
@@ -142,12 +142,17 @@ class PostgresImageIndex:
             session.add_all(imgs)
             return imgs
 
-    async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding:
+    async def set_label(self, installation_id: uuid.UUID, id: uuid.UUID, label: str) -> ImageEmbedding | None:
+        """Label an unlabelled image of given installation. Returns `None` if there is no such image."""
         async with self.sessions() as session, session.begin():
             stmt = (
                 update(ImageEmbedding)
-                .where(ImageEmbedding.id == id, ImageEmbedding.label.is_(None))
+                .where(
+                    ImageEmbedding.id == id,
+                    ImageEmbedding.installation_id == installation_id,
+                    ImageEmbedding.label.is_(None),
+                )
                 .values(label=label)
                 .returning(ImageEmbedding)
             )
-            return (await session.execute(stmt)).scalar_one()
+            return (await session.execute(stmt)).scalar_one_or_none()

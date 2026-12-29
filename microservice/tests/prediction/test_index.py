@@ -5,7 +5,6 @@ import numpy as np
 import numpy.typing as npt
 import pytest
 from sqlalchemy import select
-from sqlalchemy.exc import NoResultFound
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from microservice.database import ImageEmbedding, ImageSource, ImageType, Installation
@@ -119,12 +118,24 @@ async def test_upload_stores_unlabelled_gallery_embedding_of_installation(
 
 async def test_set_label_labels_upload(index: PostgresImageIndex, installation: Installation) -> None:
     (upload,) = await index.upload(installation.id, [UploadBody("uploads/x.jpg", unit(1, 0))])
-    labelled = await index.set_label(upload.id, "4483")
+    labelled = await index.set_label(installation.id, upload.id, "4483")
+    assert labelled is not None
     assert (labelled.id, labelled.label) == (upload.id, "4483")
 
 
 async def test_set_label_refuses_to_relabel(index: PostgresImageIndex, installation: Installation) -> None:
     (upload,) = await index.upload(installation.id, [UploadBody("uploads/x.jpg", unit(1, 0))])
-    await index.set_label(upload.id, "4483")
-    with pytest.raises(NoResultFound):
-        await index.set_label(upload.id, "4501")
+    await index.set_label(installation.id, upload.id, "4483")
+    assert await index.set_label(installation.id, upload.id, "4501") is None
+
+
+async def test_set_label_ignores_unknown_image(index: PostgresImageIndex, installation: Installation) -> None:
+    assert await index.set_label(installation.id, uuid.uuid4(), "4483") is None
+
+
+async def test_set_label_ignores_image_of_other_installation(
+    index: PostgresImageIndex, installation: Installation, session: AsyncSession
+) -> None:
+    (upload,) = await index.upload(installation.id, [UploadBody("uploads/x.jpg", unit(1, 0))])
+    assert await index.set_label(uuid.uuid4(), upload.id, "4483") is None
+    assert await session.scalar(select(ImageEmbedding.label).where(ImageEmbedding.id == upload.id)) is None

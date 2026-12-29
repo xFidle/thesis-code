@@ -175,7 +175,13 @@ async def test_label_sets_label_of_image(client: httpx.AsyncClient, predictions:
     response = await client.patch("/prediction/label", json={"id": str(image.id), "label": "4483"}, headers=BEARER)
     assert response.status_code == HTTPStatus.OK
     assert response.json()["label"] == "4483"
-    predictions.index.set_label.assert_awaited_once_with(image.id, "4483")
+    predictions.index.set_label.assert_awaited_once_with(INSTALLATION, image.id, "4483")
+
+
+async def test_label_returns_not_found_without_matching_image(client: httpx.AsyncClient, predictions: MockType) -> None:
+    predictions.index.set_label.return_value = None
+    response = await client.patch("/prediction/label", json={"id": str(uuid.uuid4()), "label": "4483"}, headers=BEARER)
+    assert response.status_code == HTTPStatus.NOT_FOUND
 
 
 @pytest.mark.parametrize("label", ["abc", "4483-1", "4483_"])

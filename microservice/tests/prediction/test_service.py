@@ -56,10 +56,12 @@ class FakeIndex:
         self.uploads.extend(uploads)
         return uploads
 
-    async def set_label(self, id: uuid.UUID, label: str) -> ImageEmbedding:
-        (upload,) = (u for u in self.uploads if u.id == id)
-        upload.label = label
-        return upload
+    async def set_label(self, installation_id: uuid.UUID, id: uuid.UUID, label: str) -> ImageEmbedding | None:
+        for upload in self.uploads:
+            if (upload.installation_id, upload.id, upload.label) == (installation_id, id, None):
+                upload.label = label
+                return upload
+        return None
 
 
 class FakeStorage(Storage):
