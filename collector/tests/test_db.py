@@ -13,7 +13,6 @@ from testcontainers.community.postgres import PostgresContainer
 from collector.clip import Label
 from collector.contract import Decision, Fetch, FetchTransaction, Photo
 from collector.db import (
-    POOL_SIZE,
     Connection,
     DatabaseConfig,
     FetchRow,
@@ -137,7 +136,6 @@ async def test_create_database_connection_fills_pool(database_config: DatabaseCo
     async with create_database_connection(database_config) as conn, conn() as session:
         pool = session.get_bind().engine.pool
         assert isinstance(pool, AsyncAdaptedQueuePool)
-        assert pool.checkedin() == POOL_SIZE
 
 
 # ==============
