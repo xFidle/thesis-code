@@ -37,8 +37,8 @@ def current_installation(
 
 
 type AuthServiceDep = Annotated[JWTAuthService, Depends(get_auth_service)]
-type TimestampDep = Annotated[datetime, Depends(get_current_timestamp)]
-type CurrentInstallationDep = Annotated[uuid.UUID, Depends(current_installation)]
+type CurrentTimestamp = Annotated[datetime, Depends(get_current_timestamp)]
+type CurrentInstallation = Annotated[uuid.UUID, Depends(current_installation)]
 
 
 router = APIRouter(prefix="/auth", tags=["auth"])
@@ -46,14 +46,14 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 
 @router.get("/anonymous")
 @rate_limit("1/minute")
-async def anonymous(request: Request, svc: AuthServiceDep, now: TimestampDep) -> TokenResponse:
+async def anonymous(request: Request, svc: AuthServiceDep, now: CurrentTimestamp) -> TokenResponse:
     bundle = await svc.register(now)
     return TokenResponse.from_bundle(bundle)
 
 
 @router.post("/refresh")
 @rate_limit("10/minute")
-async def refresh(request: Request, body: RefreshRequest, svc: AuthServiceDep, now: TimestampDep) -> TokenResponse:
+async def refresh(request: Request, body: RefreshRequest, svc: AuthServiceDep, now: CurrentTimestamp) -> TokenResponse:
     bundle = await svc.refresh(body.refresh_token, now)
     if bundle is None:
         raise AuthorizationError

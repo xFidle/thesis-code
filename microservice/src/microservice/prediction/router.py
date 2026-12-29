@@ -8,7 +8,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, UploadFile
 
-from microservice.auth import CurrentInstallationDep, current_installation
+from microservice.auth import CurrentInstallation, current_installation
 from microservice.limiter import rate_limit
 from microservice.prediction.model import InvalidImageError
 from microservice.prediction.schemas import ImageResponse, LabelRequest, PredictionResponse, SinglePredictionResponse
@@ -30,7 +30,7 @@ router = APIRouter(prefix="/prediction", tags=["prediction"], dependencies=[Depe
 async def predict(
     request: Request,
     photos: list[UploadFile],
-    installation_id: CurrentInstallationDep,
+    installation_id: CurrentInstallation,
     prediction_service: PredictionServiceDep,
     background: BackgroundTasks,
 ) -> PredictionResponse:
@@ -59,7 +59,7 @@ async def predict(
 @router.patch("/label")
 @rate_limit("10/minute")
 async def add_label(
-    request: Request, body: LabelRequest, installation_id: CurrentInstallationDep, svc: PredictionServiceDep
+    request: Request, body: LabelRequest, installation_id: CurrentInstallation, svc: PredictionServiceDep
 ) -> ImageResponse:
     img = await svc.index.set_label(installation_id, body.id, body.label)
     if img is None:
